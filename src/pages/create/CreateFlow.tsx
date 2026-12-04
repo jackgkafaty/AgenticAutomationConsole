@@ -12,7 +12,8 @@ import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
 import { RunProgress } from '../../components/run/RunProgress';
 import { Button } from '../../components/ui/Button';
 import { Badge, Callout, Spinner } from '../../components/ui/Feedback';
-import { Field, Select } from '../../components/ui/Form';
+import { Dropdown } from '../../components/ui/Dropdown';
+import { Field } from '../../components/ui/Form';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
 import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/draft';
 import { repoEligibility } from '../../lib/eligibility';
@@ -61,6 +62,15 @@ function SourcePicker({
   loading: boolean;
   onChange: (fullName: string) => void;
 }) {
+  const options = useMemo(
+    () =>
+      repos.map((repo) => ({
+        value: repo.full_name,
+        label: repo.name,
+        hint: humanize(repo.visibility ?? (repo.private ? 'private' : 'public')),
+      })),
+    [repos],
+  );
   return (
     <div className={formStyles.sourceStrip}>
       <div className={formStyles.sourceText}>
@@ -72,17 +82,16 @@ function SourcePicker({
       </div>
       <Field label="Load options from">
         {(control) => (
-          <Select {...control} value={value ?? ''} disabled={repos.length === 0} onChange={(event) => onChange(event.target.value)}>
-            {repos.length === 0 ? (
-              <option value="">{loading ? 'Loading repositories…' : 'No eligible repositories'}</option>
-            ) : (
-              repos.map((repo) => (
-                <option key={repo.id} value={repo.full_name}>
-                  {repo.full_name}
-                </option>
-              ))
-            )}
-          </Select>
+          <Dropdown
+            {...control}
+            options={options}
+            value={value ?? ''}
+            disabled={repos.length === 0}
+            placeholder={loading ? 'Loading repositories…' : 'No eligible repositories'}
+            searchable
+            searchLabel="Find a repository"
+            onChange={onChange}
+          />
         )}
       </Field>
     </div>

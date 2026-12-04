@@ -1,8 +1,9 @@
 import { OrganizationIcon, PersonIcon } from '@primer/octicons-react';
 import type { ReactNode } from 'react';
 import type { ActorRequirement, AutomationDraft, DraftValidation } from '../../lib/draft';
+import { Dropdown } from '../ui/Dropdown';
 import { Panel } from '../ui/Layout';
-import { ChoiceCards, Field, Select, Switch, TextInput } from '../ui/Form';
+import { ChoiceCards, Field, Switch, TextInput } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
 import type { ModelCatalog, RepoCapabilities } from './hooks';
 import { MarkdownEditor } from './MarkdownEditor';
@@ -190,17 +191,12 @@ export function AutomationForm({
               className={styles.narrowField}
             >
               {(control) => (
-                <Select
+                <Dropdown
                   {...control}
+                  options={actorOptions}
                   value={draft.actorRequirement}
-                  onChange={(event) => update({ actorRequirement: event.target.value as ActorRequirement })}
-                >
-                  {actorOptions.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </Select>
+                  onChange={(next) => update({ actorRequirement: next as ActorRequirement })}
+                />
               )}
             </Field>
             <Switch

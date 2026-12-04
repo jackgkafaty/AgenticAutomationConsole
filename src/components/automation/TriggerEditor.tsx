@@ -18,8 +18,9 @@ import {
   WRITE_SCOPE_FIELD,
 } from '../../lib/triggers';
 import { Button } from '../ui/Button';
+import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { Callout, Skeleton } from '../ui/Feedback';
-import { Checkbox, ChipInput, Field, Fieldset, Select, TextInput } from '../ui/Form';
+import { Checkbox, ChipInput, Field, Fieldset, TextInput } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
 
 const PLACEHOLDERS: Record<string, string> = {
@@ -40,6 +41,21 @@ function range(from: number, to: number): number[] {
 function withoutKey(config: TriggerConfig, key: string): TriggerConfig {
   return Object.fromEntries(Object.entries(config).filter(([entry]) => entry !== key));
 }
+
+/** Optional enum fields offer an explicit way back to GitHub's default; required ones show a placeholder instead. */
+function enumOptions(field: TriggerField, options: DropdownOption[]): DropdownOption[] {
+  return field.required ? options : [{ value: '', label: 'GitHub default' }, ...options];
+}
+
+const WRITE_SCOPE_OPTIONS: DropdownOption[] = [
+  { value: 'default', label: 'Only the item that started the run' },
+  { value: 'repository', label: 'Anything in this repository' },
+];
+
+const COPILOT_EVENT_OPTIONS: DropdownOption[] = [
+  { value: 'exclude', label: 'Ignore events Copilot creates' },
+  { value: 'include', label: 'Also run on events Copilot creates' },
+];
 
 function OptionalMark({ field }: { field: TriggerField }) {
   return field.required ? null : <span className={styles.optional}> (optional)</span>;
@@ -156,18 +172,15 @@ function TriggerFieldControl({
       return (
         <Field label={field.label} hint={hint} error={error} optional={!field.required}>
           {(control) => (
-            <Select
+            <Dropdown
               {...control}
+              options={enumOptions(
+                field,
+                options.map((option) => ({ value: String(option), label: formatOption(field.id, option) })),
+              )}
               value={typeof value === 'number' ? String(value) : ''}
-              onChange={(event) => onChange(event.target.value === '' ? undefined : Number(event.target.value))}
-            >
-              <option value="">{field.required ? 'Choose…' : 'GitHub default'}</option>
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {formatOption(field.id, option)}
-                </option>
-              ))}
-            </Select>
+              onChange={(next) => onChange(next === '' ? undefined : Number(next))}
+            />
           )}
         </Field>
       );
@@ -191,17 +204,19 @@ function TriggerFieldControl({
   }
 
   if (schema.type === 'string' && schema.enum && schema.enum.length > 0) {
+    const options = enumOptions(
+      field,
+      schema.enum.map((option) => ({ value: option, label: humanize(option) })),
+    );
     return (
       <Field label={field.label} hint={hint} error={error} optional={!field.required}>
         {(control) => (
-          <Select {...control} value={typeof value === 'string' ? value : ''} onChange={(event) => onChange(event.target.value || undefined)}>
-            <option value="">{field.required ? 'Choose…' : 'GitHub default'}</option>
-            {schema.enum?.map((option) => (
-              <option key={option} value={option}>
-                {humanize(option)}
-              </option>
-            ))}
-          </Select>
+          <Dropdown
+            {...control}
+            options={options}
+            value={typeof value === 'string' ? value : ''}
+            onChange={(next) => onChange(next || undefined)}
+          />
         )}
       </Field>
     );
@@ -292,16 +307,12 @@ function TriggerBlock({
             hint="Applies to GitHub tools. Organization or repository policy may limit runs to the triggering item."
           >
             {(control) => (
-              <Select
+              <Dropdown
                 {...control}
+                options={WRITE_SCOPE_OPTIONS}
                 value={config[WRITE_SCOPE_FIELD] === 'repository' ? 'repository' : 'default'}
-                onChange={(event) =>
-                  setField(WRITE_SCOPE_FIELD, event.target.value === 'repository' ? 'repository' : undefined)
-                }
-              >
-                <option value="default">Only the item that started the run</option>
-                <option value="repository">Anything in this repository</option>
-              </Select>
+                onChange={(next) => setField(WRITE_SCOPE_FIELD, next === 'repository' ? 'repository' : undefined)}
+              />
             )}
           </Field>
           <Field
@@ -309,14 +320,12 @@ function TriggerBlock({
             hint="Events from Copilot include other automations and Copilot sessions."
           >
             {(control) => (
-              <Select
+              <Dropdown
                 {...control}
+                options={COPILOT_EVENT_OPTIONS}
                 value={config[COPILOT_EVENTS_FIELD] === true ? 'include' : 'exclude'}
-                onChange={(event) => setField(COPILOT_EVENTS_FIELD, event.target.value === 'include' ? true : undefined)}
-              >
-                <option value="exclude">Ignore events Copilot creates</option>
-                <option value="include">Also run on events Copilot creates</option>
-              </Select>
+                onChange={(next) => setField(COPILOT_EVENTS_FIELD, next === 'include' ? true : undefined)}
+              />
             )}
           </Field>
         </div>
@@ -392,9 +401,17 @@ export function TriggerEditor({
   }
 
   const selectedIds = Object.keys(triggers);
-  const grouped = TRIGGER_CATEGORIES.map(
-    (category) => [category, (definitions ?? []).filter((definition) => triggerCategory(definition.id) === category)] as const,
-  ).filter(([, items]) => items.length > 0);
+  const triggerOptions: DropdownOption[] = TRIGGER_CATEGORIES.flatMap((category) =>
+    (definitions ?? [])
+      .filter((definition) => triggerCategory(definition.id) === category)
+      .map((definition) => ({
+        value: definition.id,
+        label: definition.title,
+        group: category,
+        disabled: definition.id in triggers,
+        hint: definition.id in triggers ? 'Added' : undefined,
+      })),
+  );
 
   const add = (id: string) => {
     const definition = definitions?.find((candidate) => candidate.id === id);
@@ -412,19 +429,14 @@ export function TriggerEditor({
           className={styles.addTrigger}
         >
           {(control) => (
-            <Select {...control} value="" onChange={(event) => add(event.target.value)}>
-              <option value="">Choose a trigger…</option>
-              {grouped.map(([category, items]) => (
-                <optgroup key={category} label={category}>
-                  {items.map((definition) => (
-                    <option key={definition.id} value={definition.id} disabled={definition.id in triggers}>
-                      {definition.title}
-                      {definition.id in triggers ? ' (added)' : ''}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-            </Select>
+            <Dropdown
+              {...control}
+              options={triggerOptions}
+              value=""
+              placeholder="Choose a trigger…"
+              searchLabel="Find a trigger"
+              onChange={add}
+            />
           )}
         </Field>
       ) : (

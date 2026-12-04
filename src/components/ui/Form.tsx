@@ -1,4 +1,4 @@
-import { AlertFillIcon, ChevronDownIcon, XIcon } from '@primer/octicons-react';
+import { AlertFillIcon, XIcon } from '@primer/octicons-react';
 import { type ComponentProps, type ReactNode, useId, useState } from 'react';
 import { cx } from '../../lib/format';
 import styles from './Form.module.scss';
@@ -31,7 +31,7 @@ export function Field({
   const describedBy = [hintId, errorId].filter(Boolean).join(' ') || undefined;
   return (
     <div className={cx(styles.field, className)}>
-      <label htmlFor={id} className={styles.label}>
+      <label id={`${id}-label`} htmlFor={id} className={styles.label}>
         {label}
         {optional ? <span className={styles.optional}>(optional)</span> : null}
       </label>
@@ -97,17 +97,6 @@ export function SearchInput({ icon, className, ...props }: ComponentProps<'input
 
 export function TextArea({ className, ...props }: ComponentProps<'textarea'>) {
   return <textarea className={cx(styles.textarea, className)} {...props} />;
-}
-
-export function Select({ className, children, ...props }: ComponentProps<'select'>) {
-  return (
-    <span className={cx(styles.selectWrap, className)}>
-      <select className={styles.select} {...props}>
-        {children}
-      </select>
-      <ChevronDownIcon size={16} className={styles.selectIcon} aria-hidden="true" />
-    </span>
-  );
 }
 
 export function Checkbox({

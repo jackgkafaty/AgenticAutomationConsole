@@ -34,7 +34,10 @@ A local web console for GitHub Copilot agent automations in one organization: cr
 ## Brand Commitments
 
 - Built with React and Sass.
-- Uses the Clawpilot theme tokens: warm off-white or charcoal grounds, one crimson accent, and the Segoe UI font stack.
+- Uses the Clawpilot theme tokens: warm off-white or charcoal grounds and one crimson accent.
+- Uses GitHub's fonts: Mona Sans (self-hosted) for display headings, and Primer's system and monospace stacks for UI
+  text and code.
+- Dropdowns open an in-app list styled with the theme tokens, not the operating system's native menu.
 
 ## Evidence on Hand
 

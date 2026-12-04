@@ -34,6 +34,11 @@ h4 {
   text-wrap: balance;
 }
 
+h1,
+h2 {
+  font-family: var(--cp-font-display);
+}
+
 p {
   margin: 0;
 }

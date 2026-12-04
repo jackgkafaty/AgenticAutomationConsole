@@ -67,6 +67,7 @@
 
 .brandName {
   display: none;
+  font-family: var(--cp-font-display);
   transition: color 150ms ease;
 
   @include from($bp-md) {

@@ -2,6 +2,7 @@
 
 .field {
   display: grid;
+  align-content: start;
   gap: $space-1;
   min-width: 0;
   margin: 0;
@@ -37,8 +38,7 @@
 }
 
 .input,
-.textarea,
-.select {
+.textarea {
   @include control;
   width: 100%;
 }
@@ -53,27 +53,6 @@
   padding: $space-2 $space-3;
   line-height: 1.55;
   resize: vertical;
-}
-
-.selectWrap {
-  position: relative;
-  display: block;
-  min-width: 0;
-}
-
-.select {
-  padding-right: $space-8;
-  appearance: none;
-  text-overflow: ellipsis;
-}
-
-.selectIcon {
-  position: absolute;
-  top: 50%;
-  right: $space-3;
-  color: var(--cp-text-muted);
-  transform: translateY(-50%);
-  pointer-events: none;
 }
 
 .inputWithIcon {

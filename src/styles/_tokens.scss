@@ -53,12 +53,19 @@ html[data-theme='dark'] {
   --cp-highlight: rgba(253, 142, 161, 0.12);
 }
 
+// GitHub's type: Primer's system stacks for UI text and code, and Mona Sans (self-hosted) for display headings.
 :root {
-  --cp-font: 'Segoe UI', Aptos, Calibri, -apple-system, BlinkMacSystemFont, sans-serif;
-  --cp-mono: Consolas, 'Courier New', Courier, monospace;
+  --cp-font:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji';
+  --cp-font-display: 'Mona Sans Variable', var(--cp-font);
+  --cp-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --cp-radius: 0.625rem;
   --cp-radius-card: 16px;
   --cp-card-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
+  --cp-popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.14);
+  // A neutral wash for hovered and keyboard-active rows that reads on both light and dark surfaces.
+  --cp-hover: color-mix(in srgb, var(--cp-text) 8%, transparent);
   // Status tints derive from the theme colors, so they follow light and dark mode automatically.
   --cp-success-soft: color-mix(in srgb, var(--cp-success) 13%, transparent);
   --cp-danger-soft: color-mix(in srgb, var(--cp-danger) 12%, transparent);
@@ -67,4 +74,8 @@ html[data-theme='dark'] {
   --cp-success-text: color-mix(in srgb, var(--cp-success) 72%, var(--cp-text));
   --cp-danger-text: color-mix(in srgb, var(--cp-danger) 78%, var(--cp-text));
   --cp-warning-text: color-mix(in srgb, var(--cp-warning) 52%, var(--cp-text));
+}
+
+html[data-theme='dark'] {
+  --cp-popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.45);
 }

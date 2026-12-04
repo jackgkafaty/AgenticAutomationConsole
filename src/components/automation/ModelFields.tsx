@@ -1,15 +1,10 @@
 import type { AutomationDraft } from '../../lib/draft';
-import { findModel, type ModelOption, REASONING_LABELS, type ReasoningLevel, reasoningLabel } from '../../lib/models';
+import { findModel, REASONING_LABELS, type ReasoningLevel, reasoningLabel } from '../../lib/models';
+import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { Callout } from '../ui/Feedback';
-import { Field, Select } from '../ui/Form';
+import { Field } from '../ui/Form';
 import type { ModelCatalog } from './hooks';
 import styles from './AutomationForm.module.scss';
-
-function byProvider(options: readonly ModelOption[]): [string, ModelOption[]][] {
-  const groups = new Map<string, ModelOption[]>();
-  for (const option of options) groups.set(option.provider, [...(groups.get(option.provider) ?? []), option]);
-  return [...groups.entries()];
-}
 
 export function ModelFields({
   draft,
@@ -39,6 +34,24 @@ export function ModelFields({
       ? `${model.name} doesn’t support configurable reasoning.`
       : 'Higher levels can improve complex work but take longer and use more AI credits.';
 
+  // Grouping by provider keeps each provider's models together even if the catalog interleaves them.
+  const providers = [...new Set(catalog.options.map((option) => option.provider))];
+  const modelOptions: DropdownOption[] = [
+    { value: '', label: 'Auto', description: 'GitHub picks the model for each run' },
+    ...providers.flatMap((provider) =>
+      catalog.options
+        .filter((option) => option.provider === provider)
+        .map((option) => ({ value: option.id, label: option.name, group: provider })),
+    ),
+    ...(listed ? [] : [{ value: draft.model, label: draft.model, hint: 'Current' }]),
+  ];
+  const reasoningOptions: DropdownOption[] = [
+    { value: '', label: draft.model ? 'Model default' : 'Chosen by Auto' },
+    ...levels.map((level) =>
+      level in REASONING_LABELS ? { value: level, label: reasoningLabel(level) } : { value: level, label: level, hint: 'Current' },
+    ),
+  ];
+
   return (
     <>
       <div className={styles.twoColumn}>
@@ -51,36 +64,18 @@ export function ModelFields({
           }
         >
           {(control) => (
-            <Select {...control} value={draft.model} onChange={(event) => setModel(event.target.value)}>
-              <option value="">Auto (GitHub picks the model)</option>
-              {byProvider(catalog.options).map(([provider, options]) => (
-                <optgroup key={provider} label={provider}>
-                  {options.map((option) => (
-                    <option key={option.id} value={option.id}>
-                      {option.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ))}
-              {!listed ? <option value={draft.model}>{draft.model} (current)</option> : null}
-            </Select>
+            <Dropdown {...control} options={modelOptions} value={draft.model} onChange={setModel} searchLabel="Find a model" />
           )}
         </Field>
         <Field label="Reasoning effort" hint={reasoningHint} error={error}>
           {(control) => (
-            <Select
+            <Dropdown
               {...control}
+              options={reasoningOptions}
               value={draft.model ? draft.reasoningEffort : ''}
               disabled={!draft.model || levels.length === 0}
-              onChange={(event) => onChange({ ...draft, reasoningEffort: event.target.value })}
-            >
-              <option value="">{draft.model ? 'Model default' : 'Chosen by Auto'}</option>
-              {levels.map((level) => (
-                <option key={level} value={level}>
-                  {level in REASONING_LABELS ? reasoningLabel(level) : `${level} (current)`}
-                </option>
-              ))}
-            </Select>
+              onChange={(reasoningEffort) => onChange({ ...draft, reasoningEffort })}
+            />
           )}
         </Field>
       </div>
