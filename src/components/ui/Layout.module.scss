@@ -1,0 +1,261 @@
+@use '../../styles/mixins' as *;
+
+.panel {
+  @include panel;
+  min-width: 0;
+  scroll-margin-top: 5rem;
+}
+
+.panelHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: $space-5 $space-6 0;
+}
+
+.panelHeading {
+  display: grid;
+  gap: $space-1;
+  min-width: 0;
+}
+
+.panelTitle {
+  font-size: $text-lg;
+}
+
+.panelDescription {
+  max-width: 70ch;
+  color: var(--cp-text-muted);
+}
+
+.panelActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2;
+}
+
+.panelBody {
+  display: grid;
+  gap: $space-5;
+  padding: $space-5 $space-6 $space-6;
+}
+
+.flush {
+  padding: $space-4 0 0;
+}
+
+// Page header
+.pageHeader {
+  display: grid;
+  gap: $space-4;
+  margin-bottom: $space-6;
+}
+
+.pageTitleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+}
+
+.pageTitleGroup {
+  display: grid;
+  gap: $space-1;
+}
+
+.pageTitle {
+  font-size: $text-2xl;
+  letter-spacing: -0.01em;
+}
+
+.pageDescription {
+  max-width: 72ch;
+  color: var(--cp-text-muted);
+}
+
+.backButton {
+  justify-self: start;
+  margin-left: -$space-3;
+}
+
+// Stepper
+.stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2 $space-6;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.step {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  font-size: $text-sm;
+  font-weight: 600;
+  color: var(--cp-text-soft);
+}
+
+.stepIndex {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: $text-xs;
+  color: var(--cp-text-muted);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border-strong);
+  border-radius: 50%;
+}
+
+.stepDone {
+  color: var(--cp-text-muted);
+
+  .stepIndex {
+    color: var(--cp-accent-fg);
+    background: var(--cp-accent);
+    border-color: var(--cp-accent);
+  }
+}
+
+.stepCurrent {
+  color: var(--cp-text);
+
+  .stepIndex {
+    color: var(--cp-accent);
+    background: var(--cp-accent-soft);
+    border-color: var(--cp-accent);
+  }
+}
+
+// Sticky action bar
+.actionBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin: $space-8 (-$space-6) 0;
+  padding: $space-3 $space-6;
+  background: var(--cp-panel-strong);
+  border-top: 1px solid var(--cp-border);
+  box-shadow: 0 -8px 24px -18px color-mix(in srgb, var(--cp-text) 40%, transparent);
+
+  @supports (backdrop-filter: blur(8px)) {
+    background: var(--cp-panel);
+    backdrop-filter: blur(12px);
+  }
+}
+
+.actionBarInner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+}
+
+.actionBarInfo {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  min-width: 0;
+  color: var(--cp-text-muted);
+}
+
+.actionBarButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2;
+  margin-left: auto;
+}
+
+// Pagination
+.pagination {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-3;
+  padding: $space-3 $space-4;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  border-top: 1px solid var(--cp-border);
+}
+
+.paginationButtons {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+// Key-value summary
+.summaryList {
+  display: grid;
+  gap: $space-3 $space-6;
+  margin: 0;
+
+  @include from($bp-md) {
+    grid-template-columns: minmax(10rem, max-content) 1fr;
+  }
+
+  dt {
+    font-weight: 600;
+    color: var(--cp-text-muted);
+  }
+
+  dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+// Disclosure
+.disclosure {
+  border-top: 1px solid var(--cp-border);
+
+  summary {
+    display: flex;
+    align-items: center;
+    gap: $space-2;
+    padding: $space-3 0;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    svg {
+      color: var(--cp-text-muted);
+      transition: transform 150ms ease;
+    }
+  }
+
+  &[open] summary svg {
+    transform: rotate(90deg);
+  }
+}
+
+.disclosureBody {
+  padding-bottom: $space-4;
+}
+
+.codeBlock {
+  max-height: 22rem;
+  margin: 0;
+  padding: $space-4;
+  overflow: auto;
+  font-size: $text-sm;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+}

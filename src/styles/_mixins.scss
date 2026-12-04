@@ -1,0 +1,93 @@
+// Spacing follows a 4px grid; type uses a fixed rem scale with a ~1.15 ratio.
+$space-1: 0.25rem;
+$space-2: 0.5rem;
+$space-3: 0.75rem;
+$space-4: 1rem;
+$space-5: 1.25rem;
+$space-6: 1.5rem;
+$space-8: 2rem;
+$space-10: 2.5rem;
+$space-12: 3rem;
+
+$text-xs: 0.75rem;
+$text-sm: 0.8125rem;
+$text-base: 0.875rem;
+$text-md: 1rem;
+$text-lg: 1.125rem;
+$text-xl: 1.375rem;
+$text-2xl: 1.625rem;
+
+$bp-md: 760px;
+$bp-lg: 1040px;
+
+$ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+
+@mixin from($breakpoint) {
+  @media (min-width: $breakpoint) {
+    @content;
+  }
+}
+
+@mixin focus-ring {
+  outline: 2px solid var(--cp-accent);
+  outline-offset: 2px;
+}
+
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+@mixin panel {
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-card);
+  box-shadow: var(--cp-card-shadow);
+}
+
+@mixin control {
+  min-height: 2.25rem;
+  padding: 0 $space-3;
+  font: inherit;
+  font-size: $text-base;
+  color: var(--cp-text);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border-strong);
+  border-radius: var(--cp-radius);
+  transition:
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+
+  &:hover:not(:disabled) {
+    border-color: var(--cp-text-muted);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+    border-color: var(--cp-accent);
+  }
+
+  &:disabled {
+    color: var(--cp-text-soft);
+    background: var(--cp-surface-soft);
+    border-color: var(--cp-border);
+    cursor: not-allowed;
+  }
+
+  &[aria-invalid='true'] {
+    border-color: var(--cp-danger);
+  }
+}
+
+@mixin reduced-motion {
+  @media (prefers-reduced-motion: reduce) {
+    @content;
+  }
+}

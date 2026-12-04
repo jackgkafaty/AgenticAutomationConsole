@@ -1,0 +1,48 @@
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { isAbortError } from '../api/client';
+import { describeError } from '../api/errors';
+import { listOrgRepositories } from '../api/github';
+import type { Repository } from '../api/types';
+import { type RepoState, type Session, SessionContext } from './session';
+
+const LOADING: RepoState = { status: 'loading', repos: [], page: 0 };
+
+/** Holds the signed-in session and loads every visible organization repository in the background. */
+export function SessionProvider({
+  session,
+  setBusy,
+  children,
+}: {
+  session: Session;
+  setBusy: (busy: boolean) => void;
+  children: ReactNode;
+}) {
+  const [repos, setRepos] = useState<RepoState>(LOADING);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const collected: Repository[] = [];
+    listOrgRepositories(session.client, session.org.login, {
+      signal: controller.signal,
+      onPage: (items, progress) => {
+        collected.push(...items);
+        setRepos({ status: 'loading', repos: [...collected], page: progress.page, lastPage: progress.lastPage });
+      },
+    })
+      .then((all) => setRepos((previous) => ({ ...previous, status: 'ready', repos: all, error: undefined })))
+      .catch((error: unknown) => {
+        if (isAbortError(error)) return;
+        setRepos((previous) => ({ ...previous, status: 'error', error: describeError(error, 'organization') }));
+      });
+    return () => controller.abort();
+  }, [session, reloadKey]);
+
+  const reloadRepos = useCallback(() => {
+    setRepos(LOADING);
+    setReloadKey((key) => key + 1);
+  }, []);
+
+  const value = useMemo(() => ({ session, repos, reloadRepos, setBusy }), [session, repos, reloadRepos, setBusy]);
+  return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
+}

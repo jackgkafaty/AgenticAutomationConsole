@@ -1,0 +1,125 @@
+@use '../styles/mixins' as *;
+
+.stack {
+  display: grid;
+  gap: $space-5;
+}
+
+.problem {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-2;
+  font-weight: 600;
+  color: var(--cp-danger-text);
+}
+
+.infoText {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-2;
+}
+
+.planProgress {
+  display: grid;
+  gap: $space-3;
+}
+
+.muted {
+  color: var(--cp-text-muted);
+}
+
+.confirmRow {
+  display: grid;
+  gap: $space-3;
+
+  @include from($bp-md) {
+    grid-template-columns: minmax(0, 24rem) auto;
+    align-items: end;
+  }
+}
+
+.listOptions {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+
+  > li + li {
+    border-top: 1px solid var(--cp-border);
+  }
+}
+
+.listOption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: $space-3;
+  padding: $space-3 $space-4;
+  cursor: pointer;
+  transition: background-color 120ms ease;
+
+  &:hover {
+    background: var(--cp-surface-soft);
+  }
+
+  input {
+    width: 1rem;
+    height: 1rem;
+    margin: 0.2rem 0 0;
+    accent-color: var(--cp-accent);
+  }
+}
+
+.listOptionSelected {
+  background: var(--cp-accent-soft);
+
+  &:hover {
+    background: var(--cp-highlight);
+  }
+}
+
+.listOptionTitle {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+  font-weight: 600;
+}
+
+.listOptionMeta {
+  margin-top: 0.125rem;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+}
+
+.changeTable {
+  width: 100%;
+  border-collapse: collapse;
+
+  th,
+  td {
+    padding: $space-2 $space-3;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--cp-border);
+  }
+
+  th {
+    font-size: $text-xs;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--cp-text-muted);
+  }
+
+  td:first-child {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  td:nth-child(2) {
+    color: var(--cp-text-muted);
+    text-decoration: line-through;
+    text-decoration-color: var(--cp-border-strong);
+  }
+}

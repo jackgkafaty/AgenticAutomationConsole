@@ -1,0 +1,205 @@
+import { CheckCircleFillIcon, DownloadIcon, PauseIcon, PlayIcon, StopIcon } from '@primer/octicons-react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { formatDuration, plural } from '../../lib/format';
+import type { JobRunner } from '../../state/useJobRunner';
+import { Button } from '../ui/Button';
+import { Callout, ProgressBar, Spinner, StatusMark } from '../ui/Feedback';
+import { LedgerTable } from './LedgerTable';
+import styles from './Run.module.scss';
+
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [active]);
+  return now;
+}
+
+/** Live progress for a serial bulk run, with pause, stop, review-on-error, and a per-repository ledger. */
+export function RunProgress({
+  runner,
+  noun,
+  activeVerb,
+  doneVerb,
+  onExport,
+  footer,
+}: {
+  runner: JobRunner;
+  /** Singular noun for the items being changed, such as "automation". */
+  noun: string;
+  /** For example "Creating" or "Deleting". */
+  activeVerb: string;
+  /** For example "created" or "deleted". */
+  doneVerb: string;
+  onExport: () => void;
+  footer?: ReactNode;
+}) {
+  const { state, counts, isActive } = runner;
+  const now = useNow(isActive || state.wait !== null);
+  const startedAt = state.startedAt ?? now;
+  const elapsed = Math.max(0, (state.finishedAt ?? now) - startedAt);
+  const remaining = counts.total - counts.processed;
+  const perItem = counts.processed > 0 ? Math.max(elapsed / counts.processed, 1000) : 1500;
+  const current = state.items.find((item) => item.key === state.currentKey);
+  const problems = counts.failed + counts.uncertain;
+
+  const headline =
+    state.phase === 'completed'
+      ? problems === 0
+        ? 'Finished'
+        : 'Finished with problems'
+      : state.phase === 'stopped'
+        ? 'Stopped'
+        : state.phase === 'paused'
+          ? 'Paused'
+          : state.phase === 'review'
+            ? 'Waiting for your decision'
+            : `${activeVerb} ${plural(counts.total, noun)}`;
+
+  return (
+    <div className={styles.run}>
+      <section className={styles.runPanel} aria-label="Run progress">
+        <div className={styles.runHeadline}>
+          <h2 className={styles.runTitle}>
+            {state.phase === 'running' ? <Spinner size="md" /> : null}
+            {state.phase === 'completed' && problems === 0 ? <CheckCircleFillIcon size={20} aria-hidden="true" /> : null}
+            {headline}
+          </h2>
+          <p className={styles.runFigures}>
+            <strong>{counts.processed.toLocaleString()}</strong> of {counts.total.toLocaleString()} processed ·{' '}
+            {formatDuration(elapsed)}
+            {isActive && remaining > 0 ? ` · about ${formatDuration(remaining * perItem)} left` : ''}
+          </p>
+        </div>
+
+        <ProgressBar
+          label="Run progress"
+          total={counts.total}
+          valueText={`${counts.processed} of ${counts.total} processed`}
+          segments={[
+            { value: counts.succeeded, tone: 'success' },
+            { value: counts.skipped, tone: 'neutral' },
+            { value: counts.uncertain, tone: 'warning' },
+            { value: counts.failed, tone: 'danger' },
+          ]}
+        />
+
+        <ul className={styles.runCounts}>
+          <li>
+            <StatusMark status="succeeded" label={`${counts.succeeded.toLocaleString()} ${doneVerb}`} />
+          </li>
+          <li>
+            <StatusMark status="failed" label={`${counts.failed.toLocaleString()} failed`} />
+          </li>
+          {counts.uncertain > 0 ? (
+            <li>
+              <StatusMark status="uncertain" label={`${counts.uncertain.toLocaleString()} unconfirmed`} />
+            </li>
+          ) : null}
+          {counts.skipped > 0 ? (
+            <li>
+              <StatusMark status="skipped" label={`${counts.skipped.toLocaleString()} skipped`} />
+            </li>
+          ) : null}
+          {remaining > 0 ? (
+            <li>
+              <StatusMark status="pending" label={`${remaining.toLocaleString()} waiting`} />
+            </li>
+          ) : null}
+        </ul>
+
+        {current && state.phase === 'running' ? (
+          <p className={styles.runNote}>
+            {activeVerb} in <span className={styles.current}>{current.label}</span>. Requests run one at a time,
+            at least a second apart.
+          </p>
+        ) : null}
+
+        {state.wait ? (
+          <Callout tone="warning" live title="Waiting for GitHub’s rate limit">
+            {state.wait.reason} Resuming in {formatDuration(Math.max(0, state.wait.until - now))}.
+          </Callout>
+        ) : null}
+
+        {state.review ? (
+          <Callout tone="danger" live title={`GitHub rejected the request for ${state.review.label}`}>
+            {state.review.message} The same problem will likely affect the remaining repositories. Continue anyway, or
+            stop and fix the configuration?
+          </Callout>
+        ) : null}
+
+        {state.phase === 'stopped' && state.haltReason ? (
+          <Callout tone="warning" live title="The run stopped">
+            {state.haltReason} {remaining === 0 && counts.skipped > 0 ? 'Repositories that weren’t reached are marked Skipped.' : ''}
+          </Callout>
+        ) : null}
+
+        {state.phase === 'completed' ? (
+          problems === 0 ? (
+            <Callout tone="success" live title={`All done: ${counts.succeeded.toLocaleString()} ${doneVerb}`}>
+              {counts.skipped > 0 ? `${plural(counts.skipped, 'repository', 'repositories')} needed no change.` : null}
+            </Callout>
+          ) : (
+            <Callout tone="warning" live title={`${plural(problems, 'repository', 'repositories')} need attention`}>
+              {counts.succeeded.toLocaleString()} {doneVerb}, {counts.failed.toLocaleString()} failed
+              {counts.uncertain > 0 ? `, ${counts.uncertain.toLocaleString()} unconfirmed` : ''}. Filter the results below or
+              download the report.
+            </Callout>
+          )
+        ) : null}
+
+        <div className={styles.runControls}>
+          {state.phase === 'running' ? (
+            <Button icon={<PauseIcon size={16} />} onClick={runner.pause} disabled={state.pauseRequested}>
+              {state.pauseRequested ? 'Pausing after this repository…' : 'Pause'}
+            </Button>
+          ) : null}
+          {state.phase === 'paused' ? (
+            <Button variant="primary" icon={<PlayIcon size={16} />} onClick={runner.resume}>
+              Resume
+            </Button>
+          ) : null}
+          {state.phase === 'review' ? (
+            <Button variant="primary" icon={<PlayIcon size={16} />} onClick={runner.continueAfterReview}>
+              Continue with the rest
+            </Button>
+          ) : null}
+          {isActive ? (
+            <Button variant="danger" icon={<StopIcon size={16} />} onClick={runner.stop} disabled={state.stopRequested}>
+              {state.stopRequested ? 'Stopping…' : 'Stop'}
+            </Button>
+          ) : null}
+          {!isActive && state.phase !== 'idle' ? (
+            <Button icon={<DownloadIcon size={16} />} onClick={onExport}>
+              Download report (CSV)
+            </Button>
+          ) : null}
+          {!isActive ? footer : null}
+        </div>
+      </section>
+
+      <LedgerTable
+        title="Results"
+        rows={state.items.map((item) => ({
+          key: item.key,
+          repo: item.label,
+          href: item.href,
+          group: item.status,
+          status: <StatusMark status={item.status} />,
+          detail: item.detail,
+          meta: item.resultId ? `Automation ID ${item.resultId}` : undefined,
+        }))}
+        groups={[
+          { value: 'failed', label: 'Failed' },
+          { value: 'uncertain', label: 'Unconfirmed' },
+          { value: 'running', label: 'In progress' },
+          { value: 'succeeded', label: 'Done' },
+          { value: 'skipped', label: 'Skipped' },
+          { value: 'pending', label: 'Waiting' },
+        ]}
+      />
+    </div>
+  );
+}

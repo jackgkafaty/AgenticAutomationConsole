@@ -1,0 +1,214 @@
+@use '../../styles/mixins' as *;
+
+.editor {
+  display: grid;
+  overflow: hidden;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border-strong);
+  border-radius: var(--cp-radius);
+  transition: border-color 150ms ease;
+
+  &:focus-within {
+    border-color: var(--cp-accent);
+    box-shadow: 0 0 0 1px var(--cp-accent);
+  }
+}
+
+.invalid {
+  border-color: var(--cp-danger);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  padding: $space-1 $space-2;
+  background: var(--cp-surface-soft);
+  border-bottom: 1px solid var(--cp-border);
+}
+
+.tabs {
+  display: flex;
+  gap: $space-1;
+}
+
+.tab {
+  min-height: 2rem;
+  padding: 0 $space-3;
+  font-size: $text-sm;
+  font-weight: 600;
+  color: var(--cp-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: calc(var(--cp-radius) - 0.25rem);
+
+  &:hover {
+    color: var(--cp-text);
+  }
+
+  &[aria-selected='true'] {
+    color: var(--cp-text);
+    background: var(--cp-surface);
+    border-color: var(--cp-border);
+  }
+}
+
+.formatting {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+}
+
+.formatButton {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--cp-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: calc(var(--cp-radius) - 0.25rem);
+
+  &:hover:not(:disabled) {
+    color: var(--cp-text);
+    background: var(--cp-border);
+  }
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+}
+
+.divider {
+  width: 1px;
+  margin: $space-1 $space-1;
+  background: var(--cp-border);
+}
+
+.textarea {
+  display: block;
+  width: 100%;
+  min-height: 18rem;
+  padding: $space-4;
+  font-size: $text-md;
+  line-height: 1.6;
+  color: var(--cp-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: vertical;
+
+  &::placeholder {
+    color: var(--cp-text-soft);
+  }
+}
+
+.preview {
+  min-height: 18rem;
+  max-height: 36rem;
+  padding: $space-4;
+  overflow: auto;
+  font-size: $text-md;
+  line-height: 1.6;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: $space-2;
+  padding: $space-2 $space-3;
+  font-size: $text-xs;
+  color: var(--cp-text-muted);
+  border-top: 1px solid var(--cp-border);
+}
+
+// Rendered Markdown, used by the preview tab and review summaries.
+.markdown {
+  max-width: 75ch;
+  overflow-wrap: anywhere;
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  p,
+  ul,
+  ol,
+  blockquote,
+  pre,
+  table {
+    margin: 0 0 $space-3;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: $space-5 0 $space-2;
+  }
+
+  h1 {
+    font-size: $text-xl;
+  }
+
+  h2 {
+    font-size: $text-lg;
+  }
+
+  h3,
+  h4 {
+    font-size: $text-md;
+  }
+
+  ul,
+  ol {
+    padding-left: $space-6;
+  }
+
+  li + li {
+    margin-top: $space-1;
+  }
+
+  blockquote {
+    padding: $space-2 $space-4;
+    color: var(--cp-text-muted);
+    background: var(--cp-surface-soft);
+    border-radius: var(--cp-radius);
+  }
+
+  pre {
+    padding: $space-3 $space-4;
+    overflow: auto;
+    background: var(--cp-surface-soft);
+    border: 1px solid var(--cp-border);
+    border-radius: var(--cp-radius);
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: $space-1 $space-3;
+    border: 1px solid var(--cp-border);
+  }
+
+  input[type='checkbox'] {
+    margin-right: $space-2;
+    accent-color: var(--cp-accent);
+  }
+}
+
+.emptyPreview {
+  color: var(--cp-text-soft);
+}

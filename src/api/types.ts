@@ -1,0 +1,133 @@
+export interface GitHubUser {
+  login: string;
+  id: number;
+  name?: string | null;
+  avatar_url: string;
+  html_url: string;
+}
+
+export interface GitHubOrg {
+  login: string;
+  id: number;
+  name?: string | null;
+  description?: string | null;
+  avatar_url: string;
+  html_url: string;
+}
+
+export interface RepoPermissions {
+  admin?: boolean;
+  maintain?: boolean;
+  push?: boolean;
+  triage?: boolean;
+  pull?: boolean;
+}
+
+export type RepoVisibility = 'public' | 'private' | 'internal';
+
+export interface Repository {
+  id: number;
+  name: string;
+  full_name: string;
+  owner: { login: string };
+  private: boolean;
+  visibility?: RepoVisibility;
+  archived?: boolean;
+  disabled?: boolean;
+  fork?: boolean;
+  description?: string | null;
+  html_url: string;
+  pushed_at?: string | null;
+  permissions?: RepoPermissions;
+}
+
+export type AutomationType = 'personal' | 'shared';
+export type TriggerValue = string | number | boolean | string[];
+export type TriggerConfig = Record<string, TriggerValue>;
+
+export interface Automation {
+  id: string;
+  name: string;
+  enabled?: boolean;
+  type?: AutomationType;
+  prompt?: string;
+  model?: string | null;
+  reasoning_effort?: string | null;
+  tools?: string[];
+  triggers?: Record<string, TriggerConfig>;
+  require_actor_write_permission?: boolean;
+  continuous_history?: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface AutomationPayload {
+  name?: string;
+  prompt?: string;
+  enabled?: boolean;
+  type?: AutomationType;
+  triggers?: Record<string, TriggerConfig>;
+  model?: string;
+  reasoning_effort?: string;
+  tools?: string[];
+  require_actor_write_permission?: boolean;
+  continuous_history?: boolean;
+}
+
+export type TriggerFieldSchema =
+  | { type: 'string'; enum?: string[]; minLength?: number }
+  | {
+      type: 'array';
+      items: { type: 'string'; enum?: string[]; minLength?: number };
+      minItems?: number;
+      maxItems?: number;
+      uniqueItems?: boolean;
+    }
+  | { type: 'integer'; enum?: number[]; minimum?: number; maximum?: number }
+  | { type: 'boolean' };
+
+export interface TriggerField {
+  id: string;
+  label: string;
+  required: boolean;
+  description?: string;
+  schema: TriggerFieldSchema;
+}
+
+export interface TriggerDefinition {
+  id: string;
+  title: string;
+  description: string;
+  fields: TriggerField[];
+}
+
+export interface ToolDefinition {
+  id: string;
+  title: string;
+  description: string;
+  scope?: 'read' | 'write';
+}
+
+export interface ToolGroup {
+  id: string;
+  title: string;
+  tools: ToolDefinition[];
+}
+
+export interface McpServer {
+  name: string;
+  tools: { id: string }[];
+  supports_wildcard: boolean;
+}
+
+export interface ToolCatalog {
+  tool_groups: ToolGroup[];
+  mcp_servers: McpServer[];
+}
+
+export type ModelPolicyState = 'enabled' | 'disabled' | 'delegate_to_default' | 'unconfigured';
+
+export interface ModelPolicies {
+  default_availability: { policy_state: 'enabled' | 'disabled'; editable: boolean };
+  models: { model_name: string; display_name: string; policy_state: ModelPolicyState }[];
+}

@@ -1,0 +1,316 @@
+import { LinkExternalIcon, LockIcon, RepoIcon, SearchIcon, SyncIcon } from '@primer/octicons-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Repository } from '../../api/types';
+import { accessLabel, repoEligibility, visibilityOf } from '../../lib/eligibility';
+import { cx, plural, relativeTime } from '../../lib/format';
+import { useSession } from '../../state/session';
+import { Button } from '../ui/Button';
+import { Badge, Callout, EmptyState, Skeleton, Spinner } from '../ui/Feedback';
+import { SearchInput, Segmented } from '../ui/Form';
+import { Pagination } from '../ui/Layout';
+import styles from './RepoPicker.module.scss';
+
+export const REPOS_PER_PAGE = 50;
+
+type Filter = 'all' | 'eligible' | 'selected' | 'ineligible';
+
+function PageCheckbox({
+  checked,
+  indeterminate,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = indeterminate;
+  }, [indeterminate]);
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      aria-label="Select eligible repositories on this page"
+      checked={checked}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.checked)}
+    />
+  );
+}
+
+/** Lists every repository the token can see in the organization, 50 per page. */
+export function RepoPicker({
+  mode,
+  selected,
+  onChange,
+}: {
+  mode: 'multiple' | 'single';
+  selected: ReadonlySet<number>;
+  onChange: (next: Set<number>) => void;
+}) {
+  const { repos, reloadRepos, session } = useSession();
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<Filter>(mode === 'single' ? 'eligible' : 'all');
+  const [page, setPage] = useState(1);
+
+  const eligibility = useMemo(() => new Map(repos.repos.map((repo) => [repo.id, repoEligibility(repo)])), [repos.repos]);
+  const isEligible = (repo: Repository) => eligibility.get(repo.id)?.eligible ?? false;
+
+  const matching = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return repos.repos;
+    return repos.repos.filter(
+      (repo) => repo.name.toLowerCase().includes(needle) || (repo.description ?? '').toLowerCase().includes(needle),
+    );
+  }, [repos.repos, query]);
+
+  const counts = useMemo(() => {
+    let eligibleCount = 0;
+    let selectedCount = 0;
+    for (const repo of matching) {
+      if (eligibility.get(repo.id)?.eligible) eligibleCount += 1;
+      if (selected.has(repo.id)) selectedCount += 1;
+    }
+    return { all: matching.length, eligible: eligibleCount, ineligible: matching.length - eligibleCount, selected: selectedCount };
+  }, [matching, eligibility, selected]);
+
+  const visible = useMemo(
+    () =>
+      matching.filter((repo) => {
+        if (filter === 'eligible') return eligibility.get(repo.id)?.eligible;
+        if (filter === 'ineligible') return !eligibility.get(repo.id)?.eligible;
+        if (filter === 'selected') return selected.has(repo.id);
+        return true;
+      }),
+    [matching, filter, eligibility, selected],
+  );
+
+  const pageCount = Math.max(1, Math.ceil(visible.length / REPOS_PER_PAGE));
+  const currentPage = Math.min(page, pageCount);
+  const rows = visible.slice((currentPage - 1) * REPOS_PER_PAGE, currentPage * REPOS_PER_PAGE);
+  const pageEligible = rows.filter(isEligible);
+  const pageSelected = pageEligible.filter((repo) => selected.has(repo.id)).length;
+  const loading = repos.status === 'loading';
+  const matchingEligible = matching.filter(isEligible);
+  const searching = query.trim() !== '';
+
+  const toggle = (repo: Repository, on: boolean) => {
+    if (mode === 'single') {
+      onChange(new Set(on ? [repo.id] : []));
+      return;
+    }
+    const next = new Set(selected);
+    if (on) next.add(repo.id);
+    else next.delete(repo.id);
+    onChange(next);
+  };
+
+  const setPageSelection = (on: boolean) => {
+    const next = new Set(selected);
+    for (const repo of pageEligible) {
+      if (on) next.add(repo.id);
+      else next.delete(repo.id);
+    }
+    onChange(next);
+  };
+
+  const selectAllEligible = () => {
+    const next = new Set(selected);
+    for (const repo of matchingEligible) next.add(repo.id);
+    onChange(next);
+  };
+
+  const totalSelected = selected.size;
+
+  return (
+    <div className={styles.picker}>
+      <div className={styles.toolbar}>
+        <SearchInput
+          icon={<SearchIcon size={16} />}
+          type="search"
+          aria-label="Search repositories"
+          placeholder="Search repositories"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setPage(1);
+          }}
+        />
+        <Segmented
+          label="Filter repositories"
+          value={filter}
+          onChange={(next) => {
+            setFilter(next);
+            setPage(1);
+          }}
+          options={[
+            { value: 'all', label: 'All', count: counts.all },
+            { value: 'eligible', label: 'Eligible', count: counts.eligible },
+            ...(mode === 'multiple' ? [{ value: 'selected' as const, label: 'Selected', count: counts.selected }] : []),
+            { value: 'ineligible', label: 'Not eligible', count: counts.ineligible },
+          ]}
+        />
+        {mode === 'multiple' ? (
+          <div className={styles.selectionActions}>
+            <span className={styles.selectionCount} aria-live="polite">
+              {plural(totalSelected, 'repository', 'repositories')} selected
+            </span>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={loading || repos.status === 'error' || matchingEligible.length === 0}
+              title={loading ? 'Available once every repository has loaded' : undefined}
+              onClick={selectAllEligible}
+            >
+              {searching
+                ? `Select ${matchingEligible.length.toLocaleString()} matching`
+                : `Select all ${matchingEligible.length.toLocaleString()} eligible`}
+            </Button>
+            <Button size="sm" variant="ghost" disabled={totalSelected === 0} onClick={() => onChange(new Set())}>
+              Clear
+            </Button>
+          </div>
+        ) : null}
+      </div>
+
+      {loading ? (
+        <div className={styles.status} role="status">
+          <Spinner size="sm" />
+          Loading repositories from {session.org.login}: {repos.repos.length.toLocaleString()} so far
+          {repos.lastPage ? ` (page ${repos.page} of ${repos.lastPage})` : ''}. Selecting all unlocks when loading finishes.
+        </div>
+      ) : null}
+      {repos.status === 'error' ? (
+        <div className={styles.status}>
+          <Callout
+            tone="danger"
+            title="Repositories didn’t finish loading"
+            action={
+              <Button size="sm" icon={<SyncIcon size={16} />} onClick={reloadRepos}>
+                Retry
+              </Button>
+            }
+          >
+            {repos.error} Only {repos.repos.length.toLocaleString()} repositories loaded, so selecting all is turned off.
+          </Callout>
+        </div>
+      ) : null}
+
+      <div className={styles.tableWrap}>
+        <table className={styles.table}>
+          <caption className="visually-hidden">Repositories in {session.org.login}</caption>
+          <thead>
+            <tr>
+              <th scope="col" className={styles.selectCell}>
+                {mode === 'multiple' ? (
+                  <PageCheckbox
+                    checked={pageEligible.length > 0 && pageSelected === pageEligible.length}
+                    indeterminate={pageSelected > 0 && pageSelected < pageEligible.length}
+                    disabled={pageEligible.length === 0}
+                    onChange={setPageSelection}
+                  />
+                ) : (
+                  <span className="visually-hidden">Select</span>
+                )}
+              </th>
+              <th scope="col">Repository</th>
+              <th scope="col">Visibility</th>
+              <th scope="col">Your access</th>
+              <th scope="col">Last push</th>
+              <th scope="col">Automations</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((repo) => {
+              const status = eligibility.get(repo.id);
+              const eligible = status?.eligible ?? false;
+              const checked = selected.has(repo.id);
+              const inputId = `repo-${repo.id}`;
+              const visibility = visibilityOf(repo);
+              return (
+                <tr key={repo.id} className={cx(checked && styles.rowSelected, !eligible && styles.rowIneligible)}>
+                  <td className={styles.selectCell}>
+                    <input
+                      id={inputId}
+                      type={mode === 'single' ? 'radio' : 'checkbox'}
+                      name={mode === 'single' ? 'repository' : undefined}
+                      checked={checked}
+                      disabled={!eligible}
+                      onChange={(event) => toggle(repo, event.target.checked)}
+                    />
+                  </td>
+                  <td className={styles.repoCell}>
+                    <label htmlFor={inputId} className={styles.repoName}>
+                      {repo.name}
+                    </label>
+                    <a
+                      className={styles.externalLink}
+                      href={repo.html_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={`Open ${repo.full_name} on GitHub`}
+                    >
+                      <LinkExternalIcon size={12} />
+                    </a>
+                    {repo.description ? <div className={styles.repoDescription}>{repo.description}</div> : null}
+                  </td>
+                  <td>
+                    <Badge tone={visibility === 'public' ? 'neutral' : 'info'} icon={visibility === 'public' ? undefined : <LockIcon size={12} />}>
+                      {visibility[0]?.toUpperCase()}
+                      {visibility.slice(1)}
+                    </Badge>
+                  </td>
+                  <td className={styles.nowrap}>{accessLabel(repo)}</td>
+                  <td className={styles.nowrap}>{relativeTime(repo.pushed_at)}</td>
+                  <td>{eligible ? <span className={styles.eligible}>Eligible</span> : <span className={styles.reason}>{status?.reason}</span>}</td>
+                </tr>
+              );
+            })}
+            {loading && rows.length < REPOS_PER_PAGE
+              ? Array.from({ length: Math.min(6, REPOS_PER_PAGE - rows.length) }, (_, index) => (
+                  <tr key={`skeleton-${index}`} className={styles.skeletonRow} aria-hidden="true">
+                    <td />
+                    <td>
+                      <Skeleton width="60%" />
+                    </td>
+                    <td>
+                      <Skeleton width="4rem" />
+                    </td>
+                    <td>
+                      <Skeleton width="3rem" />
+                    </td>
+                    <td>
+                      <Skeleton width="5rem" />
+                    </td>
+                    <td>
+                      <Skeleton width="4rem" />
+                    </td>
+                  </tr>
+                ))
+              : null}
+          </tbody>
+        </table>
+      </div>
+
+      {!loading && visible.length === 0 ? (
+        <EmptyState icon={<RepoIcon size={24} />} title={repos.repos.length === 0 ? 'No repositories found' : 'No matching repositories'}>
+          {repos.repos.length === 0
+            ? `This token can’t see any repositories in ${session.org.login}. Check its repository access.`
+            : 'Try a different search or filter.'}
+        </EmptyState>
+      ) : null}
+
+      <Pagination
+        page={currentPage}
+        pageCount={pageCount}
+        total={visible.length}
+        pageSize={REPOS_PER_PAGE}
+        noun="repositories"
+        onChange={setPage}
+      />
+    </div>
+  );
+}

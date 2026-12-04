@@ -1,0 +1,170 @@
+@use '../../styles/mixins' as *;
+
+.picker {
+  @include panel;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: grid;
+  gap: $space-3;
+  padding: $space-4 $space-5;
+  border-bottom: 1px solid var(--cp-border);
+
+  @include from($bp-lg) {
+    grid-template-columns: minmax(14rem, 22rem) auto 1fr;
+    align-items: center;
+  }
+}
+
+.selectionActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: $space-2;
+}
+
+.selectionCount {
+  margin-right: $space-2;
+  font-weight: 600;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-5;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  background: var(--cp-surface-soft);
+  border-bottom: 1px solid var(--cp-border);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+  font-size: $text-base;
+
+  th {
+    padding: $space-2 $space-3;
+    font-size: $text-xs;
+    font-weight: 600;
+    text-align: left;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--cp-text-muted);
+    background: var(--cp-bg-elevated);
+    border-bottom: 1px solid var(--cp-border);
+    white-space: nowrap;
+  }
+
+  td {
+    padding: $space-2 $space-3;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--cp-border);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tbody tr {
+    transition: background-color 120ms ease;
+  }
+
+  tbody tr:hover {
+    background: var(--cp-surface-soft);
+  }
+}
+
+.selectCell {
+  width: 2.75rem;
+  padding-left: $space-5 !important;
+
+  input {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--cp-accent);
+    cursor: pointer;
+
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+}
+
+.rowSelected {
+  background: var(--cp-accent-soft);
+
+  &:hover {
+    background: var(--cp-highlight) !important;
+  }
+}
+
+.rowIneligible {
+  color: var(--cp-text-soft);
+}
+
+.repoCell {
+  max-width: 28rem;
+}
+
+.repoName {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-2;
+  font-weight: 600;
+  color: var(--cp-text);
+  cursor: pointer;
+
+  .rowIneligible & {
+    color: var(--cp-text-muted);
+    cursor: default;
+  }
+}
+
+.externalLink {
+  display: inline-grid;
+  place-items: center;
+  margin-left: $space-1;
+  color: var(--cp-text-soft);
+  vertical-align: middle;
+
+  &:hover {
+    color: var(--cp-link);
+  }
+}
+
+.repoDescription {
+  overflow: hidden;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.eligible {
+  color: var(--cp-success-text);
+  font-weight: 600;
+}
+
+.reason {
+  font-size: $text-sm;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+.skeletonRow td {
+  padding: $space-3;
+}

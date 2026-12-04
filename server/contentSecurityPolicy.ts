@@ -1,0 +1,41 @@
+import { createHash } from 'node:crypto';
+import type { Plugin } from 'vite';
+
+const INLINE_SCRIPT = /<script\b(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi;
+const CHARSET_META = /<meta\s+charset=["']?utf-8["']?\s*\/?>/i;
+
+/** Builds the production policy, allowing only the inline scripts present in the final HTML. */
+export function buildContentSecurityPolicy(html: string): string {
+  const scriptHashes = [...html.matchAll(INLINE_SCRIPT)].map(
+    ([, body]) => `'sha256-${createHash('sha256').update(body ?? '').digest('base64')}'`,
+  );
+  return [
+    "default-src 'self'",
+    ["script-src 'self'", ...scriptHashes].join(' '),
+    "style-src 'self'",
+    "img-src 'self' data: https://avatars.githubusercontent.com",
+    "connect-src 'self'",
+    "font-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'none'",
+  ].join('; ');
+}
+
+/** Adds a Content-Security-Policy meta tag to production builds. Dev mode needs inline HMR scripts. */
+export function contentSecurityPolicy(): Plugin {
+  return {
+    name: 'automation-console:content-security-policy',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html) {
+        const policy = buildContentSecurityPolicy(html).replace(/'/g, '&#39;');
+        const meta = `<meta http-equiv="Content-Security-Policy" content="${policy}" />`;
+        // Keep the charset declaration first so it stays within the first 1024 bytes the HTML spec requires.
+        if (!CHARSET_META.test(html)) throw new Error('index.html must declare <meta charset="UTF-8" />.');
+        return html.replace(CHARSET_META, (charset) => `${charset}\n    ${meta}`);
+      },
+    },
+  };
+}
