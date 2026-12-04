@@ -61,9 +61,13 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
     [draft, capabilities.triggers, models.options],
   );
 
-  useEffect(() => setBusy(save.status === 'saving'), [save.status, setBusy]);
+  useEffect(() => {
+    setBusy(save.status === 'saving');
+  }, [save.status, setBusy]);
   useEffect(() => () => setBusy(false), [setBusy]);
-  useEffect(() => window.scrollTo({ top: 0 }), [step]);
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
 
   const loadAutomations = async (target: Repository) => {
     setList({ status: 'loading' });

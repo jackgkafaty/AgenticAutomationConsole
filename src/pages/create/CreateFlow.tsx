@@ -118,9 +118,13 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
     [draft, capabilities.triggers, models.options],
   );
 
-  useEffect(() => setBusy(runner.isActive), [runner.isActive, setBusy]);
+  useEffect(() => {
+    setBusy(runner.isActive);
+  }, [runner.isActive, setBusy]);
   useEffect(() => () => setBusy(false), [setBusy]);
-  useEffect(() => window.scrollTo({ top: 0 }), [step]);
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
   useEffect(() => () => planController.current?.abort(), []);
 
   const triggerTitle = useCallback(

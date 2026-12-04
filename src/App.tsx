@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { AppHeader } from './pages/AppHeader';
 import { ConnectPage } from './pages/ConnectPage';
 import { CreateFlow } from './pages/create/CreateFlow';
@@ -41,10 +42,12 @@ export default function App() {
       <main id="main" className={styles.main} tabIndex={-1}>
         {session ? (
           <SessionProvider key={`${session.user.login}@${session.org.login}`} session={session} setBusy={setBusy}>
-            {view === 'home' ? <HomePage onSelect={setView} /> : null}
-            {view === 'create' ? <CreateFlow onExit={goHome} /> : null}
-            {view === 'edit' ? <EditFlow onExit={goHome} /> : null}
-            {view === 'delete' ? <DeleteFlow onExit={goHome} /> : null}
+            <ErrorBoundary key={view} onReset={goHome}>
+              {view === 'home' ? <HomePage onSelect={setView} /> : null}
+              {view === 'create' ? <CreateFlow onExit={goHome} /> : null}
+              {view === 'edit' ? <EditFlow onExit={goHome} /> : null}
+              {view === 'delete' ? <DeleteFlow onExit={goHome} /> : null}
+            </ErrorBoundary>
           </SessionProvider>
         ) : (
           <ConnectPage

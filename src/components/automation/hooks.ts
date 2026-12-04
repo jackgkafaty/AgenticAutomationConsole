@@ -59,7 +59,7 @@ export interface ModelCatalog {
 
 function policyNotice(error: unknown): string {
   if (error instanceof GitHubApiError && (error.status === 403 || error.status === 404)) {
-    return 'Only organization owners can read the organization’s model policy, so this list shows every model GitHub supports for Copilot cloud agent. GitHub rejects a model your organization has turned off when you deploy.';
+    return 'This token can’t read the organization’s model policy. That requires an organization owner, and classic tokens also need the admin:org or repo scope. The list shows every model GitHub supports for Copilot cloud agent, and GitHub rejects a model your organization has turned off when you deploy.';
   }
   return `Couldn’t read the organization’s model policy (${describeError(error)}). Showing every model GitHub supports for Copilot cloud agent.`;
 }

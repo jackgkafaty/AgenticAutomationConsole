@@ -46,7 +46,9 @@ export function HomePage({ onSelect }: { onSelect: (view: ActionView) => void })
   const eligibleCount = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible).length, [repos.repos]);
   const missingRepoScope = session.oauthScopes !== null && session.tokenKind === 'classic' && !session.oauthScopes.includes('repo');
 
-  useEffect(() => headingRef.current?.focus(), []);
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, []);
 
   return (
     <div className={styles.home}>

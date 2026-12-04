@@ -16,6 +16,17 @@ export default defineConfig([
       reactRefresh.configs.vite,
     ],
     languageOptions: { ecmaVersion: 2023, globals: globals.browser },
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          // Expression-bodied effects return their value; React then crashes calling it as cleanup.
+          selector:
+            "CallExpression[callee.name=/^use(Layout|Insertion)?Effect$/] > ArrowFunctionExpression[body.type!='BlockStatement'][body.type!='ArrowFunctionExpression']",
+          message: 'Give effects a block body. An effect may return only a cleanup function.',
+        },
+      ],
+    },
   },
   {
     files: ['server/**/*.ts', '*.config.{ts,js}'],

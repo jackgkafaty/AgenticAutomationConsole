@@ -47,9 +47,13 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
   const runner = useJobRunner();
   const target = { name: name.trim(), type };
 
-  useEffect(() => setBusy(runner.isActive), [runner.isActive, setBusy]);
+  useEffect(() => {
+    setBusy(runner.isActive);
+  }, [runner.isActive, setBusy]);
   useEffect(() => () => setBusy(false), [setBusy]);
-  useEffect(() => window.scrollTo({ top: 0 }), [step]);
+  useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [step]);
   useEffect(() => () => scanController.current?.abort(), []);
 
   const startScan = async () => {
