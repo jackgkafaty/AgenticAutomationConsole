@@ -14,7 +14,11 @@ export function RepoCheckStatus<Row>({
   total,
   quickTitle,
   quickNote,
+  quickLoading,
   fullLabel,
+  fullDisabled = false,
+  errorTitle = 'Couldn’t check the repositories',
+  offerFullCheckOnError = false,
   onFullCheck,
   onStop,
   onRetry,
@@ -23,18 +27,31 @@ export function RepoCheckStatus<Row>({
   total: number;
   quickTitle: string;
   quickNote: ReactNode;
+  /** Replaces the default "looking up" line while the quick pass runs. */
+  quickLoading?: string;
   fullLabel: string;
+  /** Holds the full check back, for example while the repository list is still loading. */
+  fullDisabled?: boolean;
+  errorTitle?: string;
+  /** Offers the full check next to "Try again" when the quick pass fails and nothing falls back automatically. */
+  offerFullCheckOnError?: boolean;
   onFullCheck: () => void;
   onStop: () => void;
   onRetry: () => void;
 }) {
   const now = useNow(state.status === 'full');
   const estimate = formatDuration((total / MAX_REQUESTS_PER_SECOND) * 1000);
+  const fullButton = (
+    <Button size="sm" icon={<SearchIcon size={16} />} disabled={fullDisabled} onClick={onFullCheck}>
+      {fullLabel} (about {estimate})
+    </Button>
+  );
 
   if (state.status === 'quick') {
     return (
       <p className={styles.checkLine} role="status">
-        <Spinner size="sm" /> Looking up existing automations across {plural(total, 'repository', 'repositories')}…
+        <Spinner size="sm" />{' '}
+        {quickLoading ?? `Looking up existing automations across ${plural(total, 'repository', 'repositories')}…`}
       </p>
     );
   }
@@ -70,11 +87,14 @@ export function RepoCheckStatus<Row>({
       <Callout
         tone="danger"
         live
-        title="Couldn’t check the repositories"
+        title={errorTitle}
         action={
-          <Button size="sm" icon={<SyncIcon size={16} />} onClick={onRetry}>
-            Try again
-          </Button>
+          <>
+            <Button size="sm" icon={<SyncIcon size={16} />} onClick={onRetry}>
+              Try again
+            </Button>
+            {offerFullCheckOnError ? fullButton : null}
+          </>
         }
       >
         {state.message}
@@ -84,15 +104,7 @@ export function RepoCheckStatus<Row>({
 
   if (state.status === 'ready' && state.mode === 'quick') {
     return (
-      <Callout
-        tone="info"
-        title={quickTitle}
-        action={
-          <Button size="sm" icon={<SearchIcon size={16} />} onClick={onFullCheck}>
-            {fullLabel} (about {estimate})
-          </Button>
-        }
-      >
+      <Callout tone="info" title={quickTitle} action={fullButton}>
         {quickNote}
       </Callout>
     );

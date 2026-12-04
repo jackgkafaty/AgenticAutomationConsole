@@ -79,6 +79,38 @@
   }
 }
 
+.listOptionDisabled {
+  cursor: not-allowed;
+
+  &:hover {
+    background: transparent;
+  }
+
+  .listOptionTitle {
+    color: var(--cp-text-muted);
+  }
+}
+
+.listOptionRepo {
+  color: var(--cp-text);
+}
+
+.inventory {
+  display: grid;
+  gap: $space-4;
+}
+
+.inventoryToolbar {
+  display: grid;
+  gap: $space-3;
+
+  @include from($bp-md) {
+    grid-template-columns: minmax(14rem, 24rem) auto;
+    justify-content: space-between;
+    align-items: center;
+  }
+}
+
 .listOptionTitle {
   display: flex;
   flex-wrap: wrap;

@@ -28,7 +28,7 @@ const ACTIONS: { view: ActionView; title: string; description: string; icon: typ
   {
     view: 'edit',
     title: 'Edit automation',
-    description: 'Change the prompt, triggers, model, or permissions of an automation in one repository.',
+    description: 'Pick one of the agent automations in this organization, then change its prompt, triggers, model, or permissions.',
     icon: PencilIcon,
   },
   {

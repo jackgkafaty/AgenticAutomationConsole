@@ -110,7 +110,10 @@
 }
 
 .calloutAction {
+  display: flex;
   flex: none;
+  flex-wrap: wrap;
+  gap: $space-2;
   align-self: center;
 }
 

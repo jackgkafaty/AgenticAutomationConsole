@@ -1,0 +1,103 @@
+import { type GitHubClient, isAbortError } from '../../api/client';
+import { describeError, isAuthenticationError } from '../../api/errors';
+import { type CallOptions, listRepoAutomations, listUserAutomations } from '../../api/github';
+import type { Automation, AutomationType, Repository } from '../../api/types';
+
+/** The automations GitHub returned for one repository. */
+export interface InventoryRow {
+  repo: Repository;
+  automations: Automation[];
+  error?: string;
+}
+
+export interface InventoryItem {
+  automation: Automation;
+  repo: Repository;
+}
+
+export type InventoryFilter = 'all' | AutomationType;
+
+type RepositoryReference = NonNullable<Automation['repository']>;
+
+export const repoKey = (fullName: string) => fullName.toLowerCase();
+
+function ownerLogin(reference: RepositoryReference): string {
+  const owner: unknown = reference.owner;
+  if (typeof owner === 'string') return owner;
+  // Tolerates a REST-style owner object in case the preview API changes shape.
+  if (owner && typeof owner === 'object' && 'login' in owner && typeof owner.login === 'string') return owner.login;
+  return '';
+}
+
+/** A stand-in built from the automation's own repository reference; the page swaps in the organization's record. */
+function repoFromReference(reference: RepositoryReference, owner: string): Repository {
+  return {
+    id: reference.id,
+    name: reference.name,
+    full_name: `${owner}/${reference.name}`,
+    owner: { login: owner },
+    private: true,
+    html_url: `https://github.com/${owner}/${reference.name}`,
+  };
+}
+
+/** Keeps this organization's automations from the user-wide list, grouped by repository. */
+export function groupByRepository(automations: readonly Automation[], org: string): InventoryRow[] {
+  const rows = new Map<string, InventoryRow>();
+  for (const automation of automations) {
+    const reference = automation.repository;
+    const owner = reference ? ownerLogin(reference) : '';
+    if (!reference || owner.toLowerCase() !== org.toLowerCase()) continue;
+    const key = repoKey(`${owner}/${reference.name}`);
+    const row = rows.get(key);
+    if (row) row.automations.push(automation);
+    else rows.set(key, { repo: repoFromReference(reference, owner), automations: [automation] });
+  }
+  return [...rows.values()];
+}
+
+/** One paginated request for every automation the user created, narrowed to this organization. */
+export async function quickInventory(client: GitHubClient, org: string, options: CallOptions = {}): Promise<InventoryRow[]> {
+  return groupByRepository(await listUserAutomations(client, options), org);
+}
+
+/** One repository's list: every shared automation, including other people's, plus the caller's personal ones. */
+export async function scanRepository(client: GitHubClient, repo: Repository, options: CallOptions): Promise<InventoryRow> {
+  try {
+    return { repo, automations: await listRepoAutomations(client, repo.owner.login, repo.name, options) };
+  } catch (error) {
+    // A rejected token fails every repository the same way, so it ends the scan instead of repeating thousands of times.
+    if (isAbortError(error) || isAuthenticationError(error)) throw error;
+    return { repo, automations: [], error: describeError(error, 'automations') };
+  }
+}
+
+/** One entry per automation ID, in the order the groups are given, sorted by name and then repository. */
+export function flattenInventory(...groups: readonly (readonly InventoryRow[])[]): InventoryItem[] {
+  const items = new Map<string, InventoryItem>();
+  for (const rows of groups) {
+    for (const row of rows) {
+      for (const automation of row.automations) {
+        if (!items.has(automation.id)) items.set(automation.id, { automation, repo: row.repo });
+      }
+    }
+  }
+  return [...items.values()].sort(
+    (a, b) => a.automation.name.localeCompare(b.automation.name) || a.repo.full_name.localeCompare(b.repo.full_name),
+  );
+}
+
+export function automationType(automation: Automation): AutomationType {
+  return automation.type ?? 'personal';
+}
+
+export function filterInventory<Item extends InventoryItem>(items: readonly Item[], query: string, type: InventoryFilter): Item[] {
+  const needle = query.trim().toLowerCase();
+  return items.filter(
+    (item) =>
+      (type === 'all' || automationType(item.automation) === type) &&
+      (!needle ||
+        item.automation.name.toLowerCase().includes(needle) ||
+        item.repo.full_name.toLowerCase().includes(needle)),
+  );
+}

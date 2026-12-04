@@ -220,7 +220,7 @@ export function RepoPicker({
               <th scope="col">Visibility</th>
               <th scope="col">Your access</th>
               <th scope="col">Last push</th>
-              <th scope="col">Automations</th>
+              <th scope="col">Eligibility</th>
             </tr>
           </thead>
           <tbody>

@@ -72,9 +72,12 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
     }
   }, []);
 
-  /** Runs the quick pass; if GitHub can't serve it for this token, falls back to checking each repository. */
+  /**
+   * Runs the quick pass. With a fallback, a quick pass GitHub can't serve for this token falls back to checking each
+   * repository; without one, it reports the error so the person can choose.
+   */
   const runQuick = useCallback(
-    async (quick: (signal: AbortSignal) => Promise<Row[]>, fallback: { targets: Repository[]; check: RepoCheck<Row> }) => {
+    async (quick: (signal: AbortSignal) => Promise<Row[]>, fallback?: { targets: Repository[]; check: RepoCheck<Row> }) => {
       const signal = restart(controller);
       setState({ status: 'quick' });
       try {
@@ -82,6 +85,10 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
         if (!signal.aborted) setState({ status: 'ready', mode: 'quick', rows: [...rows].sort(byRepoName) });
       } catch (error) {
         if (isAbortError(error)) return;
+        if (!fallback) {
+          setState({ status: 'error', message: describeError(error) });
+          return;
+        }
         await runFull(
           fallback.targets,
           fallback.check,

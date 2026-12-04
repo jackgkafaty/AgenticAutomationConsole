@@ -3,7 +3,7 @@
 A local web app for creating, editing, and deleting GitHub Copilot agent automations across the repositories in an organization. It's built with React, TypeScript, Vite, and Sass, and supports light and dark themes.
 
 - **Create:** Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar.
-- **Edit:** Change one automation in one repository. Only changed fields are sent.
+- **Edit:** Lists the organization's agent automations from GitHub's automation API (your own in one request, plus shared ones from others when you check every repository), then changes one. Only changed fields are sent.
 - **Delete:** Remove automations by exact, case-sensitive name and type across selected repositories, after a review and typed confirmation.
 
 All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview.

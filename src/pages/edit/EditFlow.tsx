@@ -1,15 +1,15 @@
-import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, PencilIcon, SyncIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useState } from 'react';
-import { isAbortError } from '../../api/client';
+import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, PencilIcon, SearchIcon, SyncIcon } from '@primer/octicons-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { describeError } from '../../api/errors';
-import { getAutomation, listRepoAutomations, updateAutomation } from '../../api/github';
-import type { Automation, Repository } from '../../api/types';
+import { getAutomation, updateAutomation } from '../../api/github';
+import type { Automation } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import { useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
-import { RepoPicker } from '../../components/repos/RepoPicker';
+import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
 import { Button } from '../../components/ui/Button';
 import { Badge, Callout, EmptyState, Skeleton } from '../../components/ui/Feedback';
-import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
+import { SearchInput, Segmented } from '../../components/ui/Form';
+import { ActionBar, CodeBlock, Disclosure, PageHeader, Pagination, Panel, Stepper } from '../../components/ui/Layout';
 import {
   type AutomationDraft,
   buildUpdatePayload,
@@ -17,18 +17,32 @@ import {
   draftFromAutomation,
   validateDraft,
 } from '../../lib/draft';
+import { repoEligibility } from '../../lib/eligibility';
 import { cx, plural, relativeTime } from '../../lib/format';
+import { findModel } from '../../lib/models';
 import { humanize } from '../../lib/triggers';
 import { useSession } from '../../state/session';
+import { useRepoCheck } from '../../state/useRepoCheck';
 import styles from '../pages.module.scss';
+import {
+  automationType,
+  filterInventory,
+  flattenInventory,
+  type InventoryFilter,
+  type InventoryItem,
+  type InventoryRow,
+  quickInventory,
+  repoKey,
+  scanRepository,
+} from './inventory';
 
-const STEPS = ['Repository', 'Automation', 'Edit', 'Review'];
+const STEPS = ['Automation', 'Edit', 'Review'];
+const PAGE_SIZE = 50;
 
-type ListState =
-  | { status: 'idle' }
-  | { status: 'loading' }
-  | { status: 'ready'; automations: Automation[] }
-  | { status: 'error'; message: string };
+interface ListedAutomation extends InventoryItem {
+  /** Why the automation can't be edited, when its repository rules that out. */
+  blocked?: string;
+}
 
 type SaveState =
   | { status: 'idle' }
@@ -39,10 +53,18 @@ type SaveState =
 export function EditFlow({ onExit }: { onExit: () => void }) {
   const { session, repos, setBusy } = useSession();
   const { client } = session;
+  const org = session.org.login;
   const [step, setStep] = useState(0);
-  const [selectedRepo, setSelectedRepo] = useState<Set<number>>(() => new Set());
-  const [list, setList] = useState<ListState>({ status: 'idle' });
-  const [automationId, setAutomationId] = useState<string | null>(null);
+  const check = useRepoCheck<InventoryRow>();
+  const { runQuick, runFull, stopFull } = check;
+  // Your automations stay listed while every repository is checked, including ones in repositories the check skips.
+  const [quickRows, setQuickRows] = useState<InventoryRow[]>([]);
+  const [query, setQuery] = useState('');
+  const [typeFilter, setTypeFilter] = useState<InventoryFilter>('all');
+  const [page, setPage] = useState(1);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [updates, setUpdates] = useState<ReadonlyMap<string, Automation>>(() => new Map());
+  const [editing, setEditing] = useState<ListedAutomation | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
   const [detailsError, setDetailsError] = useState<string>();
   const [original, setOriginal] = useState<AutomationDraft | null>(null);
@@ -50,9 +72,12 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
   const [showErrors, setShowErrors] = useState(false);
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
 
-  const repo: Repository | undefined = repos.repos.find((candidate) => selectedRepo.has(candidate.id));
-  const capabilities = useRepoCapabilities(client, step >= 2 && repo ? repo.full_name : null);
-  const models = useModelCatalog(client, session.org.login);
+  const knownRepos = useMemo(() => new Map(repos.repos.map((repo) => [repoKey(repo.full_name), repo])), [repos.repos]);
+  const eligibleRepos = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible), [repos.repos]);
+  const reposLoading = repos.status === 'loading';
+  const repo = editing?.repo;
+  const capabilities = useRepoCapabilities(client, step >= 1 && repo ? repo.full_name : null);
+  const models = useModelCatalog(client, org);
   const validation = useMemo(
     () =>
       draft
@@ -69,29 +94,63 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
     window.scrollTo({ top: 0 });
   }, [step]);
 
-  const loadAutomations = async (target: Repository) => {
-    setList({ status: 'loading' });
-    setAutomationId(null);
-    try {
-      const automations = await listRepoAutomations(client, target.owner.login, target.name);
-      setList({ status: 'ready', automations: [...automations].sort((a, b) => a.name.localeCompare(b.name)) });
-    } catch (error) {
-      if (!isAbortError(error)) setList({ status: 'error', message: describeError(error, 'automations') });
-    }
+  // The list comes straight from GitHub's agent automation API, so only automations that exist are ever shown.
+  const loadInventory = useCallback(() => {
+    void runQuick((signal) => quickInventory(client, org, { signal }));
+  }, [client, org, runQuick]);
+
+  useEffect(() => {
+    loadInventory();
+  }, [loadInventory]);
+
+  const refresh = () => {
+    setQuickRows([]);
+    loadInventory();
   };
 
+  const checkEveryRepository = () => {
+    const quick = check.state.status === 'ready' && check.state.mode === 'quick' ? check.rows : null;
+    setQuickRows(quick ?? []);
+    void runFull(eligibleRepos, (target, call) => scanRepository(client, target, call), quick);
+  };
+
+  const scanning = check.state.status === 'full';
+  const items = useMemo<ListedAutomation[]>(() => {
+    const live = check.state.status === 'ready' || check.state.status === 'full' ? check.state.rows : [];
+    return flattenInventory(live, quickRows).map((item) => {
+      const known = knownRepos.get(repoKey(item.repo.full_name));
+      const update = updates.get(item.automation.id);
+      const eligibility = known ? repoEligibility(known) : { eligible: true, reason: undefined };
+      return {
+        automation: update ? { ...item.automation, ...update } : item.automation,
+        repo: known ?? item.repo,
+        blocked: eligibility.eligible ? undefined : eligibility.reason,
+      };
+    });
+  }, [check.state, quickRows, knownRepos, updates]);
+  const scanErrors = check.state.status === 'ready' && check.state.mode === 'full' ? check.state.rows.filter((row) => row.error) : [];
+
+  const sharedCount = items.filter((item) => automationType(item.automation) === 'shared').length;
+  const visible = filterInventory(items, query, typeFilter);
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const pageItems = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const selected = items.find((item) => item.automation.id === selectedId);
+  const modelName = (id?: string | null) => (id ? (findModel(models.options, id)?.name ?? id) : 'Auto model');
+
   const openAutomation = async () => {
-    if (!repo || !automationId) return;
+    if (!selected || selected.blocked) return;
     setLoadingDetails(true);
     setDetailsError(undefined);
     try {
-      const automation = await getAutomation(client, repo.owner.login, repo.name, automationId);
+      const automation = await getAutomation(client, selected.repo.owner.login, selected.repo.name, selected.automation.id);
       const loaded = draftFromAutomation(automation);
+      setEditing(selected);
       setOriginal(loaded);
       setDraft(loaded);
       setShowErrors(false);
       setSave({ status: 'idle' });
-      setStep(2);
+      setStep(1);
     } catch (error) {
       setDetailsError(describeError(error, 'automations'));
     } finally {
@@ -104,10 +163,12 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
   const payload = original && draft ? buildUpdatePayload(original, draft) : {};
 
   const saveChanges = async () => {
-    if (!repo || !automationId || changes.length === 0) return;
+    if (!editing || changes.length === 0) return;
+    const { automation, repo: target } = editing;
     setSave({ status: 'saving' });
     try {
-      const updated = await updateAutomation(client, repo.owner.login, repo.name, automationId, payload);
+      const updated = await updateAutomation(client, target.owner.login, target.name, automation.id, payload);
+      setUpdates((previous) => new Map(previous).set(automation.id, updated));
       setSave({ status: 'saved', automation: updated });
     } catch (error) {
       setSave({ status: 'error', message: describeError(error, 'automations') });
@@ -118,12 +179,9 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
     setSave({ status: 'idle' });
     setOriginal(null);
     setDraft(null);
-    setAutomationId(null);
-    if (repo) void loadAutomations(repo);
-    setStep(1);
+    setEditing(null);
+    setStep(0);
   };
-
-  const selectedAutomation = list.status === 'ready' ? list.automations.find((automation) => automation.id === automationId) : undefined;
 
   return (
     <>
@@ -138,86 +196,128 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
 
       {step === 0 ? (
         <>
-          <RepoPicker mode="single" selected={selectedRepo} onChange={setSelectedRepo} />
-          <ActionBar info={repo ? repo.full_name : 'Choose a repository'}>
-            <Button variant="ghost" onClick={onExit}>
-              Cancel
-            </Button>
-            <Button
-              variant="primary"
-              disabled={!repo}
-              onClick={() => {
-                if (!repo) return;
-                setStep(1);
-                void loadAutomations(repo);
-              }}
-            >
-              Show automations
-              <ArrowRightIcon size={16} />
-            </Button>
-          </ActionBar>
-        </>
-      ) : null}
-
-      {step === 1 && repo ? (
-        <>
           <Panel
-            title={`Automations in ${repo.full_name}`}
-            description="Shared automations and your personal ones are listed. Other people’s personal automations aren’t visible."
+            title={`Automations in ${org}`}
+            description="Agent automations that GitHub’s automation API returns for this organization. Repositories without one don’t appear."
             actions={
-              <Button size="sm" icon={<SyncIcon size={16} />} disabled={list.status === 'loading'} onClick={() => void loadAutomations(repo)}>
+              <Button size="sm" icon={<SyncIcon size={16} />} disabled={check.state.status === 'quick' || scanning} onClick={refresh}>
                 Refresh
               </Button>
             }
           >
-            {list.status === 'loading' ? (
+            <RepoCheckStatus
+              state={check.state}
+              total={eligibleRepos.length}
+              quickTitle={`Showing ${plural(items.length, 'automation')} you created`}
+              quickNote="GitHub lists your own automations in one request. Shared automations other people created only show up when each repository is checked."
+              quickLoading="Loading your agent automations…"
+              fullLabel={reposLoading ? 'Loading repositories…' : 'Check every repository'}
+              fullDisabled={reposLoading}
+              errorTitle="Couldn’t load your automations"
+              offerFullCheckOnError
+              onFullCheck={checkEveryRepository}
+              onStop={stopFull}
+              onRetry={refresh}
+            />
+            {scanErrors.length > 0 ? (
+              <Callout tone="warning" title={`Couldn’t check ${plural(scanErrors.length, 'repository', 'repositories')}`}>
+                Shared automations there may be missing. For example, {scanErrors[0]?.repo.full_name}: {scanErrors[0]?.error}
+              </Callout>
+            ) : null}
+
+            {items.length > 0 ? (
+              <div className={styles.inventory}>
+                <div className={styles.inventoryToolbar}>
+                  <SearchInput
+                    icon={<SearchIcon size={16} />}
+                    type="search"
+                    value={query}
+                    placeholder="Filter by automation or repository"
+                    aria-label="Filter automations by name or repository"
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      setPage(1);
+                    }}
+                  />
+                  <Segmented
+                    label="Automation type"
+                    value={typeFilter}
+                    options={[
+                      { value: 'all', label: 'All', count: items.length },
+                      { value: 'shared', label: 'Shared', count: sharedCount },
+                      { value: 'personal', label: 'Personal', count: items.length - sharedCount },
+                    ]}
+                    onChange={(next) => {
+                      setTypeFilter(next);
+                      setPage(1);
+                    }}
+                  />
+                </div>
+                {visible.length === 0 ? (
+                  <p className={styles.muted}>No automations match these filters.</p>
+                ) : (
+                  <ul className={styles.listOptions} aria-label="Automations">
+                    {pageItems.map(({ automation, repo: itemRepo, blocked }) => {
+                      const triggerCount = Object.keys(automation.triggers ?? {}).length;
+                      const checked = automation.id === selectedId;
+                      return (
+                        <li key={automation.id}>
+                          <label className={cx(styles.listOption, checked && styles.listOptionSelected, blocked && styles.listOptionDisabled)}>
+                            <input
+                              type="radio"
+                              name="automation"
+                              checked={checked}
+                              disabled={Boolean(blocked)}
+                              onChange={() => setSelectedId(automation.id)}
+                            />
+                            <span>
+                              <span className={styles.listOptionTitle}>
+                                {automation.name}
+                                <Badge>{automationType(automation) === 'shared' ? 'Shared' : 'Personal'}</Badge>
+                                {automation.enabled === false ? <Badge>Turned off</Badge> : <Badge tone="success">Enabled</Badge>}
+                              </span>
+                              <span className={styles.listOptionMeta}>
+                                <span className={styles.listOptionRepo}>{itemRepo.full_name}</span>
+                                {` · ${triggerCount === 0 ? 'No triggers' : plural(triggerCount, 'trigger')} · ${modelName(automation.model)}`}
+                                {automation.updated_at ? ` · updated ${relativeTime(automation.updated_at)}` : ''}
+                              </span>
+                              {blocked ? <span className={styles.listOptionMeta}>Can’t be edited: {blocked}</span> : null}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+                {visible.length > PAGE_SIZE ? (
+                  <Pagination
+                    page={currentPage}
+                    pageCount={pageCount}
+                    total={visible.length}
+                    pageSize={PAGE_SIZE}
+                    noun="automations"
+                    onChange={setPage}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+
+            {check.state.status === 'quick' || (scanning && items.length === 0) ? (
               <div className={styles.planProgress} aria-busy="true" aria-label="Loading automations">
                 <Skeleton width="50%" />
                 <Skeleton width="80%" />
                 <Skeleton width="65%" />
               </div>
             ) : null}
-            {list.status === 'error' ? (
-              <Callout tone="danger" live title="Couldn’t load automations">
-                {list.message}
-              </Callout>
-            ) : null}
-            {list.status === 'ready' && list.automations.length === 0 ? (
-              <EmptyState icon={<PencilIcon size={24} />} title="No automations to edit">
-                This repository has no shared automations and none of your personal ones.
+            {check.state.status === 'ready' && items.length === 0 ? (
+              <EmptyState
+                icon={<PencilIcon size={24} />}
+                title={check.state.mode === 'full' ? `No automations in ${org}` : `You haven’t created automations in ${org}`}
+              >
+                {check.state.mode === 'full'
+                  ? 'GitHub returned no agent automations you can see in any of these repositories.'
+                  : 'GitHub returned none of yours here. Check every repository to find shared automations other people created.'}
               </EmptyState>
-            ) : null}
-            {list.status === 'ready' && list.automations.length > 0 ? (
-              <ul className={styles.listOptions} aria-label="Automations">
-                {list.automations.map((automation) => {
-                  const triggerCount = Object.keys(automation.triggers ?? {}).length;
-                  const checked = automation.id === automationId;
-                  return (
-                    <li key={automation.id}>
-                      <label className={cx(styles.listOption, checked && styles.listOptionSelected)}>
-                        <input
-                          type="radio"
-                          name="automation"
-                          checked={checked}
-                          onChange={() => setAutomationId(automation.id)}
-                        />
-                        <span>
-                          <span className={styles.listOptionTitle}>
-                            {automation.name}
-                            <Badge>{automation.type === 'shared' ? 'Shared' : 'Personal'}</Badge>
-                            {automation.enabled === false ? <Badge>Turned off</Badge> : <Badge tone="success">Enabled</Badge>}
-                          </span>
-                          <span className={styles.listOptionMeta}>
-                            {triggerCount === 0 ? 'No triggers' : plural(triggerCount, 'trigger')}
-                            {automation.model ? ` · ${automation.model}` : ' · Auto model'}
-                            {automation.updated_at ? ` · updated ${relativeTime(automation.updated_at)}` : ''}
-                          </span>
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
             ) : null}
             {detailsError ? (
               <Callout tone="danger" live title="Couldn’t open the automation">
@@ -225,11 +325,16 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
               </Callout>
             ) : null}
           </Panel>
-          <ActionBar info={selectedAutomation ? selectedAutomation.name : null}>
-            <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} onClick={() => setStep(0)}>
-              Back
+          <ActionBar info={selected ? `${selected.automation.name} · ${selected.repo.full_name}` : null}>
+            <Button variant="ghost" onClick={onExit}>
+              Cancel
             </Button>
-            <Button variant="primary" disabled={!automationId} loading={loadingDetails} onClick={() => void openAutomation()}>
+            <Button
+              variant="primary"
+              disabled={!selected || Boolean(selected.blocked)}
+              loading={loadingDetails}
+              onClick={() => void openAutomation()}
+            >
               Edit
               <ArrowRightIcon size={16} />
             </Button>
@@ -237,7 +342,7 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
         </>
       ) : null}
 
-      {step === 2 && draft && validation ? (
+      {step === 1 && draft && validation ? (
         <>
           <AutomationForm
             mode="edit"
@@ -249,7 +354,7 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
             models={models}
           />
           <ActionBar info={changes.length > 0 ? `${plural(changes.length, 'change')}` : 'No changes yet'}>
-            <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} onClick={() => setStep(1)}>
+            <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} onClick={() => setStep(0)}>
               Back
             </Button>
             <Button
@@ -259,7 +364,7 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
                   setShowErrors(true);
                   return;
                 }
-                setStep(3);
+                setStep(2);
               }}
             >
               Review changes
@@ -269,10 +374,13 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
         </>
       ) : null}
 
-      {step === 3 && draft && repo ? (
+      {step === 2 && draft && editing ? (
         <>
           <div className={styles.stack}>
-            <Panel title={`Changes to “${original?.name ?? draft.name}”`} description={`In ${repo.full_name}. Only these fields are sent.`}>
+            <Panel
+              title={`Changes to “${original?.name ?? draft.name}”`}
+              description={`In ${editing.repo.full_name}. Only these fields are sent.`}
+            >
               {changes.length === 0 ? (
                 <Callout tone="info">There’s nothing to save. Go back to make a change.</Callout>
               ) : (
@@ -298,13 +406,13 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
               {changes.length > 0 ? (
                 <Disclosure summary="API request">
                   <CodeBlock label="Update request">
-                    {`PATCH /agents/repos/${repo.full_name}/automations/${automationId}\nX-GitHub-Api-Version: 2026-03-10\n\n${JSON.stringify(payload, null, 2)}`}
+                    {`PATCH /agents/repos/${editing.repo.full_name}/automations/${editing.automation.id}\nX-GitHub-Api-Version: 2026-03-10\n\n${JSON.stringify(payload, null, 2)}`}
                   </CodeBlock>
                 </Disclosure>
               ) : null}
               {save.status === 'saved' ? (
                 <Callout tone="success" live title="Saved" icon={<CheckIcon size={16} />}>
-                  “{save.automation.name}” in {repo.full_name} is updated.
+                  “{save.automation.name}” in {editing.repo.full_name} is updated.
                 </Callout>
               ) : null}
               {save.status === 'error' ? (
@@ -324,7 +432,7 @@ export function EditFlow({ onExit }: { onExit: () => void }) {
               </>
             ) : (
               <>
-                <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} disabled={save.status === 'saving'} onClick={() => setStep(2)}>
+                <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} disabled={save.status === 'saving'} onClick={() => setStep(1)}>
                   Back
                 </Button>
                 <Button variant="primary" disabled={changes.length === 0} loading={save.status === 'saving'} onClick={() => void saveChanges()}>
