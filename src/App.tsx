@@ -13,10 +13,17 @@ import { useTheme } from './state/theme';
 
 type View = 'home' | ActionView;
 
+/** Install shortcuts open `?action=create|edit|delete`; that action opens right after connecting. */
+function launchAction(): ActionView | null {
+  const action = new URLSearchParams(window.location.search).get('action');
+  return action === 'create' || action === 'edit' || action === 'delete' ? action : null;
+}
+
 export default function App() {
   const { theme, toggle } = useTheme();
   const [session, setSession] = useState<Session | null>(null);
   const [view, setView] = useState<View>('home');
+  const [launch, setLaunch] = useState<ActionView | null>(launchAction);
   const [busy, setBusy] = useState(false);
 
   // Warn before a reload or tab close would abandon a running bulk change (and the in-memory token).
@@ -53,7 +60,8 @@ export default function App() {
           <ConnectPage
             onConnected={(next) => {
               setSession(next);
-              setView('home');
+              setView(launch ?? 'home');
+              setLaunch(null);
             }}
           />
         )}

@@ -25,8 +25,18 @@ Open <http://127.0.0.1:5173>, enter the organization name or URL, then a token.
 | `npm run local` | Builds for production and serves the build at <http://127.0.0.1:4173> |
 | `npm test` | Runs the unit and companion tests |
 | `npm run lint` / `npm run typecheck` | Runs ESLint and TypeScript checks |
+| `npm run icons` | Regenerates the PWA icons from the brand mark |
 
 If npm 12 refuses tarballs from your registry's storage host with `EALLOWREMOTE`, run `npm install --allow-remote=all` for that install.
+
+## Install it as an app
+
+The production build is a progressive web app. Run `npm run local`, open <http://127.0.0.1:4173>, then choose **Install app** in the header (Chrome or Edge) or **File > Add to Dock** (Safari).
+
+- The installed app opens in its own window, with shortcuts for Create, Edit, and Delete.
+- A service worker caches the app shell, so the app opens even when the server is down. Working with GitHub still needs the local companion, so keep `npm run local` running.
+- The service worker never intercepts API requests, so tokens and GitHub data are never cached.
+- The dev server (`npm run dev`) doesn't register the service worker, so hot reload is unaffected.
 
 ## Token permissions
 
@@ -47,7 +57,9 @@ GitHub's agent automation endpoints reject browser cross-origin requests, so the
 - It forwards only an allowlist of routes and query parameters to `https://api.github.com`, with the API version pinned.
 - It never stores or logs tokens. The browser keeps the token in memory, so refreshing the page signs you out.
 
-Bulk writes run one at a time, at least a second apart. They pause for GitHub rate limits and stop for review when GitHub rejects the configuration. Plans are checked again before writing, and uncertain results are verified with a fresh read before any retry.
+Bulk writes run one at a time, at least a second apart, and each repository is checked again right before its write so nothing is duplicated. They pause for GitHub rate limits and stop for review when GitHub rejects the configuration. Uncertain results are verified with a fresh read before any retry.
+
+Reviews are fast even for thousands of repositories. A quick check uses one paginated call to the list of automations you created, instead of one call per repository. An optional full check covers shared automations other people created, checking each repository in parallel at up to 12 requests per second, within GitHub's secondary rate limits.
 
 ## GitHub Pages
 

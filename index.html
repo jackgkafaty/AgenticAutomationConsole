@@ -14,6 +14,7 @@
       field, and the primary button at the bottom right.
       FORM: Ledger-style wizard (precisely specified brief, so no seed run). Staging: top bar, stepper, sticky action bar.
     -->
+    <meta name="theme-color" content="#fcfbf8" />
     <script>
       (() => {
         const param = new URLSearchParams(window.location.search).get("scoutTheme");
@@ -27,6 +28,7 @@
           param === "light" || param === "dark" ? param : saved === "light" || saved === "dark" ? saved : null;
         const theme = choice || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
         document.documentElement.setAttribute("data-theme", theme);
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#343231" : "#fcfbf8");
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -36,7 +38,10 @@
       name="description"
       content="Create, edit, and bulk-manage GitHub Copilot agent automations across an organization."
     />
+    <meta name="apple-mobile-web-app-title" content="Automations" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>Agentic Automation Console</title>
   </head>
   <body>

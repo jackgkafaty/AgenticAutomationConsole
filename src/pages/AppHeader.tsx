@@ -1,5 +1,6 @@
-import { MoonIcon, SignOutIcon, SunIcon } from '@primer/octicons-react';
+import { DownloadIcon, MoonIcon, SignOutIcon, SunIcon } from '@primer/octicons-react';
 import { avatarUrl, cx } from '../lib/format';
+import { useInstallPrompt } from '../state/pwa';
 import type { Session } from '../state/session';
 import type { Theme } from '../state/theme';
 import { Button } from '../components/ui/Button';
@@ -32,6 +33,7 @@ export function AppHeader({
   onSignOut: () => void;
 }) {
   const busyHint = busy ? 'Finish or stop the current run first' : undefined;
+  const { canInstall, install } = useInstallPrompt();
   return (
     <header className={styles.header}>
       <div className={styles.headerInner}>
@@ -58,6 +60,11 @@ export function AppHeader({
           </>
         ) : null}
         <div className={styles.headerActions}>
+          {canInstall ? (
+            <Button variant="ghost" size="sm" icon={<DownloadIcon size={16} />} onClick={() => void install()}>
+              Install app
+            </Button>
+          ) : null}
           {session ? (
             <>
               <span className={styles.userChip}>

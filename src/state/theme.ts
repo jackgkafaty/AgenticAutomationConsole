@@ -23,6 +23,9 @@ export function useTheme() {
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
+    // Match the browser and installed-app title bar to the header color of the active theme.
+    const headerColor = getComputedStyle(document.documentElement).getPropertyValue('--cp-bg-elevated').trim();
+    if (headerColor) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', headerColor);
   }, [theme]);
 
   useEffect(() => {
