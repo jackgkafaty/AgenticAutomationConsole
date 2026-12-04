@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Automation, Repository } from '../../api/types';
+import type { Automation, Repository } from '../api/types';
 import { filterInventory, flattenInventory, groupByRepository, repoKey } from './inventory';
 
 const repo = (name: string, id: number): Repository => ({

@@ -27,7 +27,8 @@ A local web console for GitHub Copilot agent automations in one organization: cr
 - Live GitHub data only. Mock or sample data must never appear.
 - Never use GitHub CLI credentials, including `gh auth token`.
 - Bulk create previews conflicts and blocked repositories before deploying, defaults new automations to enabled, and shows a progress bar until completion.
-- Edit works on one repository at a time. Bulk delete matches the exact automation name and type.
+- Edit works on one repository at a time. Bulk delete matches the exact automation name and type, and lists only the
+  repositories where GitHub returns that automation.
 - Repository selection shows 50 repositories per page and supports selecting every eligible repository.
 - Light and dark modes are required.
 

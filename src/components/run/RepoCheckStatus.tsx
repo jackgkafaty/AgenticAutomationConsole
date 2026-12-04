@@ -29,23 +29,25 @@ export function RepoCheckStatus<Row>({
   quickNote: ReactNode;
   /** Replaces the default "looking up" line while the quick pass runs. */
   quickLoading?: string;
-  fullLabel: string;
+  /** Leave out, with onFullCheck, when the quick pass is already complete and there's nothing more to check. */
+  fullLabel?: string;
   /** Holds the full check back, for example while the repository list is still loading. */
   fullDisabled?: boolean;
   errorTitle?: string;
   /** Offers the full check next to "Try again" when the quick pass fails and nothing falls back automatically. */
   offerFullCheckOnError?: boolean;
-  onFullCheck: () => void;
+  onFullCheck?: () => void;
   onStop: () => void;
   onRetry: () => void;
 }) {
   const now = useNow(state.status === 'full');
   const estimate = formatDuration((total / MAX_REQUESTS_PER_SECOND) * 1000);
-  const fullButton = (
-    <Button size="sm" icon={<SearchIcon size={16} />} disabled={fullDisabled} onClick={onFullCheck}>
-      {fullLabel} (about {estimate})
-    </Button>
-  );
+  const fullButton =
+    onFullCheck && fullLabel ? (
+      <Button size="sm" icon={<SearchIcon size={16} />} disabled={fullDisabled} onClick={onFullCheck}>
+        {fullLabel} (about {estimate})
+      </Button>
+    ) : null;
 
   if (state.status === 'quick') {
     return (

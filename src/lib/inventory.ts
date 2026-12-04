@@ -1,7 +1,7 @@
-import { type GitHubClient, isAbortError } from '../../api/client';
-import { describeError, isAuthenticationError } from '../../api/errors';
-import { type CallOptions, listRepoAutomations, listUserAutomations } from '../../api/github';
-import type { Automation, AutomationType, Repository } from '../../api/types';
+import { type GitHubClient, isAbortError } from '../api/client';
+import { describeError, isAuthenticationError } from '../api/errors';
+import { type CallOptions, listRepoAutomations, listUserAutomations } from '../api/github';
+import type { Automation, AutomationType, Repository } from '../api/types';
 
 /** The automations GitHub returned for one repository. */
 export interface InventoryRow {
@@ -41,13 +41,19 @@ function repoFromReference(reference: RepositoryReference, owner: string): Repos
   };
 }
 
+/** Whether an automation from the user-wide list lives in one of the organization's repositories. */
+export function inOrganization(automation: Automation, org: string): boolean {
+  const reference = automation.repository;
+  return reference !== undefined && ownerLogin(reference).toLowerCase() === org.toLowerCase();
+}
+
 /** Keeps this organization's automations from the user-wide list, grouped by repository. */
 export function groupByRepository(automations: readonly Automation[], org: string): InventoryRow[] {
   const rows = new Map<string, InventoryRow>();
   for (const automation of automations) {
     const reference = automation.repository;
-    const owner = reference ? ownerLogin(reference) : '';
-    if (!reference || owner.toLowerCase() !== org.toLowerCase()) continue;
+    if (!reference || !inOrganization(automation, org)) continue;
+    const owner = ownerLogin(reference);
     const key = repoKey(`${owner}/${reference.name}`);
     const row = rows.get(key);
     if (row) row.automations.push(automation);

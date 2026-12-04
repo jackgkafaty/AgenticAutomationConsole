@@ -34,6 +34,7 @@
 
   @include from($bp-md) {
     grid-template-columns: minmax(0, 24rem) auto;
+    justify-content: start;
     align-items: end;
   }
 }
@@ -93,6 +94,41 @@
 
 .listOptionRepo {
   color: var(--cp-text);
+}
+
+.repoLink {
+  display: inline-grid;
+  place-items: center;
+  color: var(--cp-text-soft);
+
+  &:hover {
+    color: var(--cp-link);
+  }
+}
+
+.selectionBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+}
+
+.suggestionBlock {
+  display: grid;
+  gap: $space-1;
+  margin-top: calc(-1 * #{$space-2});
+}
+
+.suggestionLabel {
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+}
+
+.suggestionMeta {
+  margin-left: $space-1;
+  color: var(--cp-text-soft);
 }
 
 .inventory {

@@ -2,6 +2,7 @@ import { type GitHubClient, isAbortError, isOutcomeUncertain } from '../../api/c
 import { describeError, isAuthenticationError, isConfigurationError, isNotFound } from '../../api/errors';
 import { type CallOptions, deleteAutomation, getAutomation, listRepoAutomations, listUserAutomations } from '../../api/github';
 import type { Automation, AutomationType, Repository } from '../../api/types';
+import { groupByRepository, inOrganization, repoKey } from '../../lib/inventory';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
 
 export type DeletePlanAction = 'delete' | 'none' | 'ambiguous' | 'blocked';
@@ -43,21 +44,41 @@ function classify(repo: Repository, matches: Automation[], noMatchDetail: string
   };
 }
 
-/** Quick search: one paginated request lists every automation the user created, across all repositories. */
-export async function quickFindForDelete(
+/** Repositories holding an automation with this exact name and type, from automations GitHub returned. */
+export function matchRows(automations: readonly Automation[], org: string, target: DeleteTarget): DeletePlanRow[] {
+  return groupByRepository(findExactMatches(automations, target), org).map((row) => classify(row.repo, row.automations, ''));
+}
+
+/** Quick search: one paginated request lists every automation the user created, so only repositories with a match return. */
+export async function quickFindMatches(
   client: GitHubClient,
-  targets: readonly Repository[],
+  org: string,
   target: DeleteTarget,
   options: CallOptions = {},
 ): Promise<DeletePlanRow[]> {
-  const byRepo = new Map<number, Automation[]>();
-  for (const automation of findExactMatches(await listUserAutomations(client, { ...options, type: target.type }), target)) {
-    const repoId = automation.repository?.id;
-    if (repoId !== undefined) byRepo.set(repoId, [...(byRepo.get(repoId) ?? []), automation]);
+  return matchRows(await listUserAutomations(client, { ...options, type: target.type }), org, target);
+}
+
+export interface NameSuggestion {
+  name: string;
+  type: AutomationType;
+  repositories: number;
+}
+
+/** Distinct names among the automations you created in the organization, most widely deployed first. */
+export function nameSuggestions(automations: readonly Automation[], org: string): NameSuggestion[] {
+  const entries = new Map<string, { name: string; type: AutomationType; repos: Set<string> }>();
+  for (const automation of automations) {
+    if (!inOrganization(automation, org) || !automation.repository) continue;
+    const type = automation.type ?? 'personal';
+    const key = `${type}:${automation.name}`;
+    const entry = entries.get(key) ?? { name: automation.name, type, repos: new Set<string>() };
+    entry.repos.add(repoKey(automation.repository.name));
+    entries.set(key, entry);
   }
-  return targets.map((repo) =>
-    classify(repo, byRepo.get(repo.id) ?? [], 'None of your automations here has this exact name.'),
-  );
+  return [...entries.values()]
+    .map(({ name, type, repos }) => ({ name, type, repositories: repos.size }))
+    .sort((a, b) => b.repositories - a.repositories || a.name.localeCompare(b.name));
 }
 
 /** Full search for one repository, including shared automations other people created. */

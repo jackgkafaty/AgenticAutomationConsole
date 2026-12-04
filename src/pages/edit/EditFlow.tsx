@@ -34,7 +34,7 @@ import {
   quickInventory,
   repoKey,
   scanRepository,
-} from './inventory';
+} from '../../lib/inventory';
 
 const STEPS = ['Automation', 'Edit', 'Review'];
 const PAGE_SIZE = 50;
