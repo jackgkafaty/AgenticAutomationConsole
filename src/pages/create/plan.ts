@@ -1,20 +1,11 @@
 import { type GitHubClient, isAbortError, isOutcomeUncertain } from '../../api/client';
 import { describeError, isAuthenticationError, isConfigurationError } from '../../api/errors';
-import {
-  type CallOptions,
-  createAutomation,
-  getAutomation,
-  listAvailableTools,
-  listAvailableTriggers,
-  listRepoAutomations,
-} from '../../api/github';
-import type { AutomationPayload, Repository } from '../../api/types';
-import { type AutomationDraft, automationMatchesDraft, referencedAutomationIds } from '../../lib/draft';
-import { isToolAvailable } from '../../lib/tools';
-import { cleanTriggers } from '../../lib/triggers';
+import { type CallOptions, createAutomation, listRepoAutomations, listUserAutomations } from '../../api/github';
+import type { Automation, AutomationPayload, AutomationType, Repository } from '../../api/types';
+import { type AutomationDraft, referencedAutomationIds } from '../../lib/draft';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
 
-export type CreatePlanAction = 'create' | 'identical' | 'conflict' | 'blocked';
+export type CreatePlanAction = 'create' | 'exists' | 'blocked';
 
 export interface CreatePlanRow {
   repo: Repository;
@@ -23,65 +14,74 @@ export interface CreatePlanRow {
   existingId?: string;
 }
 
+function isSameAutomation(automation: Automation, name: string, type: AutomationType): boolean {
+  return automation.name === name && (automation.type ?? 'personal') === type;
+}
+
+function existsRow(repo: Repository, type: AutomationType, matches: Automation[]): CreatePlanRow {
+  return {
+    repo,
+    action: 'exists',
+    existingId: matches[0]?.id,
+    detail:
+      matches.length > 1
+        ? `${matches.length} ${type} automations with this name already exist here. Nothing will be created.`
+        : `A ${type} automation with this name already exists here. It won’t be changed or duplicated.`,
+  };
+}
+
+/** Automation IDs are unique to one repository, so triggers that reference them can't be copied elsewhere. */
+function localBlock(repo: Repository, draft: AutomationDraft, sourceRepo: string): CreatePlanRow | null {
+  if (referencedAutomationIds(draft).length === 0 || repo.full_name === sourceRepo) return null;
+  return { repo, action: 'blocked', detail: `Its triggers reference automations that exist only in ${sourceRepo}.` };
+}
+
 /**
- * Read-only check of one repository before deploying. Never overwrites: an automation with the same name and type
- * is either identical (skip) or a conflict (skip and report).
+ * Quick plan: one paginated request lists every automation the user created across all repositories, instead of
+ * one request per repository. Shared automations other people created aren't visible here, so each repository is
+ * checked again right before anything is created (see createAutomationTask).
  */
-export async function planCreate(
+export async function quickPlanCreate(
+  client: GitHubClient,
+  targets: readonly Repository[],
+  draft: AutomationDraft,
+  sourceRepo: string,
+  options: CallOptions = {},
+): Promise<CreatePlanRow[]> {
+  const name = draft.name.trim();
+  const existing = new Map<number, Automation[]>();
+  for (const automation of await listUserAutomations(client, { ...options, type: draft.type })) {
+    const repoId = automation.repository?.id;
+    if (repoId === undefined || !isSameAutomation(automation, name, draft.type)) continue;
+    existing.set(repoId, [...(existing.get(repoId) ?? []), automation]);
+  }
+  return targets.map((repo) => {
+    const blocked = localBlock(repo, draft, sourceRepo);
+    if (blocked) return blocked;
+    const matches = existing.get(repo.id);
+    if (matches) return existsRow(repo, draft.type, matches);
+    return { repo, action: 'create', detail: 'Ready. Checked again right before creating.' };
+  });
+}
+
+/** Full check for one repository: sees shared automations anyone created. One request per repository. */
+export async function checkRepositoryForCreate(
   client: GitHubClient,
   repo: Repository,
   draft: AutomationDraft,
-  options: CallOptions & { triggerTitle: (id: string) => string },
+  sourceRepo: string,
+  options: CallOptions = {},
 ): Promise<CreatePlanRow> {
-  const owner = repo.owner.login;
-  const name = repo.name;
-  const automationName = draft.name.trim();
-  const blocked = (detail: string): CreatePlanRow => ({ repo, action: 'blocked', detail });
+  const blocked = localBlock(repo, draft, sourceRepo);
+  if (blocked) return blocked;
   try {
-    const automations = await listRepoAutomations(client, owner, name, options);
-    const sameName = automations.filter(
-      (automation) => automation.name === automationName && (automation.type ?? 'personal') === draft.type,
-    );
-    for (const candidate of sameName) {
-      const details = await getAutomation(client, owner, name, candidate.id, options);
-      if (automationMatchesDraft(details, draft)) {
-        return { repo, action: 'identical', detail: 'An identical automation already exists.', existingId: candidate.id };
-      }
-    }
-    if (sameName[0]) {
-      return {
-        repo,
-        action: 'conflict',
-        detail: `A ${draft.type} automation with this name already exists with different settings. It won’t be changed or duplicated.`,
-        existingId: sameName[0].id,
-      };
-    }
-
-    const existingIds = new Set(automations.map((automation) => automation.id));
-    const missingReferences = referencedAutomationIds(draft).filter((id) => !existingIds.has(id));
-    if (missingReferences.length > 0) {
-      return blocked(`These referenced automations aren’t in this repository: ${missingReferences.join(', ')}.`);
-    }
-
-    const triggerIds = Object.keys(cleanTriggers(draft.triggers));
-    if (triggerIds.length > 0) {
-      const available = await listAvailableTriggers(client, owner, name, options);
-      const missing = triggerIds.filter((id) => !available.some((trigger) => trigger.id === id));
-      if (missing.length > 0) {
-        return blocked(`GitHub doesn’t offer these triggers here: ${missing.map(options.triggerTitle).join(', ')}.`);
-      }
-    }
-
-    if (draft.tools.length > 0) {
-      const catalog = await listAvailableTools(client, owner, name, options);
-      const missing = draft.tools.filter((tool) => !isToolAvailable(catalog, tool));
-      if (missing.length > 0) return blocked(`These tools aren’t available here: ${missing.join(', ')}.`);
-    }
-
-    return { repo, action: 'create', detail: 'Ready to create.' };
+    const automations = await listRepoAutomations(client, repo.owner.login, repo.name, { ...options, type: draft.type });
+    const matches = automations.filter((automation) => isSameAutomation(automation, draft.name.trim(), draft.type));
+    if (matches.length > 0) return existsRow(repo, draft.type, matches);
+    return { repo, action: 'create', detail: 'Ready. No automation with this name exists here.' };
   } catch (error) {
     if (isAbortError(error)) throw error;
-    return blocked(describeError(error, 'automations'));
+    return { repo, action: 'blocked', detail: describeError(error, 'automations') };
   }
 }
 
@@ -90,23 +90,29 @@ const UNCONFIRMED: TaskResult = {
   detail: 'The connection dropped and the result couldn’t be confirmed. Check this repository before retrying.',
 };
 
-/** One create request. Ambiguous failures are reconciled with a fresh read before any retry, so nothing is duplicated. */
+/**
+ * One create request, preceded by a fresh read so nothing is ever duplicated, even after a quick plan. The read
+ * runs inside the one-second spacing between writes, so it doesn't slow the deployment down.
+ */
 export function createAutomationTask(
   client: GitHubClient,
   repo: Repository,
   payload: AutomationPayload,
-  type: AutomationDraft['type'],
+  type: AutomationType,
 ): JobTask {
   const owner = repo.owner.login;
   const name = repo.name;
+  const automationName = payload.name ?? '';
+
+  const findExisting = async (call: CallOptions) =>
+    (await listRepoAutomations(client, owner, name, { ...call, type })).find((automation) =>
+      isSameAutomation(automation, automationName, type),
+    );
 
   const reconcile = async (call: CallOptions): Promise<TaskResult> => {
     let existing;
     try {
-      const automations = await listRepoAutomations(client, owner, name, { ...call, type });
-      existing = automations.find(
-        (automation) => automation.name === payload.name && (automation.type ?? 'personal') === type,
-      );
+      existing = await findExisting(call);
     } catch (error) {
       if (isAbortError(error)) throw error;
       return UNCONFIRMED;
@@ -129,6 +135,21 @@ export function createAutomationTask(
     label: repo.full_name,
     href: repo.html_url,
     run: async (call) => {
+      try {
+        const existing = await findExisting(call);
+        if (existing) {
+          return {
+            status: 'skipped',
+            detail: 'An automation with this name already exists here, so nothing was created.',
+            resultId: existing.id,
+          };
+        }
+      } catch (error) {
+        if (isAbortError(error)) throw error;
+        if (isAuthenticationError(error)) return { status: 'failed', detail: describeError(error), halt: 'stop' };
+        return { status: 'failed', detail: `Couldn’t check this repository first. ${describeError(error, 'automations')}` };
+      }
+
       try {
         const created = await createAutomation(client, owner, name, payload, call);
         return {

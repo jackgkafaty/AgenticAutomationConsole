@@ -48,6 +48,8 @@ export type TriggerConfig = Record<string, TriggerValue>;
 export interface Automation {
   id: string;
   name: string;
+  /** Present in the user-wide automation list, which spans repositories. */
+  repository?: { id: number; owner: string; name: string };
   enabled?: boolean;
   type?: AutomationType;
   prompt?: string;

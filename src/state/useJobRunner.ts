@@ -61,6 +61,8 @@ const INITIAL: RunState = {
 interface Control {
   pause: boolean;
   stop: boolean;
+  /** Set once the user chooses to continue past a rejected request, so similar rejections don't pause again. */
+  reviewWaived: boolean;
   resume: (() => void) | null;
   decide: ((proceed: boolean) => void) | null;
   /** Aborted by Stop. Cancels spacing and rate-limit waits, never an in-flight write. */
@@ -78,6 +80,7 @@ export function useJobRunner(minIntervalMs = 1000) {
   const control = useRef<Control>({
     pause: false,
     stop: false,
+    reviewWaived: false,
     resume: null,
     decide: null,
     waits: new AbortController(),
@@ -95,6 +98,7 @@ export function useJobRunner(minIntervalMs = 1000) {
       const c = control.current;
       c.pause = false;
       c.stop = false;
+      c.reviewWaived = false;
       c.waits = new AbortController();
       const lifetime = c.lifetime.signal;
       setState({
@@ -171,7 +175,7 @@ export function useJobRunner(minIntervalMs = 1000) {
           finish('stopped', result.detail);
           return;
         }
-        if (result.halt === 'review' && index < tasks.length - 1 && !c.stop) {
+        if (result.halt === 'review' && !c.reviewWaived && index < tasks.length - 1 && !c.stop) {
           setState((previous) => ({
             ...previous,
             phase: 'review',
@@ -182,6 +186,7 @@ export function useJobRunner(minIntervalMs = 1000) {
             c.decide = resolve;
           });
           c.decide = null;
+          c.reviewWaived = proceed;
           setState((previous) => ({ ...previous, phase: 'running', review: null }));
           if (!proceed) {
             finish('stopped', 'Stopped after GitHub rejected a request.');

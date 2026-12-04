@@ -147,3 +147,33 @@
   font-weight: 600;
   color: var(--cp-text);
 }
+
+// Review-step repository checks
+.checkLine {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  color: var(--cp-text-muted);
+}
+
+.checkPanel {
+  display: grid;
+  gap: $space-3;
+}
+
+.checkRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+}
+
+.checkFigures {
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-muted);
+
+  strong {
+    color: var(--cp-text);
+  }
+}

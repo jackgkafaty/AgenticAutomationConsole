@@ -1,6 +1,7 @@
 import { type GitHubClient, type QueryValue, UnexpectedResponseError } from './client';
 import { linkPage, linkQuery, parseLinkHeader } from './link';
 import { type RetryOptions, withRateLimitRetry } from './retry';
+import { scanWithConcurrency } from '../lib/scan';
 import type {
   Automation,
   AutomationPayload,
@@ -27,7 +28,9 @@ export interface CallOptions {
 }
 
 export interface PageProgress {
+  /** The page number this batch came from. Parallel pages can arrive out of order. */
   page: number;
+  pagesLoaded: number;
   lastPage?: number;
   itemsLoaded: number;
 }
@@ -62,21 +65,66 @@ async function paginate<T>(
     query?: Record<string, QueryValue>;
     extract: (data: unknown) => T[];
     onPage?: (items: T[], progress: PageProgress) => void;
+    /** Fetch the remaining pages this many at a time once page 1 reveals the last page number. */
+    parallel?: number;
   },
 ): Promise<T[]> {
-  const items: T[] = [];
-  let query: Record<string, QueryValue> = { per_page: 100, ...options.query };
-  let lastPage: number | undefined;
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
+  const baseQuery: Record<string, QueryValue> = { per_page: 100, ...options.query };
+  const first = await call<unknown>(client, 'GET', path, { ...options, query: baseQuery });
+  const firstItems = options.extract(first.data);
+  const links = parseLinkHeader(first.headers.get('link'));
+  const lastPage = linkPage(links.last);
+  options.onPage?.(firstItems, {
+    page: 1,
+    pagesLoaded: 1,
+    lastPage: lastPage ?? (links.next ? undefined : 1),
+    itemsLoaded: firstItems.length,
+  });
+  if (!links.next) return firstItems;
+
+  // Keep the allowlisted route and take only the page query from GitHub's link, which may use an ID-based path.
+  const nextQuery = { ...baseQuery, ...linkQuery(links.next) };
+
+  if ((options.parallel ?? 1) > 1 && lastPage !== undefined && linkPage(links.next) === 2 && lastPage <= MAX_PAGES) {
+    const pages: T[][] = [firstItems];
+    let itemsLoaded = firstItems.length;
+    let pagesLoaded = 1;
+    const remaining = Array.from({ length: lastPage - 1 }, (_, index) => index + 2);
+    await scanWithConcurrency(
+      remaining,
+      async (page) => {
+        const response = await call<unknown>(client, 'GET', path, { ...options, query: { ...nextQuery, page } });
+        return { page, items: options.extract(response.data) };
+      },
+      {
+        concurrency: options.parallel ?? 1,
+        signal: options.signal,
+        onResult: (_page, { page, items }) => {
+          pages[page - 1] = items;
+          itemsLoaded += items.length;
+          pagesLoaded += 1;
+          options.onPage?.(items, { page, pagesLoaded, lastPage, itemsLoaded });
+        },
+      },
+    );
+    return pages.flat();
+  }
+
+  const items = [...firstItems];
+  let query = nextQuery;
+  for (let page = 2; page <= MAX_PAGES; page += 1) {
     const response = await call<unknown>(client, 'GET', path, { ...options, query });
     const batch = options.extract(response.data);
     items.push(...batch);
-    const links = parseLinkHeader(response.headers.get('link'));
-    lastPage = linkPage(links.last) ?? (links.next ? lastPage : page);
-    options.onPage?.(batch, { page, lastPage, itemsLoaded: items.length });
-    if (!links.next) return items;
-    // Keep the allowlisted route and take only the next page's query from GitHub's link.
-    query = { ...query, ...linkQuery(links.next) };
+    const pageLinks = parseLinkHeader(response.headers.get('link'));
+    options.onPage?.(batch, {
+      page,
+      pagesLoaded: page,
+      lastPage: linkPage(pageLinks.last) ?? (pageLinks.next ? lastPage : page),
+      itemsLoaded: items.length,
+    });
+    if (!pageLinks.next) return items;
+    query = { ...query, ...linkQuery(pageLinks.next) };
   }
   throw new Error(`Stopped after ${MAX_PAGES} pages of results.`);
 }
@@ -118,10 +166,28 @@ export function listOrgRepositories(
 ) {
   return paginate<Repository>(client, `/orgs/${enc(org)}/repos`, {
     ...options,
+    parallel: 6,
     query: { type: 'all', sort: 'full_name', direction: 'asc' },
     extract: (data) => {
       if (!Array.isArray(data)) throw new UnexpectedResponseError('organization repositories');
       return data as Repository[];
+    },
+  });
+}
+
+/**
+ * Every automation the signed-in user created, across all repositories they can read, in one paginated list.
+ * Far cheaper than listing each repository, but it excludes shared automations other people created.
+ */
+export function listUserAutomations(client: GitHubClient, options: CallOptions & { type?: AutomationType } = {}) {
+  return paginate<Automation>(client, '/agents/automations', {
+    ...options,
+    parallel: 4,
+    query: { type: options.type },
+    extract: (data) => {
+      if (Array.isArray(data)) return data as Automation[];
+      if (isRecord(data) && Array.isArray(data.automations)) return data.automations as Automation[];
+      throw new UnexpectedResponseError('your automations');
     },
   });
 }

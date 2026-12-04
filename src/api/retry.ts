@@ -1,4 +1,6 @@
-import { GitHubApiError, isAbortError } from './client';
+import { GitHubApiError, isAbortError, sleep } from './client';
+
+export { sleep };
 
 export interface RetryOptions {
   /** Aborting this signal cancels a pending wait. */
@@ -6,24 +8,6 @@ export interface RetryOptions {
   maxRetries?: number;
   /** Called with the wait deadline (epoch ms) before waiting, and with `null` afterwards. */
   onWait?: (until: number | null, reason: string) => void;
-}
-
-export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) {
-      reject(new DOMException('Aborted', 'AbortError'));
-      return;
-    }
-    const timer = setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, Math.max(0, ms));
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(new DOMException('Aborted', 'AbortError'));
-    };
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
 }
 
 /** Follows GitHub's guidance: honor retry-after, then the reset time, then back off exponentially from a minute. */

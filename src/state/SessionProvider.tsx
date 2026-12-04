@@ -22,12 +22,18 @@ export function SessionProvider({
 
   useEffect(() => {
     const controller = new AbortController();
-    const collected: Repository[] = [];
+    // Pages can arrive out of order, so keep them by page number and flatten in order.
+    const pages: Repository[][] = [];
     listOrgRepositories(session.client, session.org.login, {
       signal: controller.signal,
       onPage: (items, progress) => {
-        collected.push(...items);
-        setRepos({ status: 'loading', repos: [...collected], page: progress.page, lastPage: progress.lastPage });
+        pages[progress.page - 1] = items;
+        setRepos({
+          status: 'loading',
+          repos: pages.flat(),
+          page: progress.pagesLoaded,
+          lastPage: progress.lastPage,
+        });
       },
     })
       .then((all) => setRepos((previous) => ({ ...previous, status: 'ready', repos: all, error: undefined })))

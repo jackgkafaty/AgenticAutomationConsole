@@ -1,21 +1,12 @@
 import { CheckCircleFillIcon, DownloadIcon, PauseIcon, PlayIcon, StopIcon } from '@primer/octicons-react';
-import { type ReactNode, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { formatDuration, plural } from '../../lib/format';
 import type { JobRunner } from '../../state/useJobRunner';
+import { useNow } from '../../state/useNow';
 import { Button } from '../ui/Button';
 import { Callout, ProgressBar, Spinner, StatusMark } from '../ui/Feedback';
 import { LedgerTable } from './LedgerTable';
 import styles from './Run.module.scss';
-
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
-}
 
 /** Live progress for a serial bulk run, with pause, stop, review-on-error, and a per-repository ledger. */
 export function RunProgress({
@@ -125,8 +116,8 @@ export function RunProgress({
 
         {state.review ? (
           <Callout tone="danger" live title={`GitHub rejected the request for ${state.review.label}`}>
-            {state.review.message} The same problem will likely affect the remaining repositories. Continue anyway, or
-            stop and fix the configuration?
+            {state.review.message} The same problem will likely affect other repositories. Continue anyway (later
+            rejections are recorded without pausing), or stop and fix the configuration?
           </Callout>
         ) : null}
 

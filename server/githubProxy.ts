@@ -55,6 +55,7 @@ const ROUTES: readonly Route[] = [
   { methods: ['GET'], segments: ['orgs', account] },
   { methods: ['GET'], segments: ['orgs', account, 'repos'], query: [...LIST_QUERY, 'type', 'sort', 'direction'] },
   { methods: ['GET'], segments: ['orgs', account, 'copilot', 'model-policies'] },
+  { methods: ['GET'], segments: ['agents', 'automations'], query: [...LIST_QUERY, 'type'] },
   {
     methods: ['GET', 'POST'],
     segments: ['agents', 'repos', account, repository, 'automations'],

@@ -1,7 +1,5 @@
 import { AlertFillIcon, ArrowLeftIcon, ArrowRightIcon, RocketIcon, SyncIcon } from '@primer/octicons-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isAbortError } from '../../api/client';
-import { describeError } from '../../api/errors';
+import { useEffect, useMemo, useState } from 'react';
 import type { Repository } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import formStyles from '../../components/automation/AutomationForm.module.scss';
@@ -10,35 +8,35 @@ import { useModelCatalog, useRepoCapabilities } from '../../components/automatio
 import { LazyMarkdownPreview } from '../../components/automation/LazyMarkdownPreview';
 import { RepoPicker } from '../../components/repos/RepoPicker';
 import { LedgerTable } from '../../components/run/LedgerTable';
+import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
 import { RunProgress } from '../../components/run/RunProgress';
 import { Button } from '../../components/ui/Button';
-import { Badge, Callout, ProgressBar, Spinner } from '../../components/ui/Feedback';
+import { Badge, Callout, Spinner } from '../../components/ui/Feedback';
 import { Field, Select } from '../../components/ui/Form';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
 import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/draft';
 import { repoEligibility } from '../../lib/eligibility';
 import { downloadText, plural, toCsv } from '../../lib/format';
-import { scanWithConcurrency } from '../../lib/scan';
 import { humanize } from '../../lib/triggers';
 import { useSession } from '../../state/session';
 import { useJobRunner } from '../../state/useJobRunner';
+import { useRepoCheck } from '../../state/useRepoCheck';
 import styles from '../pages.module.scss';
-import { type CreatePlanAction, type CreatePlanRow, createAutomationTask, planCreate } from './plan';
+import {
+  checkRepositoryForCreate,
+  type CreatePlanAction,
+  type CreatePlanRow,
+  createAutomationTask,
+  quickPlanCreate,
+} from './plan';
 
 const STEPS = ['Configure', 'Repositories', 'Review', 'Deploy'];
 const PLAN_LABELS: Record<CreatePlanAction, string> = {
   create: 'Will create',
-  identical: 'Already exists',
-  conflict: 'Name in use',
+  exists: 'Already exists',
   blocked: 'Blocked',
 };
-const PLAN_TONES = { create: 'accent', identical: 'neutral', conflict: 'warning', blocked: 'danger' } as const;
-
-type PlanState =
-  | { status: 'idle' }
-  | { status: 'running'; rows: CreatePlanRow[]; completed: number; total: number; waiting: boolean }
-  | { status: 'ready'; rows: CreatePlanRow[] }
-  | { status: 'error'; message: string };
+const PLAN_TONES = { create: 'accent', exists: 'neutral', blocked: 'danger' } as const;
 
 function focusFirstProblem() {
   requestAnimationFrame(() => {
@@ -99,8 +97,7 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
   const [showErrors, setShowErrors] = useState(false);
   const [sourceName, setSourceName] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
-  const [plan, setPlan] = useState<PlanState>({ status: 'idle' });
-  const planController = useRef<AbortController | null>(null);
+  const check = useRepoCheck<CreatePlanRow>();
   const runner = useJobRunner();
   const models = useModelCatalog(client, session.org.login);
 
@@ -125,48 +122,26 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [step]);
-  useEffect(() => () => planController.current?.abort(), []);
 
-  const triggerTitle = useCallback(
-    (id: string) => capabilities.triggers?.find((trigger) => trigger.id === id)?.title ?? humanize(id),
-    [capabilities.triggers],
-  );
+  const targets = () => repos.repos.filter((repo) => selected.has(repo.id));
+  const source = sourceFullName ?? '';
+  const checkOne = (repo: Repository, call: Parameters<typeof checkRepositoryForCreate>[4]) =>
+    checkRepositoryForCreate(client, repo, draft, source, call);
 
-  const startPlan = async () => {
-    planController.current?.abort();
-    const controller = new AbortController();
-    planController.current = controller;
-    const targets = repos.repos.filter((repo) => selected.has(repo.id));
-    const rows: CreatePlanRow[] = [];
-    setPlan({ status: 'running', rows: [], completed: 0, total: targets.length, waiting: false });
-    try {
-      await scanWithConcurrency(
-        targets,
-        (repo) =>
-          planCreate(client, repo, draft, {
-            signal: controller.signal,
-            triggerTitle,
-            onWait: (until) =>
-              setPlan((previous) => (previous.status === 'running' ? { ...previous, waiting: until !== null } : previous)),
-          }),
-        {
-          concurrency: 3,
-          signal: controller.signal,
-          onResult: (_repo, row, completed) => {
-            rows.push(row);
-            setPlan((previous) => (previous.status === 'running' ? { ...previous, rows: [...rows], completed } : previous));
-          },
-        },
-      );
-      setPlan({ status: 'ready', rows: [...rows].sort((a, b) => a.repo.full_name.localeCompare(b.repo.full_name)) });
-    } catch (error) {
-      if (!isAbortError(error)) setPlan({ status: 'error', message: describeError(error) });
-    }
+  const startQuickCheck = () => {
+    const repositories = targets();
+    void check.runQuick((signal) => quickPlanCreate(client, repositories, draft, source, { signal }), {
+      targets: repositories,
+      check: checkOne,
+    });
+  };
+
+  const startFullCheck = () => {
+    void check.runFull(targets(), checkOne, check.state.status === 'ready' ? check.rows : null);
   };
 
   const goTo = (target: number) => {
-    planController.current?.abort();
-    setPlan({ status: 'idle' });
+    check.reset();
     setStep(target);
   };
 
@@ -181,16 +156,17 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
 
   const continueToReview = () => {
     setStep(2);
-    void startPlan();
+    startQuickCheck();
   };
 
   const payload = useMemo(() => buildCreatePayload(draft), [draft]);
-  const planRows = plan.status === 'running' || plan.status === 'ready' ? plan.rows : [];
+  const planRows = check.rows;
   const creates = planRows.filter((row) => row.action === 'create');
   const skipped = planRows.length - creates.length;
+  const planReady = check.state.status === 'ready';
 
   const deploy = () => {
-    if (plan.status !== 'ready' || creates.length === 0) return;
+    if (!planReady || creates.length === 0) return;
     const tasks = creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type));
     setStep(3);
     void runner.start(tasks);
@@ -208,10 +184,10 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
 
   const startOver = () => {
     runner.reset();
+    check.reset();
     setDraft(createEmptyDraft());
     setSelected(new Set());
     setShowErrors(false);
-    setPlan({ status: 'idle' });
     setStep(0);
   };
 
@@ -290,7 +266,7 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
           <div className={styles.stack}>
             <Panel
               title={
-                plan.status === 'ready'
+                planReady
                   ? `Create “${payload.name}” in ${plural(creates.length, 'repository', 'repositories')}`
                   : `Create “${payload.name}”`
               }
@@ -317,37 +293,16 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
               </div>
             </Panel>
 
-            {plan.status === 'running' ? (
-              <Panel title="Checking repositories" description="Read-only checks for existing automations, triggers, and tools.">
-                <div className={styles.planProgress}>
-                  <ProgressBar
-                    label="Repository checks"
-                    total={plan.total}
-                    segments={[{ value: plan.completed, tone: 'accent' }]}
-                    valueText={`${plan.completed} of ${plan.total} checked`}
-                  />
-                  <p className={styles.muted} aria-live="polite">
-                    {plan.completed.toLocaleString()} of {plan.total.toLocaleString()} checked
-                  </p>
-                  {plan.waiting ? <Callout tone="warning">Waiting for GitHub’s rate limit before continuing.</Callout> : null}
-                </div>
-              </Panel>
-            ) : null}
-
-            {plan.status === 'error' ? (
-              <Callout
-                tone="danger"
-                live
-                title="Couldn’t check the repositories"
-                action={
-                  <Button size="sm" icon={<SyncIcon size={16} />} onClick={() => void startPlan()}>
-                    Try again
-                  </Button>
-                }
-              >
-                {plan.message}
-              </Callout>
-            ) : null}
+            <RepoCheckStatus
+              state={check.state}
+              total={selected.size}
+              quickTitle="Quick check done"
+              quickNote="Your existing automations with this name were found in one pass across every selected repository. Shared automations other people created aren’t visible to this pass, but each repository is checked again right before its automation is created, so nothing is ever duplicated."
+              fullLabel="Check every repository now"
+              onFullCheck={startFullCheck}
+              onStop={check.stopFull}
+              onRetry={startQuickCheck}
+            />
 
             {planRows.length > 0 ? (
               <LedgerTable
@@ -364,17 +319,16 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
                 groups={[
                   { value: 'create', label: 'Will create' },
                   { value: 'blocked', label: 'Blocked' },
-                  { value: 'conflict', label: 'Name in use' },
-                  { value: 'identical', label: 'Already exists' },
+                  { value: 'exists', label: 'Already exists' },
                 ]}
               />
             ) : null}
           </div>
           <ActionBar
             info={
-              plan.status === 'ready'
+              planReady
                 ? `${plural(creates.length, 'automation')} to create${skipped > 0 ? ` · ${plural(skipped, 'repository', 'repositories')} skipped` : ''}`
-                : plan.status === 'running'
+                : check.state.status === 'quick' || check.state.status === 'full'
                   ? 'Checking repositories…'
                   : null
             }
@@ -382,13 +336,17 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
             <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} onClick={() => goTo(1)}>
               Back
             </Button>
-            <Button icon={<SyncIcon size={16} />} disabled={plan.status === 'running'} onClick={() => void startPlan()}>
+            <Button
+              icon={<SyncIcon size={16} />}
+              disabled={check.state.status === 'quick' || check.state.status === 'full'}
+              onClick={startQuickCheck}
+            >
               Check again
             </Button>
             <Button
               variant="primary"
               icon={<RocketIcon size={16} />}
-              disabled={plan.status !== 'ready' || creates.length === 0}
+              disabled={!planReady || creates.length === 0}
               onClick={deploy}
             >
               Deploy

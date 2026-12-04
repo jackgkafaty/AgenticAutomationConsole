@@ -180,7 +180,7 @@ export function RepoPicker({
         <div className={styles.status} role="status">
           <Spinner size="sm" />
           Loading repositories from {session.org.login}: {repos.repos.length.toLocaleString()} so far
-          {repos.lastPage ? ` (page ${repos.page} of ${repos.lastPage})` : ''}. Selecting all unlocks when loading finishes.
+          {repos.lastPage ? ` (${repos.page} of ${repos.lastPage} pages)` : ''}. Selecting all unlocks when loading finishes.
         </div>
       ) : null}
       {repos.status === 'error' ? (

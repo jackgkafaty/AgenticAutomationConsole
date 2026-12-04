@@ -129,39 +129,6 @@ export function buildUpdatePayload(original: AutomationDraft, next: AutomationDr
   return payload;
 }
 
-/**
- * True when an existing automation already has every setting this draft would create. GitHub may add default
- * fields to triggers, so only requested trigger fields are compared. Without the prompt, a match can't be proven.
- */
-export function automationMatchesDraft(existing: Automation, draft: AutomationDraft): boolean {
-  if (existing.name !== draft.name.trim()) return false;
-  if ((existing.type ?? 'personal') !== draft.type) return false;
-  if ((existing.enabled ?? true) !== draft.enabled) return false;
-  if (existing.prompt === undefined || existing.prompt !== draft.prompt) return false;
-  if ((existing.model ?? '') !== draft.model) return false;
-  if (draft.model && (existing.reasoning_effort ?? '') !== draft.reasoningEffort) return false;
-  if (!sameSet(existing.tools ?? [], draft.tools)) return false;
-  if (
-    draft.actorRequirement !== 'default' &&
-    existing.require_actor_write_permission !== (draft.actorRequirement === 'required')
-  ) {
-    return false;
-  }
-  if ((existing.continuous_history ?? false) !== draft.continuousHistory) return false;
-
-  const wanted = cleanTriggers(draft.triggers);
-  const actual = existing.triggers ?? {};
-  const ids = Object.keys(wanted);
-  if (ids.length !== Object.keys(actual).length) return false;
-  return ids.every((id) => {
-    const config = actual[id];
-    return (
-      config !== undefined &&
-      Object.entries(wanted[id] ?? {}).every(([field, value]) => valuesEqual(config[field], value))
-    );
-  });
-}
-
 /** Upstream automation IDs used by `automation_completed`-style triggers. They only exist in one repository. */
 export function referencedAutomationIds(draft: AutomationDraft): string[] {
   const ids = new Set<string>();

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Automation } from '../api/types';
-import { automationMatchesDraft, buildCreatePayload, buildUpdatePayload, createEmptyDraft, draftFromAutomation } from './draft';
+import { buildCreatePayload, buildUpdatePayload, createEmptyDraft, draftFromAutomation } from './draft';
 
 const draft = {
   ...createEmptyDraft(),
@@ -47,29 +46,5 @@ describe('buildUpdatePayload', () => {
       model: '',
       reasoning_effort: '',
     });
-  });
-});
-
-describe('automationMatchesDraft', () => {
-  const existing: Automation = {
-    id: 'a1',
-    name: 'Nightly triage',
-    type: 'shared',
-    enabled: true,
-    prompt: 'Label new issues.',
-    model: 'gpt-6.2-sol',
-    reasoning_effort: 'high',
-    tools: [],
-    // GitHub may add server-side defaults to a trigger.
-    triggers: { interval: { cadence: ['hourly'], write_scope: 'repository' }, issue_opened: { write_scope: 'trigger' } },
-  };
-
-  it('treats server-added trigger defaults as identical', () => {
-    expect(automationMatchesDraft(existing, draft)).toBe(true);
-  });
-
-  it('reports a conflict when the prompt differs or is unknown', () => {
-    expect(automationMatchesDraft({ ...existing, prompt: 'Something else.' }, draft)).toBe(false);
-    expect(automationMatchesDraft({ ...existing, prompt: undefined }, draft)).toBe(false);
   });
 });

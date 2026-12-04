@@ -1,22 +1,27 @@
 import { ArrowLeftIcon, ArrowRightIcon, OrganizationIcon, PersonIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
-import { useEffect, useRef, useState } from 'react';
-import { isAbortError } from '../../api/client';
-import { describeError } from '../../api/errors';
-import type { AutomationType } from '../../api/types';
+import { useEffect, useState } from 'react';
+import type { AutomationType, Repository } from '../../api/types';
 import { RepoPicker } from '../../components/repos/RepoPicker';
 import { LedgerTable } from '../../components/run/LedgerTable';
+import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
 import { RunProgress } from '../../components/run/RunProgress';
 import { Button } from '../../components/ui/Button';
-import { Badge, Callout, ProgressBar } from '../../components/ui/Feedback';
+import { Badge, Callout } from '../../components/ui/Feedback';
 import { ChoiceCards, Field, TextInput } from '../../components/ui/Form';
 import { ActionBar, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
 import { downloadText, plural, toCsv } from '../../lib/format';
-import { scanWithConcurrency } from '../../lib/scan';
 import { humanize } from '../../lib/triggers';
 import { useSession } from '../../state/session';
 import { useJobRunner } from '../../state/useJobRunner';
+import { useRepoCheck } from '../../state/useRepoCheck';
 import styles from '../pages.module.scss';
-import { type DeletePlanAction, type DeletePlanRow, deleteAutomationTask, planDelete } from './plan';
+import {
+  type DeletePlanAction,
+  type DeletePlanRow,
+  deleteAutomationTask,
+  planDelete,
+  quickFindForDelete,
+} from './plan';
 
 const STEPS = ['Automation', 'Repositories', 'Review', 'Delete'];
 const PLAN_LABELS: Record<DeletePlanAction, string> = {
@@ -27,12 +32,6 @@ const PLAN_LABELS: Record<DeletePlanAction, string> = {
 };
 const PLAN_TONES = { delete: 'danger', none: 'neutral', ambiguous: 'warning', blocked: 'warning' } as const;
 
-type ScanState =
-  | { status: 'idle' }
-  | { status: 'running'; rows: DeletePlanRow[]; completed: number; total: number; waiting: boolean }
-  | { status: 'ready'; rows: DeletePlanRow[] }
-  | { status: 'error'; message: string };
-
 export function DeleteFlow({ onExit }: { onExit: () => void }) {
   const { session, repos, setBusy } = useSession();
   const { client } = session;
@@ -41,9 +40,8 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
   const [type, setType] = useState<AutomationType>('shared');
   const [nameError, setNameError] = useState<string>();
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
-  const [scan, setScan] = useState<ScanState>({ status: 'idle' });
   const [confirmation, setConfirmation] = useState('');
-  const scanController = useRef<AbortController | null>(null);
+  const check = useRepoCheck<DeletePlanRow>();
   const runner = useJobRunner();
   const target = { name: name.trim(), type };
 
@@ -54,43 +52,26 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
   useEffect(() => {
     window.scrollTo({ top: 0 });
   }, [step]);
-  useEffect(() => () => scanController.current?.abort(), []);
 
-  const startScan = async () => {
-    scanController.current?.abort();
-    const controller = new AbortController();
-    scanController.current = controller;
-    const targets = repos.repos.filter((repo) => selected.has(repo.id));
-    const rows: DeletePlanRow[] = [];
+  const targets = () => repos.repos.filter((repo) => selected.has(repo.id));
+  const checkOne = (repo: Repository, call: Parameters<typeof planDelete>[3]) => planDelete(client, repo, target, call);
+
+  const startQuickSearch = () => {
+    const repositories = targets();
     setConfirmation('');
-    setScan({ status: 'running', rows: [], completed: 0, total: targets.length, waiting: false });
-    try {
-      await scanWithConcurrency(
-        targets,
-        (repo) =>
-          planDelete(client, repo, target, {
-            signal: controller.signal,
-            onWait: (until) =>
-              setScan((previous) => (previous.status === 'running' ? { ...previous, waiting: until !== null } : previous)),
-          }),
-        {
-          concurrency: 3,
-          signal: controller.signal,
-          onResult: (_repo, row, completed) => {
-            rows.push(row);
-            setScan((previous) => (previous.status === 'running' ? { ...previous, rows: [...rows], completed } : previous));
-          },
-        },
-      );
-      setScan({ status: 'ready', rows: [...rows].sort((a, b) => a.repo.full_name.localeCompare(b.repo.full_name)) });
-    } catch (error) {
-      if (!isAbortError(error)) setScan({ status: 'error', message: describeError(error) });
-    }
+    void check.runQuick((signal) => quickFindForDelete(client, repositories, target, { signal }), {
+      targets: repositories,
+      check: checkOne,
+    });
+  };
+
+  const startFullSearch = () => {
+    setConfirmation('');
+    void check.runFull(targets(), checkOne, check.state.status === 'ready' ? check.rows : null);
   };
 
   const goTo = (next: number) => {
-    scanController.current?.abort();
-    setScan({ status: 'idle' });
+    check.reset();
     setStep(next);
   };
 
@@ -103,12 +84,13 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
     setStep(1);
   };
 
-  const rows = scan.status === 'running' || scan.status === 'ready' ? scan.rows : [];
+  const rows = check.rows;
+  const ready = check.state.status === 'ready';
   const deletions = rows.filter((row) => row.action === 'delete' && row.automation);
   const confirmed = confirmation.trim().toLowerCase() === session.org.login.toLowerCase();
 
   const runDeletion = () => {
-    if (scan.status !== 'ready' || deletions.length === 0 || !confirmed) return;
+    if (!ready || deletions.length === 0 || !confirmed) return;
     const tasks = deletions.flatMap((row) => (row.automation ? [deleteAutomationTask(client, row.repo, row.automation, target)] : []));
     setStep(3);
     void runner.start(tasks);
@@ -196,7 +178,7 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
               disabled={selected.size === 0}
               onClick={() => {
                 setStep(2);
-                void startScan();
+                startQuickSearch();
               }}
             >
               Find matches
@@ -211,36 +193,27 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
           <div className={styles.stack}>
             <Panel
               title={
-                scan.status === 'ready'
+                ready
                   ? `Delete “${target.name}” from ${plural(deletions.length, 'repository', 'repositories')}`
                   : `Find “${target.name}”`
               }
-              description={`Looking for ${type} automations named exactly “${target.name}”.`}
+              description={`Looking for ${type} automations named exactly “${target.name}”. Nothing is deleted yet.`}
             >
               <Callout tone="warning" title="Deleting can’t be undone here">
                 GitHub also deletes data dedicated to each automation. It may stay recoverable for a limited time under
                 GitHub’s retention policy, but this console can’t restore it.
               </Callout>
-              {scan.status === 'running' ? (
-                <div className={styles.planProgress}>
-                  <ProgressBar
-                    label="Repository checks"
-                    total={scan.total}
-                    segments={[{ value: scan.completed, tone: 'accent' }]}
-                    valueText={`${scan.completed} of ${scan.total} checked`}
-                  />
-                  <p className={styles.muted} aria-live="polite">
-                    {scan.completed.toLocaleString()} of {scan.total.toLocaleString()} checked. Nothing is deleted yet.
-                  </p>
-                  {scan.waiting ? <Callout tone="warning">Waiting for GitHub’s rate limit before continuing.</Callout> : null}
-                </div>
-              ) : null}
-              {scan.status === 'error' ? (
-                <Callout tone="danger" live title="Couldn’t check the repositories">
-                  {scan.message}
-                </Callout>
-              ) : null}
-              {scan.status === 'ready' && deletions.length === 0 ? (
+              <RepoCheckStatus
+                state={check.state}
+                total={selected.size}
+                quickTitle="Searched your automations"
+                quickNote={`Found matches among the automations you created, in one pass across every selected repository. Shared automations other people created aren’t included in this pass.`}
+                fullLabel="Search every repository"
+                onFullCheck={startFullSearch}
+                onStop={check.stopFull}
+                onRetry={startQuickSearch}
+              />
+              {ready && deletions.length === 0 ? (
                 <Callout tone="info" live title="Nothing to delete">
                   None of the selected repositories has exactly one {type} automation with this name.
                 </Callout>
@@ -268,7 +241,7 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
               />
             ) : null}
 
-            {scan.status === 'ready' && deletions.length > 0 ? (
+            {ready && deletions.length > 0 ? (
               <Panel
                 title="Confirm deletion"
                 description={`This deletes ${plural(deletions.length, 'automation')} from ${session.org.login}.`}
@@ -292,11 +265,15 @@ export function DeleteFlow({ onExit }: { onExit: () => void }) {
               </Panel>
             ) : null}
           </div>
-          <ActionBar info={scan.status === 'running' ? 'Checking repositories…' : null}>
+          <ActionBar info={check.state.status === 'quick' || check.state.status === 'full' ? 'Checking repositories…' : null}>
             <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} onClick={() => goTo(1)}>
               Back
             </Button>
-            <Button icon={<SyncIcon size={16} />} disabled={scan.status === 'running'} onClick={() => void startScan()}>
+            <Button
+              icon={<SyncIcon size={16} />}
+              disabled={check.state.status === 'quick' || check.state.status === 'full'}
+              onClick={startQuickSearch}
+            >
               Check again
             </Button>
           </ActionBar>

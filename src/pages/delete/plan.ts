@@ -1,6 +1,6 @@
 import { type GitHubClient, isAbortError, isOutcomeUncertain } from '../../api/client';
 import { describeError, isAuthenticationError, isConfigurationError, isNotFound } from '../../api/errors';
-import { type CallOptions, deleteAutomation, getAutomation, listRepoAutomations } from '../../api/github';
+import { type CallOptions, deleteAutomation, getAutomation, listRepoAutomations, listUserAutomations } from '../../api/github';
 import type { Automation, AutomationType, Repository } from '../../api/types';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
 
@@ -25,6 +25,42 @@ export function findExactMatches(automations: readonly Automation[], target: Del
   );
 }
 
+function classify(repo: Repository, matches: Automation[], noMatchDetail: string): DeletePlanRow {
+  const [match] = matches;
+  if (!match) return { repo, action: 'none', detail: noMatchDetail };
+  if (matches.length > 1) {
+    return {
+      repo,
+      action: 'ambiguous',
+      detail: `${matches.length} automations share this name, so none are deleted here. Remove the extras individually.`,
+    };
+  }
+  return {
+    repo,
+    action: 'delete',
+    detail: match.enabled === false ? 'Exact match, currently turned off.' : 'Exact match, currently enabled.',
+    automation: match,
+  };
+}
+
+/** Quick search: one paginated request lists every automation the user created, across all repositories. */
+export async function quickFindForDelete(
+  client: GitHubClient,
+  targets: readonly Repository[],
+  target: DeleteTarget,
+  options: CallOptions = {},
+): Promise<DeletePlanRow[]> {
+  const byRepo = new Map<number, Automation[]>();
+  for (const automation of findExactMatches(await listUserAutomations(client, { ...options, type: target.type }), target)) {
+    const repoId = automation.repository?.id;
+    if (repoId !== undefined) byRepo.set(repoId, [...(byRepo.get(repoId) ?? []), automation]);
+  }
+  return targets.map((repo) =>
+    classify(repo, byRepo.get(repo.id) ?? [], 'None of your automations here has this exact name.'),
+  );
+}
+
+/** Full search for one repository, including shared automations other people created. */
 export async function planDelete(
   client: GitHubClient,
   repo: Repository,
@@ -33,22 +69,7 @@ export async function planDelete(
 ): Promise<DeletePlanRow> {
   try {
     const automations = await listRepoAutomations(client, repo.owner.login, repo.name, { ...options, type: target.type });
-    const matches = findExactMatches(automations, target);
-    const [match] = matches;
-    if (!match) return { repo, action: 'none', detail: 'No automation with this exact name and type.' };
-    if (matches.length > 1) {
-      return {
-        repo,
-        action: 'ambiguous',
-        detail: `${matches.length} automations share this name, so none are deleted here. Remove the extras individually.`,
-      };
-    }
-    return {
-      repo,
-      action: 'delete',
-      detail: match.enabled === false ? 'Exact match, currently turned off.' : 'Exact match, currently enabled.',
-      automation: match,
-    };
+    return classify(repo, findExactMatches(automations, target), 'No automation with this exact name and type.');
   } catch (error) {
     if (isAbortError(error)) throw error;
     return { repo, action: 'blocked', detail: describeError(error, 'automations') };

@@ -134,15 +134,48 @@ function parseBody(text: string): unknown {
   }
 }
 
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Aborted', 'AbortError'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, Math.max(0, ms));
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Aborted', 'AbortError'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+/**
+ * GitHub's secondary limit allows about 900 REST points per minute (a read costs 1, a write 5). Spacing request
+ * starts to 12 per second keeps parallel checks fast while leaving headroom under that limit.
+ */
+export const MAX_REQUESTS_PER_SECOND = 12;
+
 /** Calls GitHub through the local companion. The token lives only in this object's private field. */
 export class GitHubClient {
   readonly #token: string;
+  #nextSlot = 0;
 
   constructor(token: string) {
     this.#token = token;
   }
 
+  async #throttle(signal?: AbortSignal): Promise<void> {
+    const now = Date.now();
+    const start = Math.max(now, this.#nextSlot);
+    this.#nextSlot = start + 1000 / MAX_REQUESTS_PER_SECOND;
+    if (start > now) await sleep(start - now, signal);
+  }
+
   async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+    await this.#throttle(options.signal);
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${this.#token}`,
