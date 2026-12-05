@@ -1,20 +1,7 @@
-import { createServer, request as httpRequest, type IncomingHttpHeaders, type Server } from 'node:http';
+import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGitHubProxy, GITHUB_API_VERSION, guardRequest, hostedOrigins, resolveTarget } from './githubProxy';
-
-const PAGES = 'https://octo.github.io';
-
-function rawRequest(url: string, method: string, headers: Record<string, string>) {
-  return new Promise<{ status: number; headers: IncomingHttpHeaders }>((resolve, reject) => {
-    const outgoing = httpRequest(url, { method, headers }, (incoming) => {
-      incoming.resume();
-      incoming.on('end', () => resolve({ status: incoming.statusCode ?? 0, headers: incoming.headers }));
-    });
-    outgoing.on('error', reject);
-    outgoing.end();
-  });
-}
+import { createGitHubProxy, GITHUB_API_VERSION, guardRequest, resolveTarget } from './githubProxy';
 
 describe('resolveTarget', () => {
   it('allows only the documented routes and methods', () => {
@@ -57,69 +44,17 @@ describe('guardRequest', () => {
     expect(guardRequest({ ...base, 'sec-fetch-site': 'cross-site' })).not.toBeNull();
     expect(guardRequest({ host: base.host })).not.toBeNull();
   });
-
-  it('accepts an allowed hosted copy, but still only on this computer', () => {
-    const hosted = { ...base, origin: PAGES, 'sec-fetch-site': 'cross-site' };
-    expect(guardRequest(hosted, [PAGES])).toBeNull();
-    expect(guardRequest(hosted)).not.toBeNull();
-    expect(guardRequest({ ...hosted, host: 'octo.github.io' }, [PAGES])).not.toBeNull();
-  });
-
-  it('reads hosted origins from the homepage and AAC_ALLOWED_ORIGINS', () => {
-    expect(hostedOrigins('https://octo.github.io/console/', ' https://docs.example/app , not a url,')).toEqual([
-      PAGES,
-      'https://docs.example',
-    ]);
-    expect(hostedOrigins(undefined, undefined)).toEqual([]);
-  });
 });
 
 describe('createGitHubProxy', () => {
   let server: Server | undefined;
   afterEach(() => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())));
 
-  async function start(fetchImpl: (url: string, init: RequestInit) => Promise<Response>, allowedOrigins: string[] = []) {
-    server = createServer(createGitHubProxy(fetchImpl, allowedOrigins));
+  async function start(fetchImpl: (url: string, init: RequestInit) => Promise<Response>) {
+    server = createServer(createGitHubProxy(fetchImpl));
     await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
-
-  it('answers preflight for an allowed hosted copy, including private network access, and refuses others', async () => {
-    const origin = await start(async () => new Response('{}'), [PAGES]);
-    const preflight = {
-      'access-control-request-method': 'POST',
-      'access-control-request-headers': 'authorization, content-type, x-automation-console',
-      'access-control-request-private-network': 'true',
-    };
-
-    const allowed = await rawRequest(`${origin}/api/github/agents/repos/o/r/automations`, 'OPTIONS', { ...preflight, origin: PAGES });
-    const refused = await rawRequest(`${origin}/api/github/user`, 'OPTIONS', { ...preflight, origin: 'https://evil.example' });
-
-    expect(allowed.status).toBe(204);
-    expect(allowed.headers['access-control-allow-origin']).toBe(PAGES);
-    expect(allowed.headers['access-control-allow-methods']).toContain('POST');
-    expect(allowed.headers['access-control-allow-private-network']).toBe('true');
-    expect(refused.status).toBe(403);
-    expect(refused.headers['access-control-allow-origin']).toBeUndefined();
-  });
-
-  it('lets an allowed hosted copy read pagination and rate-limit headers', async () => {
-    const origin = await start(
-      async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json', link: '<https://api.github.com/x?page=2>; rel="next"' } }),
-      [PAGES],
-    );
-    const response = await rawRequest(`${origin}/api/github/agents/automations`, 'GET', {
-      origin: PAGES,
-      'sec-fetch-site': 'cross-site',
-      authorization: 'Bearer github_pat_example',
-      'x-automation-console': '1',
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.headers['access-control-allow-origin']).toBe(PAGES);
-    expect(response.headers['access-control-expose-headers']).toContain('link');
-    expect(response.headers['access-control-expose-headers']).toContain('x-ratelimit-remaining');
-  });
 
   it('forwards to api.github.com with the pinned version and relays pagination headers', async () => {
     const calls: { url: string; init: RequestInit }[] = [];

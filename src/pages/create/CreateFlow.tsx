@@ -289,6 +289,12 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
               {draft.enabled ? (
                 <Callout tone="info">Each automation starts responding to its triggers as soon as it’s created.</Callout>
               ) : null}
+              {draft.tools.length > 0 ? (
+                <Callout tone="info">
+                  If a repository doesn’t allow some of the selected tools, such as security alert tools where alerts aren’t
+                  enabled, the automation is created there without them. The results list what was left out.
+                </Callout>
+              ) : null}
               <AutomationSummary draft={draft} models={models.options} definitions={capabilities.triggers} />
               <div>
                 <Disclosure summary="Prompt">

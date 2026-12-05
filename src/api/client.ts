@@ -122,69 +122,7 @@ function buildUrl(path: string, query: Record<string, QueryValue> | undefined): 
     if (value !== undefined && value !== '') params.set(key, String(value));
   }
   const search = params.toString();
-  const base = isHostedCopy() ? `${companionOrigin()}${API_BASE}` : API_BASE;
-  return `${base}${path}${search ? `?${search}` : ''}`;
-}
-
-const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
-const COMPANION_KEY = 'aac-companion';
-/** Where `npm run local` serves the app and its companion. */
-export const DEFAULT_COMPANION = 'http://127.0.0.1:4173';
-let companion: string | null = null;
-
-/**
- * True when this page isn't served by the companion itself, such as the GitHub Pages copy. GitHub's agent automation
- * endpoints reject browser CORS, so a hosted copy still calls the companion on this computer.
- */
-export function isHostedCopy(): boolean {
-  return typeof window !== 'undefined' && !LOOPBACK_HOSTNAMES.has(window.location.hostname);
-}
-
-/** Returns the origin of a companion address on this computer, or null when it isn't one. */
-export function normalizeCompanion(value: string): string | null {
-  try {
-    const url = new URL(value.trim());
-    return url.protocol === 'http:' && LOOPBACK_HOSTNAMES.has(url.hostname) ? url.origin : null;
-  } catch {
-    return null;
-  }
-}
-
-export function companionOrigin(): string {
-  if (companion) return companion;
-  let saved: string | null;
-  try {
-    saved = window.localStorage.getItem(COMPANION_KEY);
-  } catch {
-    saved = null;
-  }
-  companion = (saved && normalizeCompanion(saved)) || DEFAULT_COMPANION;
-  return companion;
-}
-
-/** Remembers the companion address. It's a local URL, not a secret, so it's kept between visits. */
-export function setCompanionOrigin(origin: string): void {
-  companion = origin;
-  try {
-    window.localStorage.setItem(COMPANION_KEY, origin);
-  } catch {
-    // Storage can be unavailable, for example in private browsing. The address still applies to this visit.
-  }
-}
-
-/** Checks that the companion answers, without sending a token. It replies 401 when no token is given. */
-export async function probeCompanion(origin: string): Promise<boolean> {
-  try {
-    const response = await fetch(`${origin}${API_BASE}/user`, {
-      headers: { 'X-Automation-Console': '1' },
-      cache: 'no-store',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-    });
-    return response.ok || response.status === 401;
-  } catch {
-    return false;
-  }
+  return `${API_BASE}${path}${search ? `?${search}` : ''}`;
 }
 
 function parseBody(text: string): unknown {

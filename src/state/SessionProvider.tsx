@@ -22,11 +22,14 @@ export function SessionProvider({
 
   useEffect(() => {
     const controller = new AbortController();
+    let failed = false;
     // Pages can arrive out of order, so keep them by page number and flatten in order.
     const pages: Repository[][] = [];
     listOrgRepositories(session.client, session.org.login, {
       signal: controller.signal,
       onPage: (items, progress) => {
+        // Pages already in flight when another page failed must not turn the error back into loading.
+        if (failed) return;
         pages[progress.page - 1] = items;
         setRepos({
           status: 'loading',
@@ -39,6 +42,9 @@ export function SessionProvider({
       .then((all) => setRepos((previous) => ({ ...previous, status: 'ready', repos: all, error: undefined })))
       .catch((error: unknown) => {
         if (isAbortError(error)) return;
+        failed = true;
+        // Parallel page requests keep going after one fails, so stop the rest.
+        controller.abort();
         setRepos((previous) => ({ ...previous, status: 'error', error: describeError(error, 'organization') }));
       });
     return () => controller.abort();

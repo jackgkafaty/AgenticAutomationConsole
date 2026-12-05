@@ -1,4 +1,4 @@
-import { CompanionUnavailableError, companionOrigin, GitHubApiError, isAbortError, isHostedCopy } from './client';
+import { CompanionUnavailableError, GitHubApiError, isAbortError } from './client';
 
 const PERMISSION_LABELS: Record<string, string> = {
   agent_tasks: 'Agent tasks',
@@ -28,9 +28,6 @@ export type ErrorContext = 'general' | 'automations' | 'organization';
 export function describeError(error: unknown, context: ErrorContext = 'general'): string {
   if (isAbortError(error)) return 'Cancelled.';
   if (error instanceof CompanionUnavailableError) {
-    if (isHostedCopy()) {
-      return `Could not reach the API companion at ${companionOrigin()}. Start it on this computer with npm run local, and allow access to apps on this device if your browser asks.`;
-    }
     return 'Could not reach the local API companion. Make sure the app is still running (npm run dev).';
   }
   if (!(error instanceof GitHubApiError)) return error instanceof Error ? error.message : String(error);

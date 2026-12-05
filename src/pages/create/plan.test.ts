@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { GitHubClient } from '../../api/client';
+import { GitHubApiError, type GitHubClient } from '../../api/client';
 import { listOrgRepositories } from '../../api/github';
 import type { Repository } from '../../api/types';
 import { createEmptyDraft } from '../../lib/draft';
-import { createAutomationTask, quickPlanCreate } from './plan';
+import { createAutomationTask, quickPlanCreate, refusedTools } from './plan';
 
 type Handler = (method: string, path: string, query: Record<string, unknown>) => { data: unknown; link?: string };
 
@@ -92,6 +92,34 @@ describe('createAutomationTask', () => {
 
     expect(result).toMatchObject({ status: 'skipped', resultId: 'e1' });
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('leaves out tools GitHub refuses in a repository and says so', async () => {
+    const refusal = new GitHubApiError(422, new Headers(), {
+      message:
+        'tools ["github/list_dependabot_alerts" "github/get_secret_scanning_alert"]: bad request: security alert read tools are not enabled for this repository',
+    });
+    expect(refusedTools(refusal)).toEqual(['github/list_dependabot_alerts', 'github/get_secret_scanning_alert']);
+    expect(refusedTools(new GitHubApiError(422, new Headers(), { message: 'tools ["x"]: unknown tool' }))).toEqual([]);
+
+    const bodies: unknown[] = [];
+    let posts = 0;
+    const client = {
+      async request(method: string, _path: string, options: { body?: unknown } = {}) {
+        if (method === 'GET') return { data: { automations: [] }, status: 200, headers: new Headers() };
+        bodies.push(options.body);
+        posts += 1;
+        if (posts === 1) throw refusal;
+        return { data: { id: 'new', name: 'Triage', enabled: true }, status: 201, headers: new Headers() };
+      },
+    } as unknown as GitHubClient;
+    const tools = ['github/issue_read', 'github/list_dependabot_alerts', 'github/get_secret_scanning_alert'];
+
+    const result = await createAutomationTask(client, repo(1, 'a'), { ...payload, tools }, 'shared').run({});
+
+    expect(result).toMatchObject({ status: 'succeeded', resultId: 'new' });
+    expect(result.detail).toContain('Left out 2 tools this repository doesn’t allow');
+    expect(bodies[1]).toMatchObject({ tools: ['github/issue_read'] });
   });
 
   it('creates when the fresh check finds nothing', async () => {

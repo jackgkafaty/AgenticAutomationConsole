@@ -1,11 +1,31 @@
-import { type GitHubClient, isAbortError, isOutcomeUncertain } from '../../api/client';
+import { GitHubApiError, type GitHubClient, isAbortError, isOutcomeUncertain } from '../../api/client';
 import { describeError, isAuthenticationError, isConfigurationError } from '../../api/errors';
 import { type CallOptions, createAutomation, listRepoAutomations, listUserAutomations } from '../../api/github';
 import type { Automation, AutomationPayload, AutomationType, Repository } from '../../api/types';
 import { type AutomationDraft, referencedAutomationIds } from '../../lib/draft';
+import { plural } from '../../lib/format';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
 
 export type CreatePlanAction = 'create' | 'exists' | 'blocked';
+
+/**
+ * Tools GitHub refused for one repository, as named in its error. For example, security alert read tools where
+ * alerts aren't enabled: `tools ["github/list_dependabot_alerts"]: bad request: security alert read tools are not
+ * enabled for this repository`.
+ */
+export function refusedTools(error: unknown): string[] {
+  if (!(error instanceof GitHubApiError)) return [];
+  const text = [error.message, ...error.details].join(' ');
+  if (!/not (?:enabled|available|allowed)/i.test(text)) return [];
+  const list = /tools\s*\[([^\]]*)\]/i.exec(text)?.[1] ?? '';
+  return [...list.matchAll(/"([^"]+)"/g)].flatMap((match) => (match[1] ? [match[1]] : []));
+}
+
+function createdDetail(enabled: boolean | undefined, leftOut: readonly string[]): string {
+  const state = enabled === false ? 'Created, turned off.' : 'Created and enabled.';
+  if (leftOut.length === 0) return state;
+  return `${state} Left out ${plural(leftOut.length, 'tool')} this repository doesn’t allow: ${leftOut.join(', ')}.`;
+}
 
 export interface CreatePlanRow {
   repo: Repository;
@@ -109,6 +129,24 @@ export function createAutomationTask(
       isSameAutomation(automation, automationName, type),
     );
 
+  /** Creates the automation, leaving out any tools GitHub refuses in this repository. Returns what it left out. */
+  const createAllowed = async (call: CallOptions) => {
+    let tools = payload.tools ?? [];
+    const leftOut: string[] = [];
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const created = await createAutomation(client, owner, name, leftOut.length > 0 ? { ...payload, tools } : payload, call);
+        return { created, leftOut };
+      } catch (error) {
+        const refused = refusedTools(error).filter((tool) => tools.includes(tool));
+        // GitHub refused the request, so nothing was written and trying again can't create a duplicate.
+        if (refused.length === 0 || attempt >= 2) throw error;
+        leftOut.push(...refused);
+        tools = tools.filter((tool) => !refused.includes(tool));
+      }
+    }
+  };
+
   const reconcile = async (call: CallOptions): Promise<TaskResult> => {
     let existing;
     try {
@@ -121,8 +159,8 @@ export function createAutomationTask(
       return { status: 'succeeded', detail: 'Created (confirmed after a connection problem).', resultId: existing.id };
     }
     try {
-      const created = await createAutomation(client, owner, name, payload, call);
-      return { status: 'succeeded', detail: 'Created on the second attempt.', resultId: created.id };
+      const { created, leftOut } = await createAllowed(call);
+      return { status: 'succeeded', detail: `${createdDetail(created.enabled, leftOut)} It took a second attempt.`, resultId: created.id };
     } catch (error) {
       if (isAbortError(error)) throw error;
       if (isOutcomeUncertain(error)) return UNCONFIRMED;
@@ -151,12 +189,8 @@ export function createAutomationTask(
       }
 
       try {
-        const created = await createAutomation(client, owner, name, payload, call);
-        return {
-          status: 'succeeded',
-          detail: created.enabled === false ? 'Created, turned off.' : 'Created and enabled.',
-          resultId: created.id,
-        };
+        const { created, leftOut } = await createAllowed(call);
+        return { status: 'succeeded', detail: createdDetail(created.enabled, leftOut), resultId: created.id };
       } catch (error) {
         if (isAbortError(error)) throw error;
         if (isAuthenticationError(error)) return { status: 'failed', detail: describeError(error), halt: 'stop' };
