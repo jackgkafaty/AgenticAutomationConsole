@@ -8,6 +8,16 @@ A local web app for creating, editing, and deleting GitHub Copilot agent automat
 
 All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview.
 
+## Documentation
+
+The [wiki](docs/README.md) covers the app in detail:
+
+- [What the app does](docs/what-the-app-does.md): every screen, flow, and safety check.
+- [API reference](docs/api-reference.md): every GitHub endpoint the app calls, its purpose, the token permission it needs, and a direct link to GitHub's documentation.
+- [Architecture](docs/architecture.md): the browser app, the local API companion, rate limiting, and security.
+- [User guide](docs/user-guide.md): tokens, walkthroughs, and troubleshooting.
+- [Development](docs/development.md): scripts, tests, conventions, and adding endpoints.
+
 ## Run it locally
 
 Requires Node.js 22.12 or later.
