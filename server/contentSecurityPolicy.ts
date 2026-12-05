@@ -14,7 +14,8 @@ export function buildContentSecurityPolicy(html: string): string {
     ["script-src 'self'", ...scriptHashes].join(' '),
     "style-src 'self'",
     "img-src 'self' data: https://avatars.githubusercontent.com",
-    "connect-src 'self'",
+    // A hosted copy (GitHub Pages) reaches GitHub through the companion on this computer.
+    "connect-src 'self' http://127.0.0.1:* http://localhost:*",
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

@@ -33,6 +33,11 @@ const FORWARDED_HEADERS = [
   'x-accepted-github-permissions',
 ];
 
+// A hosted copy of the app (such as GitHub Pages) reads these headers cross-origin, so they must be exposed.
+const EXPOSED_HEADERS = FORWARDED_HEADERS.filter((name) => name !== 'content-type').join(', ');
+const CORS_METHODS = ['GET', 'POST', 'PATCH', 'DELETE'];
+const CORS_HEADERS = ['accept', 'authorization', 'content-type', CLIENT_HEADER];
+
 type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
 type Segment = string | ((value: string) => boolean);
 
@@ -120,15 +125,38 @@ function isLoopbackHost(host: string): boolean {
   return match !== null && LOOPBACK_HOSTNAMES.has((match[1] ?? '').toLowerCase());
 }
 
-/** Rejects requests that did not come from this app's own page on a loopback origin. */
-export function guardRequest(headers: IncomingHttpHeaders): string | null {
+/**
+ * Origins of hosted copies of the app, such as GitHub Pages, that may call this computer's companion: the package's
+ * `homepage` plus any comma-separated origins in `AAC_ALLOWED_ORIGINS`.
+ */
+export function hostedOrigins(homepage: string | undefined, extra: string | undefined): string[] {
+  const origins = new Set<string>();
+  for (const value of [homepage, ...(extra ?? '').split(',')]) {
+    const candidate = value?.trim();
+    if (!candidate) continue;
+    try {
+      const url = new URL(candidate);
+      if (url.protocol === 'https:' || url.protocol === 'http:') origins.add(url.origin);
+    } catch {
+      // Ignore values that aren't URLs.
+    }
+  }
+  return [...origins];
+}
+
+/**
+ * Rejects requests that did not come from this app: its own page on a loopback origin, or an allowed hosted copy. The
+ * host must always be this computer, which also defeats DNS rebinding.
+ */
+export function guardRequest(headers: IncomingHttpHeaders, allowedOrigins: readonly string[] = []): string | null {
   const host = headers.host;
   if (!host || !isLoopbackHost(host)) return 'Requests must be addressed to this computer.';
-  if (headers.origin !== undefined && headers.origin !== `http://${host}`) {
+  const hosted = headers.origin !== undefined && allowedOrigins.includes(headers.origin);
+  if (headers.origin !== undefined && headers.origin !== `http://${host}` && !hosted) {
     return 'Cross-origin requests are not allowed.';
   }
   const fetchSite = headers['sec-fetch-site'];
-  if (fetchSite !== undefined && fetchSite !== 'same-origin') return 'Cross-site requests are not allowed.';
+  if (!hosted && fetchSite !== undefined && fetchSite !== 'same-origin') return 'Cross-site requests are not allowed.';
   if (headers[CLIENT_HEADER] !== '1') return 'Requests must come from the Agentic Automation Console.';
   return null;
 }
@@ -218,11 +246,53 @@ async function relay(upstream: Response, response: ServerResponse): Promise<void
   response.end(payload);
 }
 
-/** Creates the request handler. `fetchImpl` is injectable so tests never reach the network. */
-export function createGitHubProxy(fetchImpl: FetchLike = fetch) {
+/** Answers a hosted copy's CORS preflight, including Chrome's private network access check. */
+function answerPreflight(request: IncomingMessage, response: ServerResponse, hosted: boolean): void {
+  const host = request.headers.host;
+  const method = String(request.headers['access-control-request-method'] ?? '').toUpperCase();
+  const requested = String(request.headers['access-control-request-headers'] ?? '')
+    .toLowerCase()
+    .split(',')
+    .map((name) => name.trim())
+    .filter(Boolean);
+  if (!hosted || !host || !isLoopbackHost(host) || !CORS_METHODS.includes(method) || requested.some((name) => !CORS_HEADERS.includes(name))) {
+    sendJson(response, 403, 'Cross-origin requests are not allowed.');
+    return;
+  }
+  response.statusCode = 204;
+  response.setHeader('access-control-allow-methods', CORS_METHODS.join(', '));
+  response.setHeader('access-control-allow-headers', CORS_HEADERS.join(', '));
+  response.setHeader('access-control-max-age', '600');
+  if (request.headers['access-control-request-private-network'] === 'true') {
+    response.setHeader('access-control-allow-private-network', 'true');
+  }
+  response.setHeader(
+    'vary',
+    'Origin, Access-Control-Request-Method, Access-Control-Request-Headers, Access-Control-Request-Private-Network',
+  );
+  response.end();
+}
+
+/**
+ * Creates the request handler. `fetchImpl` is injectable so tests never reach the network. `allowedOrigins` lists
+ * hosted copies of the app that may call the companion cross-origin.
+ */
+export function createGitHubProxy(fetchImpl: FetchLike = fetch, allowedOrigins: readonly string[] = []) {
   return async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const origin = request.headers.origin;
+    const hosted = origin !== undefined && allowedOrigins.includes(origin);
+    if (hosted) {
+      response.setHeader('access-control-allow-origin', origin);
+      response.setHeader('access-control-expose-headers', EXPOSED_HEADERS);
+      response.setHeader('vary', 'Origin');
+    }
+    if (request.method === 'OPTIONS') {
+      answerPreflight(request, response, hosted);
+      return;
+    }
+
     try {
-      const guardError = guardRequest(request.headers);
+      const guardError = guardRequest(request.headers, allowedOrigins);
       if (guardError) return sendJson(response, 403, guardError);
 
       const target = resolveTarget(request.method, request.url);
@@ -262,9 +332,12 @@ export function createGitHubProxy(fetchImpl: FetchLike = fetch) {
 
 type Middlewares = ViteDevServer['middlewares'];
 
-/** Serves the GitHub API companion from the Vite dev and preview servers. */
-export function githubApiProxy(): Plugin {
-  const handle = createGitHubProxy();
+/**
+ * Serves the GitHub API companion from the Vite dev and preview servers. `allowedOrigins` lets hosted copies of the app
+ * (such as GitHub Pages) use it too.
+ */
+export function githubApiProxy(options: { allowedOrigins?: readonly string[] } = {}): Plugin {
+  const handle = createGitHubProxy(fetch, options.allowedOrigins);
   const mount = (middlewares: Middlewares) => {
     middlewares.use((request, response, next) => {
       const url = request.url ?? '';

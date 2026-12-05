@@ -10,13 +10,13 @@ All data comes live from the GitHub REST API (version `2026-03-10`). The agent a
 
 ## Documentation
 
-The [wiki](docs/README.md) covers the app in detail:
+The [wiki](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki) covers the app in detail:
 
-- [What the app does](docs/what-the-app-does.md): every screen, flow, and safety check.
-- [API reference](docs/api-reference.md): every GitHub endpoint the app calls, its purpose, the token permission it needs, and a direct link to GitHub's documentation.
-- [Architecture](docs/architecture.md): the browser app, the local API companion, rate limiting, and security.
-- [User guide](docs/user-guide.md): tokens, walkthroughs, and troubleshooting.
-- [Development](docs/development.md): scripts, tests, conventions, and adding endpoints.
+- [What the app does](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/What-the-app-does): every screen, flow, and safety check.
+- [API reference](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/API-reference): every GitHub endpoint the app calls, its purpose, the token permission it needs, and a direct link to GitHub's documentation.
+- [Architecture](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Architecture): the browser app, the local API companion, rate limiting, and security.
+- [User guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide): tokens, walkthroughs, the hosted copy, and troubleshooting.
+- [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, deployment, and adding endpoints.
 
 ## Run it locally
 
@@ -63,7 +63,7 @@ Automations work only in private or internal repositories where Copilot cloud ag
 
 GitHub's agent automation endpoints reject browser cross-origin requests, so the app calls a small API companion served by the Vite dev and preview servers (`server/githubProxy.ts`):
 
-- It listens on `127.0.0.1` only and accepts same-origin requests from this app.
+- It listens on `127.0.0.1` only. It accepts requests only from this app: its own page, or the hosted copy described under [GitHub Pages](#github-pages).
 - It forwards only an allowlist of routes and query parameters to `https://api.github.com`, with the API version pinned.
 - It never stores or logs tokens. The browser keeps the token in memory, so refreshing the page signs you out.
 
@@ -73,4 +73,12 @@ Reviews are fast even for thousands of repositories. A quick check uses one pagi
 
 ## GitHub Pages
 
-`npm run build` produces a static site with relative asset paths, ready for GitHub Pages. A static page can't call the agent automation endpoints by itself until GitHub supports cross-origin requests for them, so hosting still needs an API arrangement.
+The app is published at <https://jackgkafaty.github.io/AgenticAutomation_CLI/>. Every push to `main` runs `.github/workflows/deploy-pages.yml`, which tests, builds, and publishes `dist/` to the `gh-pages` branch.
+
+GitHub's agent automation endpoints reject cross-origin requests from browsers, so the hosted copy can't call them directly. It sends every request through the API companion on your computer instead:
+
+1. Run `npm run local` in the project folder.
+2. Open the hosted copy. The connect page checks that the companion answers at `http://127.0.0.1:4173`, and you can change the address there.
+3. If your browser asks for permission to access apps on this device, allow it.
+
+The companion accepts cross-origin requests only from the origin in `package.json`'s `homepage`, plus any origins listed in the `AAC_ALLOWED_ORIGINS` environment variable. All its other protections still apply.

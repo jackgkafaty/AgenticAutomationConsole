@@ -1,6 +1,14 @@
 import { ArrowRightIcon, EyeClosedIcon, EyeIcon, LinkExternalIcon, LockIcon, OrganizationIcon } from '@primer/octicons-react';
 import { type FormEvent, useState } from 'react';
-import { GitHubApiError, GitHubClient } from '../api/client';
+import {
+  companionOrigin,
+  GitHubApiError,
+  GitHubClient,
+  isHostedCopy,
+  normalizeCompanion,
+  probeCompanion,
+  setCompanionOrigin,
+} from '../api/client';
 import { describeError } from '../api/errors';
 import { getAuthenticatedUser, getOrganization } from '../api/github';
 import { Button } from '../components/ui/Button';
@@ -23,25 +31,47 @@ function tokenHint(token: string): string {
 
 /** Two steps: the organization, then a token. Both are verified with GitHub before the app opens. */
 export function ConnectPage({ onConnected }: { onConnected: (session: Session) => void }) {
+  const hosted = isHostedCopy();
   const [step, setStep] = useState<'org' | 'token'>('org');
   const [orgInput, setOrgInput] = useState('');
   const [org, setOrg] = useState('');
   const [orgError, setOrgError] = useState<string>();
+  const [companionInput, setCompanionInput] = useState(companionOrigin);
+  const [companionError, setCompanionError] = useState<string>();
+  const [checkingCompanion, setCheckingCompanion] = useState(false);
   const [token, setToken] = useState('');
   const [tokenError, setTokenError] = useState<string>();
   const [revealed, setRevealed] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [failure, setFailure] = useState<{ message: string; ssoUrl?: string } | null>(null);
 
-  const submitOrg = (event: FormEvent) => {
+  const submitOrg = async (event: FormEvent) => {
     event.preventDefault();
     const result = parseOrgInput(orgInput);
     if (!result.ok) {
       setOrgError(result.error);
       return;
     }
-    setOrg(result.org);
     setOrgError(undefined);
+    if (hosted) {
+      const origin = normalizeCompanion(companionInput);
+      if (!origin) {
+        setCompanionError('Enter an address on this computer, such as http://127.0.0.1:4173.');
+        return;
+      }
+      setCompanionError(undefined);
+      setCheckingCompanion(true);
+      const reachable = await probeCompanion(origin);
+      setCheckingCompanion(false);
+      if (!reachable) {
+        setCompanionError(
+          `Nothing answered at ${origin}. Start the companion with npm run local, and allow access to apps on this device if your browser asks.`,
+        );
+        return;
+      }
+      setCompanionOrigin(origin);
+    }
+    setOrg(result.org);
     setFailure(null);
     setStep('token');
   };
@@ -100,7 +130,7 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
         </ol>
 
         {step === 'org' ? (
-          <form className={styles.connectForm} onSubmit={submitOrg} noValidate>
+          <form className={styles.connectForm} onSubmit={(event) => void submitOrg(event)} noValidate>
             <div className={styles.connectHeading}>
               <h2>Which organization?</h2>
               <p>Enter its name or paste its GitHub URL.</p>
@@ -119,10 +149,36 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
                 />
               )}
             </Field>
+            {hosted ? (
+              <>
+                <Callout tone="info" title="This copy works through your computer">
+                  GitHub’s agent automation API doesn’t accept requests straight from a web page, so this hosted copy
+                  sends them through the API companion on your computer. Run <code>npm run local</code> in the project
+                  folder first.
+                </Callout>
+                <Field
+                  label="Companion address"
+                  error={companionError}
+                  hint="Where npm run local serves the app. Use http://127.0.0.1:5173 if you run npm run dev instead."
+                >
+                  {(control) => (
+                    <TextInput
+                      {...control}
+                      value={companionInput}
+                      autoComplete="off"
+                      autoCapitalize="off"
+                      spellCheck={false}
+                      inputMode="url"
+                      onChange={(event) => setCompanionInput(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </>
+            ) : null}
             <div className={styles.formActions}>
-              <Button type="submit" variant="primary">
-                Continue
-                <ArrowRightIcon size={16} />
+              <Button type="submit" variant="primary" loading={checkingCompanion}>
+                {checkingCompanion ? 'Checking the companion…' : 'Continue'}
+                {checkingCompanion ? null : <ArrowRightIcon size={16} />}
               </Button>
             </div>
           </form>
@@ -221,7 +277,7 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
 
       <p className={styles.privacy}>
         <LockIcon size={16} aria-hidden="true" />
-        Your token stays in this tab’s memory and is never saved. The local companion forwards it only to
+        Your token stays in this tab’s memory and is never saved. The companion on your computer forwards it only to
         api.github.com. Refreshing the page signs you out.
       </p>
     </div>
