@@ -180,7 +180,10 @@ export function RunProgress({
           group: item.status,
           status: <StatusMark status={item.status} />,
           detail: item.detail,
-          meta: item.resultId ? `Automation ID ${item.resultId}` : undefined,
+          meta:
+            [item.subject ? `“${item.subject}”` : null, item.resultId ? `Automation ID ${item.resultId}` : null]
+              .filter(Boolean)
+              .join(' · ') || undefined,
         }))}
         groups={[
           { value: 'failed', label: 'Failed' },

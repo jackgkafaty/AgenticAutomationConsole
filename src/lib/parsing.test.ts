@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { linkPage, linkQuery, parseLinkHeader } from '../api/link';
-import { findExactMatches } from '../pages/delete/plan';
 import { markdownEdit } from './markdown';
 import { parseOrgInput } from './org';
 
@@ -32,20 +31,6 @@ describe('pagination links', () => {
     expect(linkQuery(links.next ?? '')).toEqual({ per_page: '100', page: '2' });
     expect(linkPage(links.last)).toBe(7);
     expect(parseLinkHeader(null)).toEqual({});
-  });
-});
-
-describe('findExactMatches', () => {
-  const automations = [
-    { id: '1', name: 'Triage', type: 'shared' as const },
-    { id: '2', name: 'triage', type: 'shared' as const },
-    { id: '3', name: 'Triage', type: 'personal' as const },
-    { id: '4', name: 'Triage ', type: 'shared' as const },
-  ];
-
-  it('matches the exact, case-sensitive name and the chosen type only', () => {
-    expect(findExactMatches(automations, { name: 'Triage', type: 'shared' }).map((automation) => automation.id)).toEqual(['1']);
-    expect(findExactMatches(automations, { name: 'Triage', type: 'personal' }).map((automation) => automation.id)).toEqual(['3']);
   });
 });
 

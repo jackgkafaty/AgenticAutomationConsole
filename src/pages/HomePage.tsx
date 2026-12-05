@@ -34,7 +34,7 @@ const ACTIONS: { view: ActionView; title: string; description: string; icon: typ
   {
     view: 'delete',
     title: 'Delete automation',
-    description: 'Find an automation by its exact name, then remove it from every repository where it exists.',
+    description: 'Pick any of the agent automations in this organization, then confirm to delete them.',
     icon: TrashIcon,
     tone: 'danger',
   },

@@ -15,7 +15,22 @@ export interface InventoryItem {
   repo: Repository;
 }
 
+/** An automation in the organization's list. */
+export interface ListedAutomation extends InventoryItem {
+  /** Why the automation's repository rules out changing it, when it does. */
+  blocked?: string;
+}
+
 export type InventoryFilter = 'all' | AutomationType;
+
+/** What the automation list shows: a name or repository filter, a type or selection filter, and a page. */
+export interface InventoryView {
+  query: string;
+  filter: InventoryFilter | 'selected';
+  page: number;
+}
+
+export const INITIAL_INVENTORY_VIEW: InventoryView = { query: '', filter: 'all', page: 1 };
 
 type RepositoryReference = NonNullable<Automation['repository']>;
 

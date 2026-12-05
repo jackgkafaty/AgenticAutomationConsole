@@ -10,6 +10,8 @@ export type FinalStatus = Exclude<JobStatus, 'pending' | 'running'>;
 export interface JobItem {
   key: string;
   label: string;
+  /** What the task changes when it isn't obvious from the label, such as the automation's name. */
+  subject?: string;
   status: JobStatus;
   detail?: string;
   href?: string;
@@ -28,6 +30,7 @@ export interface TaskResult {
 export interface JobTask {
   key: string;
   label: string;
+  subject?: string;
   href?: string;
   run: (call: CallOptions) => Promise<TaskResult>;
 }
@@ -104,7 +107,7 @@ export function useJobRunner(minIntervalMs = 1000) {
       setState({
         ...INITIAL,
         phase: 'running',
-        items: tasks.map((task) => ({ key: task.key, label: task.label, status: 'pending', href: task.href })),
+        items: tasks.map((task) => ({ key: task.key, label: task.label, subject: task.subject, status: 'pending', href: task.href })),
         startedAt: Date.now(),
       });
 

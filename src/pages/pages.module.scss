@@ -115,22 +115,6 @@
   color: var(--cp-text-muted);
 }
 
-.suggestionBlock {
-  display: grid;
-  gap: $space-1;
-  margin-top: calc(-1 * #{$space-2});
-}
-
-.suggestionLabel {
-  font-size: $text-sm;
-  color: var(--cp-text-muted);
-}
-
-.suggestionMeta {
-  margin-left: $space-1;
-  color: var(--cp-text-soft);
-}
-
 .inventory {
   display: grid;
   gap: $space-4;
@@ -156,9 +140,16 @@
 }
 
 .listOptionMeta {
+  display: block;
   margin-top: 0.125rem;
   font-size: $text-sm;
   color: var(--cp-text-muted);
+}
+
+// A read-only row in an option list, such as an automation group on the delete review.
+.listEntry {
+  display: grid;
+  padding: $space-3 $space-4;
 }
 
 .changeTable {

@@ -4,7 +4,7 @@ A local web app for creating, editing, and deleting GitHub Copilot agent automat
 
 - **Create:** Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar.
 - **Edit:** Lists the organization's agent automations from GitHub's automation API (your own in one request, plus shared ones from others when you check every repository), then changes one. Only changed fields are sent.
-- **Delete:** Enter an exact, case-sensitive name and type, and the app lists every repository where GitHub's automation API returns that automation. Untick any you want to keep, then confirm by typing the organization name.
+- **Delete:** Lists the same automations as Edit, and you select any number of them. To clear one automation from many repositories, filter by its name and select every match. Review the selection grouped by name, then confirm by typing the organization name.
 
 All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview.
 
