@@ -59,33 +59,6 @@
   min-width: 0;
 }
 
-.sourceStrip {
-  display: grid;
-  gap: $space-3;
-  padding: $space-4 $space-5;
-  background: var(--cp-bg-elevated);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius-card);
-
-  @include from($bp-md) {
-    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
-    align-items: center;
-  }
-}
-
-.sourceText {
-  display: grid;
-  gap: 0.125rem;
-
-  strong {
-    font-weight: 600;
-  }
-
-  span {
-    color: var(--cp-text-muted);
-  }
-}
-
 .twoColumn {
   display: grid;
   gap: $space-4;

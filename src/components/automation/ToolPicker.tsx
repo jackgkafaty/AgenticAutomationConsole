@@ -1,4 +1,4 @@
-import { XIcon } from '@primer/octicons-react';
+import { SyncIcon, XIcon } from '@primer/octicons-react';
 import { useId } from 'react';
 import type { McpServer, ToolCatalog } from '../../api/types';
 import { isToolAvailable } from '../../lib/tools';
@@ -70,16 +70,16 @@ export function ToolPicker({
   status,
   catalog,
   error,
-  repoName,
   selected,
   onChange,
+  onRetry,
 }: {
   status: 'idle' | 'loading' | 'ready';
   catalog: ToolCatalog | null;
   error?: string;
-  repoName: string;
   selected: string[];
   onChange: (tools: string[]) => void;
+  onRetry: () => void;
 }) {
   if (status !== 'ready') {
     return (
@@ -92,7 +92,15 @@ export function ToolPicker({
   }
   if (!catalog) {
     return (
-      <Callout tone="danger" title={`Couldn’t load tools for ${repoName}`}>
+      <Callout
+        tone="danger"
+        title="Couldn’t load tools"
+        action={
+          <Button size="sm" icon={<SyncIcon size={16} />} onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      >
         {error} {selected.length > 0 ? `${selected.length} tools stay selected.` : ''}
       </Callout>
     );
@@ -109,7 +117,7 @@ export function ToolPicker({
     <div className={styles.tools}>
       <div className={styles.toolsHeader}>
         <span>
-          {selected.length} selected · {listedCount} available in {repoName}
+          {selected.length} selected · {listedCount} available
         </span>
         {readOnly.length > 0 ? (
           <Button size="sm" variant="ghost" onClick={() => onChange(unique([...selected, ...readOnly]))}>
@@ -148,11 +156,11 @@ export function ToolPicker({
       ))}
 
       {catalog.tool_groups.length === 0 && catalog.mcp_servers.length === 0 ? (
-        <p className={styles.muted}>GitHub doesn’t list any tools for {repoName}.</p>
+        <p className={styles.muted}>GitHub doesn’t list any tools.</p>
       ) : null}
 
       {unavailable.length > 0 ? (
-        <Callout tone="warning" title={`Not available in ${repoName}`}>
+        <Callout tone="warning" title="No longer available">
           <ul className={styles.unknownTools}>
             {unavailable.map((id) => (
               <li key={id}>

@@ -1,4 +1,4 @@
-import { AlertIcon, PlusIcon, XIcon } from '@primer/octicons-react';
+import { AlertIcon, PlusIcon, SyncIcon, XIcon } from '@primer/octicons-react';
 import { useId } from 'react';
 import type { Automation, TriggerConfig, TriggerDefinition, TriggerField, TriggerValue } from '../../api/types';
 import { cx, localTimeFromUtc } from '../../lib/format';
@@ -337,13 +337,11 @@ function TriggerBlock({
 function UnavailableTriggerBlock({
   id,
   config,
-  repoName,
   flagged,
   onRemove,
 }: {
   id: string;
   config: TriggerConfig;
-  repoName: string;
   flagged: boolean;
   onRemove: () => void;
 }) {
@@ -354,7 +352,7 @@ function UnavailableTriggerBlock({
         <div>
           <h3 className={styles.triggerTitle}>{humanize(id)}</h3>
           <p className={styles.triggerDescription}>
-            <AlertIcon size={14} aria-hidden="true" /> GitHub doesn’t list this trigger for {repoName}. It can’t be
+            <AlertIcon size={14} aria-hidden="true" /> GitHub doesn’t currently offer this trigger, so it can’t be
             edited here.
           </p>
         </div>
@@ -373,22 +371,22 @@ export function TriggerEditor({
   status,
   definitions,
   error,
-  repoName,
   triggers,
   onChange,
   errors,
   unavailable,
   automations,
+  onRetry,
 }: {
   status: 'idle' | 'loading' | 'ready';
   definitions: TriggerDefinition[] | null;
   error?: string;
-  repoName: string;
   triggers: Record<string, TriggerConfig>;
   onChange: (triggers: Record<string, TriggerConfig>) => void;
   errors: Record<string, Record<string, string>>;
   unavailable: string[];
   automations: Automation[] | null;
+  onRetry: () => void;
 }) {
   if (status !== 'ready') {
     return (
@@ -425,7 +423,7 @@ export function TriggerEditor({
       {definitions ? (
         <Field
           label="Add a trigger"
-          hint={`GitHub lists ${definitions.length} triggers for ${repoName}. Add one or more.`}
+          hint={`GitHub offers ${definitions.length} triggers. Add one or more.`}
           className={styles.addTrigger}
         >
           {(control) => (
@@ -440,8 +438,16 @@ export function TriggerEditor({
           )}
         </Field>
       ) : (
-        <Callout tone="danger" title={`Couldn’t load triggers for ${repoName}`}>
-          {error} Choose another repository to load options from.
+        <Callout
+          tone="danger"
+          title="Couldn’t load triggers"
+          action={
+            <Button size="sm" icon={<SyncIcon size={16} />} onClick={onRetry}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
         </Callout>
       )}
 
@@ -469,7 +475,6 @@ export function TriggerEditor({
                   <UnavailableTriggerBlock
                     id={id}
                     config={config}
-                    repoName={repoName}
                     flagged={unavailable.includes(id)}
                     onRemove={() => remove(id)}
                   />

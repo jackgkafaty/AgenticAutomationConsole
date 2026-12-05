@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { type GitHubClient, GitHubApiError, isAbortError } from '../../api/client';
 import { describeError } from '../../api/errors';
 import { getModelPolicies, listAvailableTools, listAvailableTriggers, listRepoAutomations } from '../../api/github';
@@ -13,13 +13,19 @@ export interface RepoCapabilities {
   automations: Automation[] | null;
   triggersError?: string;
   toolsError?: string;
+  /** Loads everything again, for example after a network problem. */
+  retry: () => void;
 }
 
-const IDLE: RepoCapabilities = { status: 'idle', repoName: null, triggers: null, tools: null, automations: null };
+type LoadedCapabilities = Omit<RepoCapabilities, 'retry'> & { attempt: number };
+
+const IDLE: LoadedCapabilities = { status: 'idle', repoName: null, triggers: null, tools: null, automations: null, attempt: 0 };
 
 /** Loads the triggers, tools, and existing automations GitHub reports for one repository. */
 export function useRepoCapabilities(client: GitHubClient, fullName: string | null): RepoCapabilities {
-  const [loaded, setLoaded] = useState<RepoCapabilities>(IDLE);
+  const [loaded, setLoaded] = useState<LoadedCapabilities>(IDLE);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((value) => value + 1), []);
 
   useEffect(() => {
     if (!fullName) return;
@@ -34,6 +40,7 @@ export function useRepoCapabilities(client: GitHubClient, fullName: string | nul
       if (controller.signal.aborted) return;
       setLoaded({
         status: 'ready',
+        attempt,
         repoName: fullName,
         triggers: triggers.status === 'fulfilled' ? triggers.value : null,
         tools: tools.status === 'fulfilled' ? tools.value : null,
@@ -43,11 +50,11 @@ export function useRepoCapabilities(client: GitHubClient, fullName: string | nul
       });
     });
     return () => controller.abort();
-  }, [client, fullName]);
+  }, [client, fullName, attempt]);
 
-  if (!fullName) return IDLE;
-  if (loaded.repoName !== fullName) return { ...IDLE, status: 'loading', repoName: fullName };
-  return loaded;
+  if (!fullName) return { ...IDLE, retry };
+  if (loaded.repoName !== fullName || loaded.attempt !== attempt) return { ...IDLE, status: 'loading', repoName: fullName, retry };
+  return { ...loaded, retry };
 }
 
 export interface ModelCatalog {

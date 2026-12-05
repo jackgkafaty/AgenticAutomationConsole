@@ -1,5 +1,4 @@
 import { OrganizationIcon, PersonIcon } from '@primer/octicons-react';
-import type { ReactNode } from 'react';
 import type { ActorRequirement, AutomationDraft, DraftValidation } from '../../lib/draft';
 import { Dropdown } from '../ui/Dropdown';
 import { Panel } from '../ui/Layout';
@@ -27,7 +26,6 @@ export function AutomationForm({
   showErrors,
   capabilities,
   models,
-  source,
 }: {
   mode: 'create' | 'edit';
   draft: AutomationDraft;
@@ -36,10 +34,7 @@ export function AutomationForm({
   showErrors: boolean;
   capabilities: RepoCapabilities;
   models: ModelCatalog;
-  /** Create mode: the control that chooses which repository supplies trigger and tool options. */
-  source?: ReactNode;
 }) {
-  const repoName = capabilities.repoName ?? 'the selected repository';
   const update = (patch: Partial<AutomationDraft>) => onChange({ ...draft, ...patch });
   const errors = showErrors ? validation : undefined;
   const sectionErrors: Record<(typeof SECTIONS)[number]['id'], number> = {
@@ -82,7 +77,6 @@ export function AutomationForm({
       </nav>
 
       <div className={styles.sections}>
-        {source}
 
         <Panel id="automation-basics" title="Basics">
           <Field label="Name" error={errors?.name} hint="Shown in the Agents tab of each repository.">
@@ -139,12 +133,12 @@ export function AutomationForm({
             status={capabilities.status}
             definitions={capabilities.triggers}
             error={capabilities.triggersError}
-            repoName={repoName}
             triggers={draft.triggers}
             onChange={(triggers) => update({ triggers })}
             errors={errors?.triggers ?? {}}
             unavailable={errors?.unavailableTriggers ?? []}
             automations={capabilities.automations}
+            onRetry={capabilities.retry}
           />
         </Panel>
 
@@ -180,9 +174,9 @@ export function AutomationForm({
             status={capabilities.status}
             catalog={capabilities.tools}
             error={capabilities.toolsError}
-            repoName={repoName}
             selected={draft.tools}
             onChange={(tools) => update({ tools })}
+            onRetry={capabilities.retry}
           />
           <div className={styles.permissionRows}>
             <Field

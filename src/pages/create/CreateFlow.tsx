@@ -2,7 +2,6 @@ import { AlertFillIcon, ArrowLeftIcon, ArrowRightIcon, RocketIcon, SyncIcon } fr
 import { useEffect, useMemo, useState } from 'react';
 import type { Repository } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
-import formStyles from '../../components/automation/AutomationForm.module.scss';
 import { AutomationSummary } from '../../components/automation/AutomationSummary';
 import { useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
 import { LazyMarkdownPreview } from '../../components/automation/LazyMarkdownPreview';
@@ -12,8 +11,6 @@ import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
 import { RunProgress } from '../../components/run/RunProgress';
 import { Button } from '../../components/ui/Button';
 import { Badge, Callout, Spinner } from '../../components/ui/Feedback';
-import { Dropdown } from '../../components/ui/Dropdown';
-import { Field } from '../../components/ui/Form';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
 import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/draft';
 import { repoEligibility } from '../../lib/eligibility';
@@ -51,68 +48,22 @@ function focusFirstProblem() {
   });
 }
 
-function SourcePicker({
-  repos,
-  value,
-  loading,
-  onChange,
-}: {
-  repos: Repository[];
-  value: string | null;
-  loading: boolean;
-  onChange: (fullName: string) => void;
-}) {
-  const options = useMemo(
-    () =>
-      repos.map((repo) => ({
-        value: repo.full_name,
-        label: repo.name,
-        hint: humanize(repo.visibility ?? (repo.private ? 'private' : 'public')),
-      })),
-    [repos],
-  );
-  return (
-    <div className={formStyles.sourceStrip}>
-      <div className={formStyles.sourceText}>
-        <strong>Where trigger and tool options come from</strong>
-        <span>
-          GitHub lists triggers and tools per repository. Pick one you plan to deploy to. Every target is checked again
-          before anything is created.
-        </span>
-      </div>
-      <Field label="Load options from">
-        {(control) => (
-          <Dropdown
-            {...control}
-            options={options}
-            value={value ?? ''}
-            disabled={repos.length === 0}
-            placeholder={loading ? 'Loading repositories…' : 'No eligible repositories'}
-            searchable
-            searchLabel="Find a repository"
-            onChange={onChange}
-          />
-        )}
-      </Field>
-    </div>
-  );
-}
-
 export function CreateFlow({ onExit }: { onExit: () => void }) {
   const { session, repos, setBusy } = useSession();
   const { client } = session;
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState(createEmptyDraft);
   const [showErrors, setShowErrors] = useState(false);
-  const [sourceName, setSourceName] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const check = useRepoCheck<CreatePlanRow>();
   const runner = useJobRunner();
   const models = useModelCatalog(client, session.org.login);
 
   const eligibleRepos = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible), [repos.repos]);
-  // The API returns repositories alphabetically, so the first eligible one stays stable while later pages load.
-  const sourceFullName = sourceName ?? eligibleRepos[0]?.full_name ?? null;
+  // GitHub lists triggers and tools per repository, and they match across repositories. The first eligible repository
+  // supplies them. The API returns repositories alphabetically, so it stays stable while later pages load. Every target
+  // is checked again before anything is created.
+  const sourceFullName = eligibleRepos[0]?.full_name ?? null;
   const capabilities = useRepoCapabilities(client, sourceFullName);
   const validation = useMemo(
     () =>
@@ -221,14 +172,6 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
             showErrors={showErrors}
             capabilities={capabilities}
             models={models}
-            source={
-              <SourcePicker
-                repos={eligibleRepos}
-                value={sourceFullName}
-                loading={repos.status === 'loading'}
-                onChange={setSourceName}
-              />
-            }
           />
           <ActionBar
             info={
@@ -239,7 +182,7 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
                 </span>
               ) : capabilities.status === 'loading' ? (
                 <span className={styles.infoText}>
-                  <Spinner size="sm" /> Loading options from {capabilities.repoName}
+                  <Spinner size="sm" /> Loading triggers and tools
                 </span>
               ) : null
             }
