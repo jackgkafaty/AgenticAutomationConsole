@@ -73,7 +73,7 @@ Reviews are fast even for thousands of repositories. A quick check uses one pagi
 
 ## GitHub Pages
 
-The app is published at <https://jackgkafaty.github.io/AgenticAutomation_CLI/>. Every push to `main` runs `.github/workflows/deploy-pages.yml`, which tests, builds, and publishes `dist/` to the `gh-pages` branch.
+The app is published at <https://jackgkafaty.github.io/AgenticAutomation_CLI/>. Every push to `main` runs `.github/workflows/deploy-pages.yml`, which tests, builds, and deploys `dist/` with GitHub's Pages actions. The Pages source is **GitHub Actions**.
 
 GitHub's agent automation endpoints reject cross-origin requests from browsers, so the hosted copy can't call them directly. It sends every request through the API companion on your computer instead:
 
