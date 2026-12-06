@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { Repository } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import { AutomationSummary } from '../../components/automation/AutomationSummary';
+import { CopilotBypassPanel } from '../../components/automation/CopilotBypassPanel';
 import { useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
 import { LazyMarkdownPreview } from '../../components/automation/LazyMarkdownPreview';
 import { RepoPicker } from '../../components/repos/RepoPicker';
@@ -11,7 +12,6 @@ import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
 import { RunProgress } from '../../components/run/RunProgress';
 import { Button } from '../../components/ui/Button';
 import { Badge, Callout, Spinner } from '../../components/ui/Feedback';
-import { Checkbox, Switch } from '../../components/ui/Form';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
 import { newCopilotBypassOptions } from '../../lib/copilotBypass';
 import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/draft';
@@ -299,8 +299,13 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
             </Panel>
 
             {bypassAvailable || protectionCounts.checking > 0 ? (
-              <Panel
-                title="Branch protection"
+              <CopilotBypassPanel
+                scope="deploy"
+                available={bypassAvailable}
+                bypass={bypass}
+                onBypassChange={setBypass}
+                organization={bypassOrganization}
+                onOrganizationChange={setBypassOrganization}
                 description={
                   <>
                     {plural(protectionCounts.protected, 'selected repository has', 'selected repositories have')} branch
@@ -309,32 +314,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
                     {protectionCounts.unknown > 0 ? ` · ${protectionCounts.unknown.toLocaleString()} couldn’t be checked` : ''}.
                   </>
                 }
-              >
-                {bypassAvailable ? (
-                  <>
-                    <Switch
-                      checked={bypass}
-                      onChange={setBypass}
-                      label="Add Copilot cloud agent to the bypass list"
-                      description="Rules such as required signed commits can stop Copilot from pushing its copilot/ branches. While deploying, each repository’s rulesets that apply to those branches get Copilot cloud agent added to their bypass list. Everyone else’s rules stay the same. Needs admin access to each repository."
-                    />
-                    {bypass ? (
-                      <>
-                        <Checkbox
-                          checked={bypassOrganization}
-                          onChange={setBypassOrganization}
-                          label="Also change organization rulesets"
-                          description="An organization ruleset covers every repository it targets, so Copilot can bypass it in all of them. Needs organization owner access."
-                        />
-                        <Callout tone="info">
-                          Classic branch protection rules can’t exempt Copilot, and enterprise rulesets can only be changed by an
-                          enterprise owner. The results say what changed in each repository.
-                        </Callout>
-                      </>
-                    ) : null}
-                  </>
-                ) : null}
-              </Panel>
+              />
             ) : null}
 
             <RepoCheckStatus

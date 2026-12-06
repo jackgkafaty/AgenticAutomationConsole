@@ -4,6 +4,7 @@ import { describeError } from '../../api/errors';
 import { getAutomation, updateAutomation } from '../../api/github';
 import type { Automation } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
+import { CopilotBypassPanel } from '../../components/automation/CopilotBypassPanel';
 import { useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
 import { Button } from '../../components/ui/Button';
 import { Callout, Skeleton } from '../../components/ui/Feedback';
@@ -15,6 +16,7 @@ import {
   draftFromAutomation,
   validateDraft,
 } from '../../lib/draft';
+import { allowCopilotToBypass, type CopilotBypassResult, newCopilotBypassOptions } from '../../lib/copilotBypass';
 import { plural } from '../../lib/format';
 import type { ListedAutomation } from '../../lib/inventory';
 import { humanize } from '../../lib/triggers';
@@ -28,7 +30,8 @@ type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'error'
 type SaveState =
   | { status: 'idle' }
   | { status: 'saving' }
-  | { status: 'saved'; automation: Automation }
+  /** `automation` is null when only the Copilot bypass was applied. */
+  | { status: 'saved'; automation: Automation | null }
   | { status: 'error'; message: string };
 
 /** Changes one automation, opened from the automations list. Only the changed fields are sent. */
@@ -41,7 +44,7 @@ export function EditFlow({
   onExit: () => void;
   onSaved: (automation: Automation) => void;
 }) {
-  const { session, setBusy } = useSession();
+  const { session, setBusy, protection } = useSession();
   const { client } = session;
   const org = session.org.login;
   const { automation, repo } = item;
@@ -52,6 +55,18 @@ export function EditFlow({
   const [draft, setDraft] = useState<AutomationDraft | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
+  const [bypass, setBypass] = useState(false);
+  const [bypassOrganization, setBypassOrganization] = useState(false);
+  const [bypassResult, setBypassResult] = useState<CopilotBypassResult | null>(null);
+
+  const { ensure: ensureProtection } = protection;
+  useEffect(() => {
+    const cancel = ensureProtection([repo]);
+    return cancel;
+  }, [ensureProtection, repo]);
+  const protectionStatus = protection.statuses.get(repo.id);
+  const bypassAvailable = protectionStatus === 'yes' || protectionStatus === 'unknown';
+  const bypassOn = bypass && bypassAvailable;
 
   const capabilities = useRepoCapabilities(client, repo.full_name);
   const models = useModelCatalog(client, org);
@@ -97,16 +112,31 @@ export function EditFlow({
   const changes = original && draft ? describeChanges(original, draft, { triggerTitle, models: models.options }) : [];
   const payload = original && draft ? buildUpdatePayload(original, draft) : {};
 
+  const canSave = changes.length > 0 || bypassOn;
+
+  /** Saves the changed fields first, then lets Copilot bypass the repository's rulesets if asked to. */
   const saveChanges = async () => {
-    if (changes.length === 0) return;
+    if (!canSave) return;
     setSave({ status: 'saving' });
-    try {
-      const updated = await updateAutomation(client, repo.owner.login, repo.name, automation.id, payload);
-      onSaved(updated);
-      setSave({ status: 'saved', automation: updated });
-    } catch (error) {
-      setSave({ status: 'error', message: describeError(error, 'automations') });
+    setBypassResult(null);
+    let updated: Automation | null = null;
+    if (changes.length > 0) {
+      try {
+        updated = await updateAutomation(client, repo.owner.login, repo.name, automation.id, payload);
+        onSaved(updated);
+      } catch (error) {
+        setSave({ status: 'error', message: describeError(error, 'automations') });
+        return;
+      }
     }
+    if (bypassOn) {
+      try {
+        setBypassResult(await allowCopilotToBypass(client, repo, newCopilotBypassOptions(bypassOrganization), {}));
+      } catch (error) {
+        setBypassResult({ failed: true, detail: describeError(error) });
+      }
+    }
+    setSave({ status: 'saved', automation: updated });
   };
 
   return (
@@ -188,7 +218,11 @@ export function EditFlow({
               description={`In ${repo.full_name}. Only these fields are sent.`}
             >
               {changes.length === 0 ? (
-                <Callout tone="info">There’s nothing to save. Go back to make a change.</Callout>
+                <Callout tone="info">
+                  {bypassOn
+                    ? 'No automation fields changed. Saving only adds Copilot cloud agent to the bypass list.'
+                    : 'There’s nothing to save. Go back to make a change.'}
+                </Callout>
               ) : (
                 <div className={styles.tableBox}>
                   <table className={styles.changeTable}>
@@ -218,9 +252,18 @@ export function EditFlow({
                   </CodeBlock>
                 </Disclosure>
               ) : null}
-              {save.status === 'saved' ? (
+              {save.status === 'saved' && save.automation ? (
                 <Callout tone="success" live title="Saved" icon={<CheckIcon size={16} />}>
                   “{save.automation.name}” in {repo.full_name} is updated.
+                </Callout>
+              ) : null}
+              {bypassResult ? (
+                <Callout
+                  tone={bypassResult.failed ? 'warning' : 'success'}
+                  live
+                  title={bypassResult.failed ? 'Copilot couldn’t be added to every bypass list' : 'Copilot bypass'}
+                >
+                  {bypassResult.detail}
                 </Callout>
               ) : null}
               {save.status === 'error' ? (
@@ -229,6 +272,25 @@ export function EditFlow({
                 </Callout>
               ) : null}
             </Panel>
+
+            {bypassAvailable || protectionStatus === 'checking' || protectionStatus === undefined ? (
+              <CopilotBypassPanel
+                scope="edit"
+                available={bypassAvailable}
+                disabled={save.status === 'saving' || save.status === 'saved'}
+                bypass={bypass}
+                onBypassChange={setBypass}
+                organization={bypassOrganization}
+                onOrganizationChange={setBypassOrganization}
+                description={
+                  protectionStatus === 'yes'
+                    ? `${repo.full_name} has branch protection.`
+                    : protectionStatus === 'unknown'
+                      ? `Branch protection in ${repo.full_name} couldn’t be checked, so it may have some.`
+                      : `Checking branch protection in ${repo.full_name}…`
+                }
+              />
+            ) : null}
           </div>
           <ActionBar>
             {save.status === 'saved' ? (
@@ -240,8 +302,8 @@ export function EditFlow({
                 <Button variant="ghost" icon={<ArrowLeftIcon size={16} />} disabled={save.status === 'saving'} onClick={() => setStep(0)}>
                   Back
                 </Button>
-                <Button variant="primary" disabled={changes.length === 0} loading={save.status === 'saving'} onClick={() => void saveChanges()}>
-                  Save changes
+                <Button variant="primary" disabled={!canSave} loading={save.status === 'saving'} onClick={() => void saveChanges()}>
+                  {changes.length > 0 ? 'Save changes' : 'Add to the bypass list'}
                 </Button>
               </>
             )}
