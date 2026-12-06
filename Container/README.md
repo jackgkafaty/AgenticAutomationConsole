@@ -4,20 +4,37 @@ Runs the Agentic Automation Console with Docker and nothing else: no Node.js, no
 
 ## Run it
 
-Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) (or Docker Engine on Linux), then run:
+Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) (Windows or macOS) or Docker Engine (Linux), then:
+
+1. Pull the image:
+
+   ```sh
+   docker pull ghcr.io/jackgkafaty/agentic-automation-console:latest
+   ```
+
+2. Start it:
+
+   ```sh
+   docker run --rm -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
+   ```
+
+3. Open <http://127.0.0.1:4173> and connect with your organization and token, as usual. Stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+
+The same commands work in Windows PowerShell, macOS Terminal, and Linux shells. No GitHub sign-in is needed to pull: the image is public.
+
+To keep it running in the background instead:
 
 ```sh
-docker run --rm -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
+docker run -d --name agentic-automation-console -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
+docker stop agentic-automation-console    # stop it
+docker start agentic-automation-console   # start it again
+docker rm -f agentic-automation-console   # remove it
 ```
-
-Open <http://127.0.0.1:4173> and connect with your organization and token, as usual. Stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
-
-The same command works in Windows PowerShell, macOS Terminal, and Linux shells.
 
 - **Windows:** Docker Desktop must run Linux containers, its default with the WSL 2 backend. If Docker Desktop is set to Windows containers, choose **Switch to Linux containers** from its tray icon.
 - **Platforms:** the image is published for `linux/amd64` (Windows PCs, Intel Macs, most Linux machines) and `linux/arm64` (Apple silicon Macs, Windows on Arm, Arm Linux). Docker picks the right one automatically.
 - **A different port:** change only the first number, for example `-p 127.0.0.1:8080:4173`, then open <http://127.0.0.1:8080>.
-- **Updating:** `docker pull ghcr.io/jackgkafaty/agentic-automation-console:latest`, then run it again.
+- **Updating:** pull the image again, then start it again. A background container has to be removed and started anew to use the new image.
 
 ### Why `127.0.0.1`
 
@@ -62,12 +79,13 @@ The mirror must carry every package version in the lockfile.
 
 Each image carries build provenance and a software bill of materials.
 
-The first time the workflow publishes, check the package's visibility under **Packages** on GitHub. If it's private, open the package's settings and change its visibility to public so anyone can pull it without signing in.
+The package is public, linked to this public repository, so anyone can pull it without signing in.
 
 ## Files
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Builds the app, installs the locked packages for the image's platform, and runs `vite preview` on port 4173. |
+| `Dockerfile` | Builds the app, installs the locked packages for the image's platform, and runs `start.mjs`. |
+| `start.mjs` | Starts the app's `vite preview` server on port 4173 and makes <kbd>Ctrl</kbd>+<kbd>C</kbd> and `docker stop` stop it. |
 | `Dockerfile.dockerignore` | Keeps `node_modules`, `dist`, and Git data out of the build. |
 | `README.md` | This guide. |

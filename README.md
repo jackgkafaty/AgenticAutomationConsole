@@ -23,6 +23,17 @@ The [wiki](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki) covers the
 - [User guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide): tokens, walkthroughs, and troubleshooting.
 - [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, deployment, and adding endpoints.
 
+## Run it with Docker
+
+No Node.js or npm needed: pull the published image and start it. It runs on Windows (Docker Desktop), macOS (Intel and Apple silicon), and Linux.
+
+```sh
+docker pull ghcr.io/jackgkafaty/agentic-automation-console:latest
+docker run --rm -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
+```
+
+Open <http://127.0.0.1:4173>, enter the organization name or URL, then a token. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it. On Windows, Docker Desktop must run Linux containers, its default. [Container/README.md](Container/README.md) covers running it in the background, using another port, updating, building the image yourself, and how it's published.
+
 ## Run it locally
 
 Requires Node.js 22.12 or later.

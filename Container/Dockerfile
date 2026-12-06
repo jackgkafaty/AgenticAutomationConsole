@@ -53,11 +53,12 @@ COPY --from=packages --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --chown=node:node package.json vite.config.ts ./
 COPY --chown=node:node server ./server
+COPY --chown=node:node Container/start.mjs ./start.mjs
 USER node
 EXPOSE 4173
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -q --spider http://127.0.0.1:4173/ || exit 1
-# The app's config listens on 127.0.0.1, which a container can't publish, so it listens on every interface inside the
-# container instead. Publish it on 127.0.0.1 (as above) to keep it on this computer; the app's proxy also refuses
-# requests that aren't addressed to localhost.
-CMD ["node", "node_modules/vite/bin/vite.js", "preview", "--host", "0.0.0.0", "--port", "4173", "--strictPort"]
+# start.mjs runs `vite preview` on every interface inside the container, because the app's config listens on 127.0.0.1,
+# which a container can't publish, and it makes Ctrl+C and `docker stop` stop the server. Publish it on 127.0.0.1 (as
+# above) to keep it on this computer; the app's proxy also refuses requests that aren't addressed to localhost.
+CMD ["node", "start.mjs"]
