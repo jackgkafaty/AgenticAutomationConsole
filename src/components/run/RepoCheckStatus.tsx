@@ -2,7 +2,6 @@ import { SearchIcon, StopIcon, SyncIcon } from '@primer/octicons-react';
 import type { ReactNode } from 'react';
 import { MAX_REQUESTS_PER_SECOND } from '../../api/client';
 import { formatDuration, plural } from '../../lib/format';
-import { useNow } from '../../state/useNow';
 import type { CheckState } from '../../state/useRepoCheck';
 import { Button } from '../ui/Button';
 import { Callout, ProgressBar, Spinner } from '../ui/Feedback';
@@ -40,7 +39,6 @@ export function RepoCheckStatus<Row>({
   onStop: () => void;
   onRetry: () => void;
 }) {
-  const now = useNow(state.status === 'full');
   const estimate = formatDuration((total / MAX_REQUESTS_PER_SECOND) * 1000);
   const fullButton =
     onFullCheck && fullLabel ? (
@@ -59,9 +57,6 @@ export function RepoCheckStatus<Row>({
   }
 
   if (state.status === 'full') {
-    const elapsed = Math.max(1, now - state.startedAt);
-    const perItem = state.completed > 0 ? elapsed / state.completed : 1000 / MAX_REQUESTS_PER_SECOND;
-    const left = (state.total - state.completed) * perItem;
     return (
       <div className={styles.checkPanel}>
         <ProgressBar
@@ -72,8 +67,8 @@ export function RepoCheckStatus<Row>({
         />
         <div className={styles.checkRow}>
           <p className={styles.checkFigures} aria-live="polite">
-            <strong>{state.completed.toLocaleString()}</strong> of {state.total.toLocaleString()} checked
-            {state.completed > 0 ? ` · about ${formatDuration(left)} left` : ''} · {MAX_REQUESTS_PER_SECOND} requests per second
+            <strong>{state.completed.toLocaleString()}</strong> of {state.total.toLocaleString()} checked ·{' '}
+            {MAX_REQUESTS_PER_SECOND} requests per second
           </p>
           <Button size="sm" variant="ghost" icon={<StopIcon size={16} />} onClick={onStop}>
             Stop checking

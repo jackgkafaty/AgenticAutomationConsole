@@ -18,7 +18,6 @@ export type CheckState<Row> =
       quickRows: Row[] | null;
       completed: number;
       total: number;
-      startedAt: number;
       waiting: boolean;
     }
   | { status: 'error'; message: string };
@@ -47,7 +46,7 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
   const runFull = useCallback(async (targets: Repository[], check: RepoCheck<Row>, quickRows: Row[] | null, note?: string) => {
     const signal = restart(controller);
     const rows: Row[] = [];
-    setState({ status: 'full', rows: [], quickRows, completed: 0, total: targets.length, startedAt: Date.now(), waiting: false });
+    setState({ status: 'full', rows: [], quickRows, completed: 0, total: targets.length, waiting: false });
     try {
       await scanWithConcurrency(
         targets,
