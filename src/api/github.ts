@@ -338,13 +338,17 @@ function assertRuleset(data: unknown): Ruleset {
   };
 }
 
-/** Where a ruleset lives: a repository's own rulesets, or the organization's. */
-export type RulesetScope = { kind: 'repository'; owner: string; repo: string } | { kind: 'organization'; org: string };
+/** Where a ruleset lives: a repository's own rulesets, the organization's, or the enterprise's. */
+export type RulesetScope =
+  | { kind: 'repository'; owner: string; repo: string }
+  | { kind: 'organization'; org: string }
+  | { kind: 'enterprise'; enterprise: string };
 
-const rulesetPath = (scope: RulesetScope, id: number) =>
-  scope.kind === 'repository'
-    ? `/repos/${enc(scope.owner)}/${enc(scope.repo)}/rulesets/${id}`
-    : `/orgs/${enc(scope.org)}/rulesets/${id}`;
+function rulesetPath(scope: RulesetScope, id: number): string {
+  if (scope.kind === 'repository') return `/repos/${enc(scope.owner)}/${enc(scope.repo)}/rulesets/${id}`;
+  if (scope.kind === 'organization') return `/orgs/${enc(scope.org)}/rulesets/${id}`;
+  return `/enterprises/${enc(scope.enterprise)}/rulesets/${id}`;
+}
 
 export async function getRuleset(client: GitHubClient, scope: RulesetScope, id: number, options: CallOptions = {}) {
   const response = await call<unknown>(client, 'GET', rulesetPath(scope, id), options);

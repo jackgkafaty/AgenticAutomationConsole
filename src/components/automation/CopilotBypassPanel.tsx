@@ -12,6 +12,8 @@ export function CopilotBypassPanel({
   onBypassChange,
   organization,
   onOrganizationChange,
+  enterprise,
+  onEnterpriseChange,
   disabled = false,
 }: {
   description: ReactNode;
@@ -23,6 +25,8 @@ export function CopilotBypassPanel({
   onBypassChange: (on: boolean) => void;
   organization: boolean;
   onOrganizationChange: (on: boolean) => void;
+  enterprise: boolean;
+  onEnterpriseChange: (on: boolean) => void;
   disabled?: boolean;
 }) {
   const when = scope === 'deploy' ? 'While deploying, each repository’s rulesets' : 'When you save, the repository’s rulesets';
@@ -47,9 +51,24 @@ export function CopilotBypassPanel({
                 label="Also change organization rulesets"
                 description="An organization ruleset covers every repository it targets, so Copilot can bypass it in all of them. Needs organization owner access."
               />
+              <Checkbox
+                checked={enterprise}
+                onChange={onEnterpriseChange}
+                disabled={disabled}
+                label="Also change enterprise rulesets"
+                description="An enterprise ruleset can cover repositories across the enterprise’s organizations, so Copilot can bypass it in all of them. Needs an enterprise owner’s classic token with the admin:enterprise scope."
+              />
               <Callout tone="info">
-                Classic branch protection rules can’t exempt Copilot, and enterprise rulesets can only be changed by an enterprise
-                owner. The results say what changed.
+                Classic branch protection rules have no bypass list Copilot can join. They rarely matter, because Copilot only
+                pushes its own copilot/ branches, but if one covers those branches,{' '}
+                <a
+                  href="https://docs.github.com/en/enterprise-cloud@latest/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/converting-branch-protections-to-rulesets"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  convert it to a ruleset
+                </a>{' '}
+                and run this again. The results say what changed.
               </Callout>
             </>
           ) : null}

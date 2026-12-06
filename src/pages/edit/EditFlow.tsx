@@ -57,6 +57,7 @@ export function EditFlow({
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
   const [bypass, setBypass] = useState(false);
   const [bypassOrganization, setBypassOrganization] = useState(false);
+  const [bypassEnterprise, setBypassEnterprise] = useState(false);
   const [bypassResult, setBypassResult] = useState<CopilotBypassResult | null>(null);
 
   const { ensure: ensureProtection } = protection;
@@ -131,7 +132,7 @@ export function EditFlow({
     }
     if (bypassOn) {
       try {
-        setBypassResult(await allowCopilotToBypass(client, repo, newCopilotBypassOptions(bypassOrganization), {}));
+        setBypassResult(await allowCopilotToBypass(client, repo, newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise }), {}));
       } catch (error) {
         setBypassResult({ failed: true, detail: describeError(error) });
       }
@@ -282,6 +283,8 @@ export function EditFlow({
                 onBypassChange={setBypass}
                 organization={bypassOrganization}
                 onOrganizationChange={setBypassOrganization}
+                enterprise={bypassEnterprise}
+                onEnterpriseChange={setBypassEnterprise}
                 description={
                   protectionStatus === 'yes'
                     ? `${repo.full_name} has branch protection.`

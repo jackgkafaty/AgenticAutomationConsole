@@ -48,6 +48,7 @@ const automationId = (value: string) =>
   /^[A-Za-z0-9_-]{1,128}$/.test(value) && !RESERVED_AUTOMATION_PATHS.has(value);
 
 const rulesetId = (value: string) => /^[0-9]{1,12}$/.test(value);
+const enterpriseSlug = (value: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/.test(value);
 
 const LIST_QUERY = ['per_page', 'page', 'before', 'after'];
 /** The one branch name the app asks about: any name under copilot/ shows the rules for the cloud agent's branches. */
@@ -76,6 +77,7 @@ const ROUTES: readonly Route[] = [
   { methods: ['GET'], segments: ['repos', account, repository, 'rules', 'branches', COPILOT_BRANCH_PROBE], query: LIST_QUERY },
   { methods: ['GET', 'PUT'], segments: ['repos', account, repository, 'rulesets', rulesetId] },
   { methods: ['GET', 'PUT'], segments: ['orgs', account, 'rulesets', rulesetId] },
+  { methods: ['GET', 'PUT'], segments: ['enterprises', enterpriseSlug, 'rulesets', rulesetId] },
 ];
 
 export type ProxyDecision =

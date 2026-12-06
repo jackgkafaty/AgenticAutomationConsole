@@ -29,6 +29,8 @@ describe('resolveTarget', () => {
     expect(resolveTarget('GET', '/api/github/repos/octo-org/app/rules/branches/main')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('PUT', '/api/github/repos/octo-org/app/rulesets/42')).toMatchObject({ ok: true, method: 'PUT' });
     expect(resolveTarget('PUT', '/api/github/orgs/octo-org/rulesets/42')).toMatchObject({ ok: true, method: 'PUT' });
+    expect(resolveTarget('PUT', '/api/github/enterprises/octo-enterprise/rulesets/42')).toMatchObject({ ok: true, method: 'PUT' });
+    expect(resolveTarget('DELETE', '/api/github/enterprises/octo-enterprise/rulesets/42')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('DELETE', '/api/github/repos/octo-org/app/rulesets/42')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('PUT', '/api/github/repos/octo-org/app/rulesets/main')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('PATCH', '/api/github/agents/repos/octo-org/app/automations/available-tools')).toMatchObject({

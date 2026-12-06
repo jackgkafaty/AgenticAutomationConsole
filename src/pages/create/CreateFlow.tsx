@@ -64,6 +64,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const models = useModelCatalog(client, session.org.login);
   const [bypass, setBypass] = useState(false);
   const [bypassOrganization, setBypassOrganization] = useState(false);
+  const [bypassEnterprise, setBypassEnterprise] = useState(false);
   // Runs started over with "Create another" still count when leaving. A create whose bypass step failed still created.
   const [createdEarlier, setCreatedEarlier] = useState(false);
   const createdNow = runner.state.items.some(
@@ -165,7 +166,9 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
 
   const deploy = () => {
     if (!planReady || deployable === 0) return;
-    const options = bypassOn ? newCopilotBypassOptions(bypassOrganization) : undefined;
+    const options = bypassOn
+      ? newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise })
+      : undefined;
     const tasks = [
       ...creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type, options)),
       ...(options ? bypassOnly.map((row) => copilotBypassTask(client, row.repo, row.existingId, options)) : []),
@@ -189,6 +192,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
     if (createdNow) setCreatedEarlier(true);
     setBypass(false);
     setBypassOrganization(false);
+    setBypassEnterprise(false);
     runner.reset();
     check.reset();
     setDraft(createEmptyDraft());
@@ -306,6 +310,8 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
                 onBypassChange={setBypass}
                 organization={bypassOrganization}
                 onOrganizationChange={setBypassOrganization}
+                enterprise={bypassEnterprise}
+                onEnterpriseChange={setBypassEnterprise}
                 description={
                   <>
                     {plural(protectionCounts.protected, 'selected repository has', 'selected repositories have')} branch

@@ -27,12 +27,14 @@ export type RulesetOutcome =
 export interface CopilotBypassOptions {
   /** Also change organization rulesets, which cover every repository they target. */
   includeOrganization: boolean;
-  /** Shared by every repository in one deploy, so each organization ruleset changes once. */
-  organizationUpdates: Map<number, Promise<RulesetOutcome>>;
+  /** Also change enterprise rulesets, which can cover repositories across the enterprise's organizations. */
+  includeEnterprise: boolean;
+  /** Shared by every repository in one deploy, so each organization or enterprise ruleset changes once. */
+  sharedUpdates: Map<string, Promise<RulesetOutcome>>;
 }
 
-export function newCopilotBypassOptions(includeOrganization: boolean): CopilotBypassOptions {
-  return { includeOrganization, organizationUpdates: new Map() };
+export function newCopilotBypassOptions(scope: { organization: boolean; enterprise: boolean }): CopilotBypassOptions {
+  return { includeOrganization: scope.organization, includeEnterprise: scope.enterprise, sharedUpdates: new Map() };
 }
 
 function canBypass(actors: readonly BypassActor[]): boolean {
@@ -95,7 +97,7 @@ export interface CopilotBypassResult {
 
 /**
  * Lets the Copilot cloud agent bypass the rulesets that apply to its copilot/ branches in one repository. Organization
- * rulesets change only when asked; enterprise rulesets and classic branch protection can't be changed from here.
+ * and enterprise rulesets change only when asked. Classic branch protection has no bypass list Copilot can join.
  */
 export async function allowCopilotToBypass(
   client: GitHubClient,
@@ -122,23 +124,26 @@ export async function allowCopilotToBypass(
 
   const outcomes: RulesetOutcome[] = [];
   let organizationSkipped = 0;
-  let enterprise = 0;
+  let enterpriseSkipped = 0;
+  // Organization and enterprise rulesets cover many repositories, so each one changes once per run.
+  const shared = (key: string, scope: RulesetScope, id: number) => {
+    let pending = options.sharedUpdates.get(key);
+    if (!pending) {
+      pending = allowOnRuleset(client, scope, id, call);
+      options.sharedUpdates.set(key, pending);
+    }
+    return pending;
+  };
   for (const [id, { type, source }] of rulesets) {
     if (type === 'Repository') {
       outcomes.push(await allowOnRuleset(client, { kind: 'repository', owner, repo: repo.name }, id, call));
     } else if (type === 'Organization') {
-      if (!options.includeOrganization) {
-        organizationSkipped += 1;
-        continue;
-      }
-      let pending = options.organizationUpdates.get(id);
-      if (!pending) {
-        pending = allowOnRuleset(client, { kind: 'organization', org: source || owner }, id, call);
-        options.organizationUpdates.set(id, pending);
-      }
-      outcomes.push(await pending);
+      if (options.includeOrganization) outcomes.push(await shared(`organization:${id}`, { kind: 'organization', org: source || owner }, id));
+      else organizationSkipped += 1;
+    } else if (type === 'Enterprise' && options.includeEnterprise && source) {
+      outcomes.push(await shared(`enterprise:${id}`, { kind: 'enterprise', enterprise: source }, id));
     } else {
-      enterprise += 1;
+      enterpriseSkipped += 1;
     }
   }
 
@@ -154,8 +159,10 @@ export async function allowCopilotToBypass(
       `${plural(organizationSkipped, 'organization ruleset')} also ${organizationSkipped === 1 ? 'applies and wasn’t' : 'apply and weren’t'} changed.`,
     );
   }
-  if (enterprise > 0) {
-    parts.push(`${plural(enterprise, 'enterprise ruleset')} also ${enterprise === 1 ? 'applies' : 'apply'}; only an enterprise owner can change it.`);
+  if (enterpriseSkipped > 0) {
+    parts.push(
+      `${plural(enterpriseSkipped, 'enterprise ruleset')} also ${enterpriseSkipped === 1 ? 'applies and wasn’t' : 'apply and weren’t'} changed.`,
+    );
   }
   return { failed: failed.length > 0, detail: parts.join(' ') };
 }
