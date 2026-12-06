@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { GitHubClient } from '../api/client';
-import { GitHubApiError } from '../api/client';
+import { CompanionUnavailableError, GitHubApiError, type GitHubClient, UnexpectedResponseError } from '../api/client';
 import { checkProtectedBranches, type ProtectedBranches, queryBranchProtection } from '../api/github';
-import { MAX_NODE_IDS } from '../api/queries';
+import { PROTECTION_BATCH } from '../api/queries';
+import { waitToStartOver } from '../api/retry';
 import type { Repository } from '../api/types';
 import { type ProtectionAnswer, ProtectionQueue, type ProtectionStatus } from './protectionQueue';
 
@@ -17,6 +17,8 @@ export interface BranchProtection {
   ensure: (repos: readonly Repository[], options?: { first?: boolean }) => () => void;
   /** Waits until every one of these repositories has an answer. */
   settle: (repos: readonly Repository[], signal: AbortSignal) => Promise<ReadonlyMap<number, ProtectionAnswer>>;
+  /** Why some repositories are being checked one request at a time, when that's down to this token or GitHub. */
+  slowReason: string | null;
 }
 
 const CONCURRENCY = 6;
@@ -24,7 +26,18 @@ const CONCURRENCY = 6;
 const FLUSH_MS = 120;
 const SAVE_MS = 1000;
 // How many GraphQL "no" answers are compared with REST before GraphQL is trusted for the session.
-const VERIFY_SAMPLE = 2;
+const VERIFY_SAMPLE = 3;
+const MIN_SPLIT = 10;
+
+const RULESETS_ONLY =
+  'GraphQL’s “No” answers didn’t match a direct check with this token, so repositories without an active ruleset are checked one request at a time.';
+const NO_GRAPHQL = 'GraphQL isn’t available to this token, so every repository is checked one request at a time.';
+
+/** A failure worth retrying in smaller pieces: a timeout, a server error, or a dropped connection. */
+const isTransient = (error: unknown) =>
+  error instanceof CompanionUnavailableError ||
+  error instanceof UnexpectedResponseError ||
+  (error instanceof GitHubApiError && error.status >= 500);
 
 type Validators = Map<number, ProtectedBranches>;
 
@@ -67,6 +80,7 @@ function saveValidators(storageKey: string, validators: Validators) {
  */
 export function useBranchProtection(client: GitHubClient, storageKey: string): BranchProtection {
   const [statuses, setStatuses] = useState<ReadonlyMap<number, ProtectionStatus>>(() => new Map());
+  const [slowReason, setSlowReason] = useState<string | null>(null);
   const [store] = useState(() => {
     let flushTimer = 0;
     let saveTimer = 0;
@@ -83,34 +97,57 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
       }
       return answer;
     };
-    // GraphQL is trusted once a few of its admin "no" answers match REST; a token it can't see classic rules with
-    // fails that check, and every repository then goes over REST.
-    let graphql: 'unverified' | 'trusted' | 'off' = 'unverified';
-    const checkBatch = async (repos: Repository[]): Promise<ReadonlyMap<number, 'yes' | 'no'>> => {
-      if (graphql === 'off') return new Map();
-      let answers: Map<number, 'yes' | 'no'>;
+    // GraphQL is trusted once a few of its "no" answers match REST. If one doesn't, its "yes" answers (an active ruleset
+    // or a protected branch) still stand, and everything else goes over REST.
+    let graphql: 'unverified' | 'trusted' | 'yes-only' | 'off' = 'unverified';
+    const ask = async (repos: Repository[], attempt = 0): Promise<Map<number, 'yes' | 'no'>> => {
       try {
-        answers = await queryBranchProtection(client, repos);
+        return await queryBranchProtection(client, repos);
       } catch (error) {
-        if (!(error instanceof GitHubApiError) || !error.isRateLimited) graphql = 'off';
+        const reason = 'GitHub’s GraphQL rate limit reached. Waiting before checking branch protection again.';
+        if (await waitToStartOver(error, attempt, 3, { reason })) return ask(repos, attempt + 1);
+        if (isTransient(error) && repos.length >= MIN_SPLIT) {
+          // A big query can run out of time on GitHub's side: ask for half as many at once.
+          const half = Math.ceil(repos.length / 2);
+          const [first, second] = await Promise.all([ask(repos.slice(0, half), attempt), ask(repos.slice(half), attempt)]);
+          return new Map([...first, ...second]);
+        }
+        if (!isTransient(error) && !(error instanceof GitHubApiError && error.isRateLimited)) {
+          graphql = 'off';
+          setSlowReason(NO_GRAPHQL);
+        }
         return new Map();
       }
+    };
+    const checkBatch = async (repos: Repository[]): Promise<ReadonlyMap<number, 'yes' | 'no'>> => {
+      if (graphql === 'off') return new Map();
+      const answers = await ask(repos);
       if (graphql === 'unverified') {
         const sample = repos.filter((repo) => answers.get(repo.id) === 'no').slice(0, VERIFY_SAMPLE);
         for (const repo of sample) {
-          if ((await checkOne(repo)).protected) {
-            graphql = 'off';
-            return new Map();
+          let agrees = true;
+          try {
+            agrees = !(await checkOne(repo)).protected;
+          } catch {
+            // A failed REST check says nothing about GraphQL.
+          }
+          if (!agrees) {
+            graphql = 'yes-only';
+            setSlowReason(RULESETS_ONLY);
+            break;
           }
         }
-        if (sample.length > 0) graphql = 'trusted';
+        if (graphql === 'unverified' && sample.length > 0) graphql = 'trusted';
+      }
+      if (graphql === 'yes-only') {
+        for (const [id, answer] of answers) if (answer === 'no') answers.delete(id);
       }
       return answers;
     };
     const queue: ProtectionQueue<Repository> = new ProtectionQueue<Repository>({
       keyOf: (repo) => repo.id,
       checkBatch,
-      batchSize: MAX_NODE_IDS,
+      batchSize: PROTECTION_BATCH,
       check: async (repo) => {
         const answer = await checkOne(repo);
         return answer.protected ? 'yes' : 'no';
@@ -148,5 +185,5 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
     [store],
   );
 
-  return useMemo(() => ({ statuses, ensure, settle }), [statuses, ensure, settle]);
+  return useMemo(() => ({ statuses, ensure, settle, slowReason }), [statuses, ensure, settle, slowReason]);
 }

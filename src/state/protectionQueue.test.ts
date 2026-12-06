@@ -25,6 +25,17 @@ function controlledQueue() {
 }
 
 describe('ProtectionQueue', () => {
+  it('never checks an answered item again, however many views ask for it', async () => {
+    const { queue, checked, answer } = controlledQueue();
+    queue.ensure([1, 2]);
+    await answer(1, 'yes');
+    await answer(2, 'no');
+    queue.ensure([1, 2], { first: true });
+    queue.ensure([2, 1]);
+
+    expect(checked).toEqual([1, 2]);
+  });
+
   it('keeps a waiting check that another view still claims', async () => {
     const { queue, checked, answer } = controlledQueue();
     const releasePage = queue.ensure([1, 2, 3]);

@@ -306,9 +306,10 @@ export interface ProtectedBranches {
 }
 
 /**
- * Branch protection for up to 100 repositories in one GraphQL query: **yes** when an active branch ruleset applies,
- * otherwise, where the token is an admin and so can see them, whether any classic branch protection rule exists. Any
- * repository it can't answer that way, such as one with only write access, is left out to be checked over REST.
+ * Branch protection for many repositories in one GraphQL query. **Yes** when an active branch ruleset applies, or a
+ * classic rule protects one of the first 20 branches (GitHub shows that to non-admins), or, for an admin, any classic
+ * rule exists. **No** when every branch was seen unprotected and no active ruleset applies, or, for an admin, when no
+ * classic rule exists either. Anything else is left out, to be checked over REST.
  */
 export async function queryBranchProtection(
   client: GitHubClient,
@@ -325,19 +326,25 @@ export async function queryBranchProtection(
   });
   const nodes = isRecord(response.data) && isRecord(response.data.data) ? response.data.data.nodes : undefined;
   if (!Array.isArray(nodes)) throw new UnexpectedResponseError('the branch protection query');
-  nodes.forEach((node, index) => {
+  for (const [index, node] of nodes.entries()) {
     const repo = asked[index];
-    if (!repo || !isRecord(node) || node.databaseId !== repo.id || !isRecord(node.rulesets)) return;
-    const rulesets = Array.isArray(node.rulesets.nodes) ? node.rulesets.nodes : [];
-    if (rulesets.some((ruleset) => isRecord(ruleset) && ruleset.enforcement === 'ACTIVE')) {
-      answers.set(repo.id, 'yes');
-      return;
-    }
-    const morePages = isRecord(node.rulesets.pageInfo) && node.rulesets.pageInfo.hasNextPage === true;
+    if (!repo || !isRecord(node) || node.databaseId !== repo.id) continue;
+    const rulesets = isRecord(node.rulesets) ? node.rulesets : undefined;
+    const refs = isRecord(node.refs) ? node.refs : undefined;
+    const branches = Array.isArray(refs?.nodes) ? refs.nodes.filter(isRecord) : undefined;
+    const admin = node.viewerPermission === 'ADMIN';
     const classic = isRecord(node.branchProtectionRules) ? node.branchProtectionRules.totalCount : undefined;
-    if (morePages || node.viewerPermission !== 'ADMIN' || typeof classic !== 'number') return;
-    answers.set(repo.id, classic > 0 ? 'yes' : 'no');
-  });
+    if (Array.isArray(rulesets?.nodes) && rulesets.nodes.some((ruleset) => isRecord(ruleset) && ruleset.enforcement === 'ACTIVE')) {
+      answers.set(repo.id, 'yes');
+    } else if (branches?.some((branch) => isRecord(branch.refUpdateRule))) {
+      answers.set(repo.id, 'yes');
+    } else if (admin && typeof classic === 'number' && classic > 0) {
+      answers.set(repo.id, 'yes');
+    } else if (rulesets && !(isRecord(rulesets.pageInfo) && rulesets.pageInfo.hasNextPage === true)) {
+      const everyBranchSeen = branches !== undefined && typeof refs?.totalCount === 'number' && refs.totalCount <= branches.length;
+      if (everyBranchSeen || (admin && classic === 0)) answers.set(repo.id, 'no');
+    }
+  }
   return answers;
 }
 
