@@ -14,8 +14,22 @@
   border-bottom: 1px solid var(--cp-border);
 
   @include from($bp-lg) {
-    grid-template-columns: minmax(14rem, 22rem) auto 1fr;
+    grid-template-columns: minmax(20rem, 34rem) auto 1fr;
     align-items: center;
+  }
+}
+
+// The search box with the branch protection filter beside it.
+.searchGroup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+  min-width: 0;
+
+  > :first-child {
+    flex: 1 1 12rem;
+    min-width: 0;
   }
 }
 

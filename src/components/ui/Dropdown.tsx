@@ -91,6 +91,7 @@ export function Dropdown({
   align = 'start',
   title,
   renderDetails,
+  prefix,
 }: {
   id?: string;
   'aria-describedby'?: string;
@@ -116,6 +117,8 @@ export function Dropdown({
   title?: string;
   /** Extra detail about an option, shown in a card beside the list while it's hovered or highlighted. */
   renderDetails?: (option: ListOption) => ReactNode;
+  /** Muted text before the chosen value, as in GitHub's filter buttons, such as "Branch protection:". */
+  prefix?: string;
 }) {
   const baseId = useId();
   const controlId = id ?? `${baseId}-control`;
@@ -460,6 +463,7 @@ export function Dropdown({
           </span>
         ) : null}
         <span className={cx(styles.value, !selected && !value && variant === 'field' && styles.placeholder)}>
+          {prefix ? <span className={styles.prefix}>{prefix} </span> : null}
           {selected?.label ?? (value || placeholder)}
         </span>
         {variant === 'field' ? (

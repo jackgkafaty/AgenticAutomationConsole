@@ -6,6 +6,7 @@ import { cx, plural, relativeTime } from '../../lib/format';
 import { useSession } from '../../state/session';
 import type { ProtectionStatus } from '../../state/useBranchProtection';
 import { Button } from '../ui/Button';
+import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { Badge, Callout, EmptyState, Skeleton, Spinner } from '../ui/Feedback';
 import { SearchInput, Segmented } from '../ui/Form';
 import { Pagination } from '../ui/Layout';
@@ -14,6 +15,13 @@ import styles from './RepoPicker.module.scss';
 export const REPOS_PER_PAGE = 50;
 
 type Filter = 'all' | 'eligible' | 'selected' | 'ineligible';
+type ProtectionFilter = 'any' | 'yes' | 'no';
+
+const PROTECTION_FILTERS: DropdownOption[] = [
+  { value: 'any', label: 'Any' },
+  { value: 'yes', label: 'Yes', description: 'A classic rule or a ruleset protects a branch' },
+  { value: 'no', label: 'No', description: 'No branch is protected' },
+];
 
 function PageCheckbox({
   checked,
@@ -84,18 +92,47 @@ export function RepoPicker({
   const { ensure: ensureProtection } = protection;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(mode === 'single' ? 'eligible' : 'all');
+  const [protectionFilter, setProtectionFilter] = useState<ProtectionFilter>('any');
   const [page, setPage] = useState(1);
 
   const eligibility = useMemo(() => new Map(repos.repos.map((repo) => [repo.id, repoEligibility(repo)])), [repos.repos]);
   const isEligible = (repo: Repository) => eligibility.get(repo.id)?.eligible ?? false;
 
-  const matching = useMemo(() => {
+  const searchMatches = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return repos.repos;
     return repos.repos.filter(
       (repo) => repo.name.toLowerCase().includes(needle) || (repo.description ?? '').toLowerCase().includes(needle),
     );
   }, [repos.repos, query]);
+
+  // Filtering by branch protection needs every matching repository checked, not just the page on screen.
+  useEffect(() => {
+    if (protectionFilter === 'any') return undefined;
+    const cancel = ensureProtection(searchMatches);
+    return cancel;
+  }, [protectionFilter, ensureProtection, searchMatches]);
+
+  const protectionProgress = useMemo(() => {
+    if (protectionFilter === 'any') return null;
+    let checked = 0;
+    let unknown = 0;
+    for (const repo of searchMatches) {
+      const status = protection.statuses.get(repo.id);
+      if (status === 'unknown') unknown += 1;
+      if (status === 'yes' || status === 'no' || status === 'unknown') checked += 1;
+    }
+    return { checked, unknown, total: searchMatches.length, done: checked === searchMatches.length };
+  }, [protectionFilter, searchMatches, protection.statuses]);
+
+  const matching = useMemo(
+    () =>
+      protectionFilter === 'any'
+        ? searchMatches
+        : searchMatches.filter((repo) => protection.statuses.get(repo.id) === protectionFilter),
+    [searchMatches, protectionFilter, protection.statuses],
+  );
+  const protectionPending = protectionProgress !== null && !protectionProgress.done;
 
   const counts = useMemo(() => {
     let eligibleCount = 0;
@@ -166,17 +203,32 @@ export function RepoPicker({
   return (
     <div className={styles.picker}>
       <div className={styles.toolbar}>
-        <SearchInput
-          icon={<SearchIcon size={16} />}
-          type="search"
-          aria-label="Search repositories"
-          placeholder="Search repositories"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPage(1);
-          }}
-        />
+        <div className={styles.searchGroup}>
+          <SearchInput
+            icon={<SearchIcon size={16} />}
+            type="search"
+            aria-label="Search repositories"
+            placeholder="Search repositories"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setPage(1);
+            }}
+          />
+          <Dropdown
+            variant="button"
+            prefix="Branch protection:"
+            aria-label="Filter by branch protection"
+            title="Branch protection"
+            options={PROTECTION_FILTERS}
+            value={protectionFilter}
+            onChange={(next) => {
+              setProtectionFilter(next as ProtectionFilter);
+              setPage(1);
+            }}
+            menuWidth={256}
+          />
+        </div>
         <Segmented
           label="Filter repositories"
           value={filter}
@@ -199,8 +251,14 @@ export function RepoPicker({
             <Button
               size="sm"
               variant="primary"
-              disabled={loading || repos.status === 'error' || matchingEligible.length === 0}
-              title={loading ? 'Available once every repository has loaded' : undefined}
+              disabled={loading || repos.status === 'error' || protectionPending || matchingEligible.length === 0}
+              title={
+                loading
+                  ? 'Available once every repository has loaded'
+                  : protectionPending
+                    ? 'Available once branch protection is checked'
+                    : undefined
+              }
               onClick={selectAllEligible}
             >
               {searching
@@ -219,6 +277,17 @@ export function RepoPicker({
           <Spinner size="sm" />
           Loading repositories from {session.org.login}: {repos.repos.length.toLocaleString()} so far
           {repos.lastPage ? ` (${repos.page} of ${repos.lastPage} pages)` : ''}.{selectable ? ' Selecting all unlocks when loading finishes.' : ''}
+        </div>
+      ) : null}
+      {protectionProgress && (protectionPending || protectionProgress.unknown > 0) ? (
+        <div className={styles.status} role="status">
+          {protectionPending ? <Spinner size="sm" /> : null}
+          {protectionPending
+            ? `Checking branch protection: ${protectionProgress.checked.toLocaleString()} of ${protectionProgress.total.toLocaleString()} repositories. The list fills in as results arrive.`
+            : ''}
+          {protectionProgress.unknown > 0
+            ? ` ${plural(protectionProgress.unknown, 'repository', 'repositories')} couldn’t be checked and ${protectionProgress.unknown === 1 ? 'isn’t' : 'aren’t'} shown.`
+            : ''}
         </div>
       ) : null}
       {repos.status === 'error' ? (
@@ -348,7 +417,7 @@ export function RepoPicker({
         </table>
       </div>
 
-      {!loading && visible.length === 0 ? (
+      {!loading && !protectionPending && visible.length === 0 ? (
         <EmptyState icon={<RepoIcon size={24} />} title={repos.repos.length === 0 ? 'No repositories found' : 'No matching repositories'}>
           {repos.repos.length === 0
             ? `This token can’t see any repositories in ${session.org.login}. Check its repository access.`

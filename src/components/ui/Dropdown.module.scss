@@ -34,6 +34,11 @@
   color: var(--cp-text-soft);
 }
 
+.prefix {
+  font-weight: 400;
+  color: var(--cp-text-muted);
+}
+
 .chevron {
   flex: none;
   color: var(--cp-text-muted);
