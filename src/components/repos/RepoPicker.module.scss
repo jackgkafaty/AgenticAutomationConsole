@@ -167,3 +167,18 @@
 .skeletonRow td {
   padding: $space-3;
 }
+
+.protectedYes {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-1;
+  color: var(--cp-text);
+
+  svg {
+    color: var(--cp-success);
+  }
+}
+
+.protectedNo {
+  color: var(--cp-text-muted);
+}

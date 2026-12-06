@@ -1,7 +1,7 @@
 /** Same-origin path served by the loopback API companion (see server/githubProxy.ts). */
 export const API_BASE = '/api/github';
 
-export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 export type QueryValue = string | number | boolean | undefined;
 
 export interface RequestOptions {

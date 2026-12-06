@@ -2,6 +2,7 @@ import { GitHubApiError, type GitHubClient, isAbortError, isOutcomeUncertain } f
 import { describeError, isAuthenticationError, isConfigurationError } from '../../api/errors';
 import { type CallOptions, createAutomation, listRepoAutomations, listUserAutomations } from '../../api/github';
 import type { Automation, AutomationPayload, AutomationType, Repository } from '../../api/types';
+import { allowCopilotToBypass, type CopilotBypassOptions } from '../../lib/copilotBypass';
 import { type AutomationDraft, referencedAutomationIds } from '../../lib/draft';
 import { plural } from '../../lib/format';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
@@ -119,6 +120,7 @@ export function createAutomationTask(
   repo: Repository,
   payload: AutomationPayload,
   type: AutomationType,
+  bypass?: CopilotBypassOptions,
 ): JobTask {
   const owner = repo.owner.login;
   const name = repo.name;
@@ -168,38 +170,69 @@ export function createAutomationTask(
     }
   };
 
+  /** Once the automation exists, lets Copilot bypass the rulesets on its branches, if asked to. */
+  const withBypass = async (result: TaskResult, call: CallOptions): Promise<TaskResult> => {
+    if (!bypass || result.halt || (result.status !== 'succeeded' && result.status !== 'skipped')) return result;
+    const outcome = await allowCopilotToBypass(client, repo, bypass, call);
+    return { ...result, status: outcome.failed ? 'failed' : result.status, detail: `${result.detail ?? ''} ${outcome.detail}`.trim() };
+  };
+
+  const create = async (call: CallOptions): Promise<TaskResult> => {
+    try {
+      const existing = await findExisting(call);
+      if (existing) {
+        return {
+          status: 'skipped',
+          detail: 'An automation with this name already exists here, so nothing was created.',
+          resultId: existing.id,
+        };
+      }
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      if (isAuthenticationError(error)) return { status: 'failed', detail: describeError(error), halt: 'stop' };
+      return { status: 'failed', detail: `Couldn’t check this repository first. ${describeError(error, 'automations')}` };
+    }
+
+    try {
+      const { created, leftOut } = await createAllowed(call);
+      return { status: 'succeeded', detail: createdDetail(created.enabled, leftOut), resultId: created.id };
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      if (isAuthenticationError(error)) return { status: 'failed', detail: describeError(error), halt: 'stop' };
+      if (isConfigurationError(error)) {
+        return { status: 'failed', detail: describeError(error, 'automations'), halt: 'review' };
+      }
+      if (isOutcomeUncertain(error)) return reconcile(call);
+      return { status: 'failed', detail: describeError(error, 'automations') };
+    }
+  };
+
+  return {
+    key: repo.full_name,
+    label: repo.full_name,
+    href: repo.html_url,
+    run: async (call) => withBypass(await create(call), call),
+  };
+}
+
+/** For a repository that already has the automation: only lets Copilot bypass the rulesets on its branches. */
+export function copilotBypassTask(
+  client: GitHubClient,
+  repo: Repository,
+  existingId: string | undefined,
+  bypass: CopilotBypassOptions,
+): JobTask {
   return {
     key: repo.full_name,
     label: repo.full_name,
     href: repo.html_url,
     run: async (call) => {
-      try {
-        const existing = await findExisting(call);
-        if (existing) {
-          return {
-            status: 'skipped',
-            detail: 'An automation with this name already exists here, so nothing was created.',
-            resultId: existing.id,
-          };
-        }
-      } catch (error) {
-        if (isAbortError(error)) throw error;
-        if (isAuthenticationError(error)) return { status: 'failed', detail: describeError(error), halt: 'stop' };
-        return { status: 'failed', detail: `Couldn’t check this repository first. ${describeError(error, 'automations')}` };
-      }
-
-      try {
-        const { created, leftOut } = await createAllowed(call);
-        return { status: 'succeeded', detail: createdDetail(created.enabled, leftOut), resultId: created.id };
-      } catch (error) {
-        if (isAbortError(error)) throw error;
-        if (isAuthenticationError(error)) return { status: 'failed', detail: describeError(error), halt: 'stop' };
-        if (isConfigurationError(error)) {
-          return { status: 'failed', detail: describeError(error, 'automations'), halt: 'review' };
-        }
-        if (isOutcomeUncertain(error)) return reconcile(call);
-        return { status: 'failed', detail: describeError(error, 'automations') };
-      }
+      const outcome = await allowCopilotToBypass(client, repo, bypass, call);
+      return {
+        status: outcome.failed ? 'failed' : 'skipped',
+        detail: `The automation already exists here, so nothing was created. ${outcome.detail}`,
+        resultId: existingId,
+      };
     },
   };
 }

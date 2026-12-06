@@ -33,7 +33,7 @@ const FORWARDED_HEADERS = [
   'x-accepted-github-permissions',
 ];
 
-type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 type Segment = string | ((value: string) => boolean);
 
 interface Route {
@@ -47,7 +47,11 @@ const repository = (value: string) => /^[A-Za-z0-9._-]{1,100}$/.test(value) && v
 const automationId = (value: string) =>
   /^[A-Za-z0-9_-]{1,128}$/.test(value) && !RESERVED_AUTOMATION_PATHS.has(value);
 
+const rulesetId = (value: string) => /^[0-9]{1,12}$/.test(value);
+
 const LIST_QUERY = ['per_page', 'page', 'before', 'after'];
+/** The one branch name the app asks about: any name under copilot/ shows the rules for the cloud agent's branches. */
+const COPILOT_BRANCH_PROBE = 'copilot%2Fautomation-console-check';
 
 /** Every GitHub API route the app may call. Anything else is rejected before leaving this machine. */
 const ROUTES: readonly Route[] = [
@@ -68,6 +72,10 @@ const ROUTES: readonly Route[] = [
     segments: ['agents', 'repos', account, repository, 'automations', automationId],
   },
   { methods: ['POST'], segments: ['agents', 'repos', account, repository, 'automations', automationId, 'tasks'] },
+  { methods: ['GET'], segments: ['repos', account, repository, 'branches'], query: [...LIST_QUERY, 'protected'] },
+  { methods: ['GET'], segments: ['repos', account, repository, 'rules', 'branches', COPILOT_BRANCH_PROBE], query: LIST_QUERY },
+  { methods: ['GET', 'PUT'], segments: ['repos', account, repository, 'rulesets', rulesetId] },
+  { methods: ['GET', 'PUT'], segments: ['orgs', account, 'rulesets', rulesetId] },
 ];
 
 export type ProxyDecision =
@@ -235,7 +243,7 @@ export function createGitHubProxy(fetchImpl: FetchLike = fetch) {
       }
 
       let body: string | undefined;
-      if (target.method === 'POST' || target.method === 'PATCH') {
+      if (target.method === 'POST' || target.method === 'PATCH' || target.method === 'PUT') {
         const parsed = await readJsonBody(request);
         if (!parsed.ok) return sendJson(response, parsed.status, parsed.message);
         body = parsed.body;

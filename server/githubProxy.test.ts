@@ -22,6 +22,15 @@ describe('resolveTarget', () => {
     });
     expect(resolveTarget('DELETE', '/api/github/repos/octo-org/app')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('PUT', '/api/github/agents/repos/octo-org/app/automations')).toMatchObject({ ok: false, status: 405 });
+    expect(resolveTarget('GET', '/api/github/repos/octo-org/app/branches?protected=true&per_page=1')).toMatchObject({ ok: true });
+    expect(resolveTarget('GET', '/api/github/repos/octo-org/app/rules/branches/copilot%2Fautomation-console-check')).toMatchObject({
+      ok: true,
+    });
+    expect(resolveTarget('GET', '/api/github/repos/octo-org/app/rules/branches/main')).toMatchObject({ ok: false, status: 404 });
+    expect(resolveTarget('PUT', '/api/github/repos/octo-org/app/rulesets/42')).toMatchObject({ ok: true, method: 'PUT' });
+    expect(resolveTarget('PUT', '/api/github/orgs/octo-org/rulesets/42')).toMatchObject({ ok: true, method: 'PUT' });
+    expect(resolveTarget('DELETE', '/api/github/repos/octo-org/app/rulesets/42')).toMatchObject({ ok: false, status: 405 });
+    expect(resolveTarget('PUT', '/api/github/repos/octo-org/app/rulesets/main')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('PATCH', '/api/github/agents/repos/octo-org/app/automations/available-tools')).toMatchObject({
       ok: false,
     });

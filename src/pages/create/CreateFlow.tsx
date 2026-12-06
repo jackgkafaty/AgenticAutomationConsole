@@ -11,7 +11,9 @@ import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
 import { RunProgress } from '../../components/run/RunProgress';
 import { Button } from '../../components/ui/Button';
 import { Badge, Callout, Spinner } from '../../components/ui/Feedback';
+import { Checkbox, Switch } from '../../components/ui/Form';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
+import { newCopilotBypassOptions } from '../../lib/copilotBypass';
 import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/draft';
 import { repoEligibility } from '../../lib/eligibility';
 import { downloadText, plural, toCsv } from '../../lib/format';
@@ -24,6 +26,7 @@ import {
   checkRepositoryForCreate,
   type CreatePlanAction,
   type CreatePlanRow,
+  copilotBypassTask,
   createAutomationTask,
   quickPlanCreate,
 } from './plan';
@@ -50,7 +53,7 @@ function focusFirstProblem() {
 
 /** Leaving reports whether anything was created, so the automations list can refresh. */
 export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
-  const { session, repos, setBusy } = useSession();
+  const { session, repos, setBusy, protection } = useSession();
   const { client } = session;
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState(createEmptyDraft);
@@ -59,9 +62,14 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const check = useRepoCheck<CreatePlanRow>();
   const runner = useJobRunner();
   const models = useModelCatalog(client, session.org.login);
-  // Runs started over with "Create another" still count when leaving.
+  const [bypass, setBypass] = useState(false);
+  const [bypassOrganization, setBypassOrganization] = useState(false);
+  // Runs started over with "Create another" still count when leaving. A create whose bypass step failed still created.
   const [createdEarlier, setCreatedEarlier] = useState(false);
-  const exit = () => onExit(createdEarlier || runner.counts.succeeded > 0);
+  const createdNow = runner.state.items.some(
+    (item) => item.status === 'succeeded' || (item.status === 'failed' && item.resultId !== undefined),
+  );
+  const exit = () => onExit(createdEarlier || createdNow);
 
   const eligibleRepos = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible), [repos.repos]);
   // GitHub lists triggers and tools per repository, and they match across repositories. The first eligible repository
@@ -88,6 +96,27 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   }, [step]);
 
   const targets = () => repos.repos.filter((repo) => selected.has(repo.id));
+  const selectedRepos = useMemo(() => repos.repos.filter((repo) => selected.has(repo.id)), [repos.repos, selected]);
+
+  // Review checks the selected repositories' branch protection in the background, to offer the Copilot bypass.
+  const { ensure: ensureProtection, statuses: protectionStatuses } = protection;
+  useEffect(() => {
+    if (step !== 2) return undefined;
+    const cancel = ensureProtection(selectedRepos);
+    return cancel;
+  }, [step, ensureProtection, selectedRepos]);
+  const protectionCounts = useMemo(() => {
+    const counts = { protected: 0, checking: 0, unknown: 0 };
+    for (const repo of selectedRepos) {
+      const status = protectionStatuses.get(repo.id);
+      if (status === 'yes') counts.protected += 1;
+      else if (status === 'unknown') counts.unknown += 1;
+      else if (status !== 'no') counts.checking += 1;
+    }
+    return counts;
+  }, [selectedRepos, protectionStatuses]);
+  const bypassAvailable = protectionCounts.protected > 0 || protectionCounts.unknown > 0;
+  const bypassOn = bypass && bypassAvailable;
   const source = sourceFullName ?? '';
   const checkOne = (repo: Repository, call: Parameters<typeof checkRepositoryForCreate>[4]) =>
     checkRepositoryForCreate(client, repo, draft, source, call);
@@ -128,10 +157,19 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const creates = planRows.filter((row) => row.action === 'create');
   const skipped = planRows.length - creates.length;
   const planReady = check.state.status === 'ready';
+  // Where the automation already exists, the bypass still applies to repositories with branch protection.
+  const bypassOnly = bypassOn
+    ? planRows.filter((row) => row.action === 'exists' && protectionStatuses.get(row.repo.id) !== 'no')
+    : [];
+  const deployable = creates.length + bypassOnly.length;
 
   const deploy = () => {
-    if (!planReady || creates.length === 0) return;
-    const tasks = creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type));
+    if (!planReady || deployable === 0) return;
+    const options = bypassOn ? newCopilotBypassOptions(bypassOrganization) : undefined;
+    const tasks = [
+      ...creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type, options)),
+      ...(options ? bypassOnly.map((row) => copilotBypassTask(client, row.repo, row.existingId, options)) : []),
+    ];
     setStep(3);
     void runner.start(tasks);
   };
@@ -139,7 +177,8 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const exportReport = () => {
     const rows: string[][] = [['Repository', 'Result', 'Details', 'Automation ID']];
     for (const item of runner.state.items) rows.push([item.label, humanize(item.status), item.detail ?? '', item.resultId ?? '']);
-    for (const row of planRows.filter((entry) => entry.action !== 'create')) {
+    const attempted = new Set(runner.state.items.map((item) => item.key));
+    for (const row of planRows.filter((entry) => !attempted.has(entry.repo.full_name))) {
       rows.push([row.repo.full_name, `Not deployed: ${PLAN_LABELS[row.action]}`, row.detail, row.existingId ?? '']);
     }
     const slug = draft.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'automation';
@@ -147,7 +186,9 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   };
 
   const startOver = () => {
-    if (runner.counts.succeeded > 0) setCreatedEarlier(true);
+    if (createdNow) setCreatedEarlier(true);
+    setBypass(false);
+    setBypassOrganization(false);
     runner.reset();
     check.reset();
     setDraft(createEmptyDraft());
@@ -257,6 +298,45 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
               </div>
             </Panel>
 
+            {bypassAvailable || protectionCounts.checking > 0 ? (
+              <Panel
+                title="Branch protection"
+                description={
+                  <>
+                    {plural(protectionCounts.protected, 'selected repository has', 'selected repositories have')} branch
+                    protection
+                    {protectionCounts.checking > 0 ? ` · checking ${protectionCounts.checking.toLocaleString()} more` : ''}
+                    {protectionCounts.unknown > 0 ? ` · ${protectionCounts.unknown.toLocaleString()} couldn’t be checked` : ''}.
+                  </>
+                }
+              >
+                {bypassAvailable ? (
+                  <>
+                    <Switch
+                      checked={bypass}
+                      onChange={setBypass}
+                      label="Add Copilot cloud agent to the bypass list"
+                      description="Rules such as required signed commits can stop Copilot from pushing its copilot/ branches. While deploying, each repository’s rulesets that apply to those branches get Copilot cloud agent added to their bypass list. Everyone else’s rules stay the same. Needs admin access to each repository."
+                    />
+                    {bypass ? (
+                      <>
+                        <Checkbox
+                          checked={bypassOrganization}
+                          onChange={setBypassOrganization}
+                          label="Also change organization rulesets"
+                          description="An organization ruleset covers every repository it targets, so Copilot can bypass it in all of them. Needs organization owner access."
+                        />
+                        <Callout tone="info">
+                          Classic branch protection rules can’t exempt Copilot, and enterprise rulesets can only be changed by an
+                          enterprise owner. The results say what changed in each repository.
+                        </Callout>
+                      </>
+                    ) : null}
+                  </>
+                ) : null}
+              </Panel>
+            ) : null}
+
             <RepoCheckStatus
               state={check.state}
               total={selected.size}
@@ -291,7 +371,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
           <ActionBar
             info={
               planReady
-                ? `${plural(creates.length, 'automation')} to create${skipped > 0 ? ` · ${plural(skipped, 'repository', 'repositories')} skipped` : ''}`
+                ? `${plural(creates.length, 'automation')} to create${skipped > 0 ? ` · ${plural(skipped, 'repository', 'repositories')} skipped` : ''}${bypassOn ? ' · Copilot added to bypass lists' : ''}`
                 : check.state.status === 'quick' || check.state.status === 'full'
                   ? 'Checking repositories…'
                   : null
@@ -310,7 +390,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
             <Button
               variant="primary"
               icon={<RocketIcon size={16} />}
-              disabled={!planReady || creates.length === 0}
+              disabled={!planReady || deployable === 0}
               onClick={deploy}
             >
               Deploy

@@ -134,6 +134,29 @@ export interface ToolCatalog {
   mcp_servers: McpServer[];
 }
 
+/** One active rule that applies to a branch, and the ruleset it comes from. */
+export interface BranchRule {
+  type: string;
+  ruleset_source_type?: 'Repository' | 'Organization' | 'Enterprise';
+  ruleset_source?: string;
+  ruleset_id?: number;
+}
+
+export interface BypassActor {
+  actor_id: number | null;
+  actor_type: string;
+  bypass_mode?: string;
+}
+
+export interface Ruleset {
+  id: number;
+  name: string;
+  target?: string;
+  enforcement?: string;
+  /** Only returned when the caller has write access to the ruleset. */
+  bypass_actors?: BypassActor[];
+}
+
 export type ModelPolicyState = 'enabled' | 'disabled' | 'delegate_to_default' | 'unconfigured';
 
 export interface ModelPolicies {

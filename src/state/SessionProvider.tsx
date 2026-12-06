@@ -4,6 +4,7 @@ import { describeError } from '../api/errors';
 import { listOrgRepositories } from '../api/github';
 import type { Repository } from '../api/types';
 import { type RepoState, type Session, SessionContext } from './session';
+import { useBranchProtection } from './useBranchProtection';
 
 const LOADING: RepoState = { status: 'loading', repos: [], page: 0 };
 
@@ -19,6 +20,7 @@ export function SessionProvider({
 }) {
   const [repos, setRepos] = useState<RepoState>(LOADING);
   const [reloadKey, setReloadKey] = useState(0);
+  const protection = useBranchProtection(session.client);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,6 +57,9 @@ export function SessionProvider({
     setReloadKey((key) => key + 1);
   }, []);
 
-  const value = useMemo(() => ({ session, repos, reloadRepos, setBusy }), [session, repos, reloadRepos, setBusy]);
+  const value = useMemo(
+    () => ({ session, repos, reloadRepos, protection, setBusy }),
+    [session, repos, reloadRepos, protection, setBusy],
+  );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }

@@ -1,9 +1,10 @@
-import { LinkExternalIcon, LockIcon, RepoIcon, SearchIcon, SyncIcon } from '@primer/octicons-react';
+import { LinkExternalIcon, LockIcon, RepoIcon, SearchIcon, ShieldCheckIcon, SyncIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Repository } from '../../api/types';
 import { accessLabel, repoEligibility, visibilityOf } from '../../lib/eligibility';
 import { cx, plural, relativeTime } from '../../lib/format';
 import { useSession } from '../../state/session';
+import type { ProtectionStatus } from '../../state/useBranchProtection';
 import { Button } from '../ui/Button';
 import { Badge, Callout, EmptyState, Skeleton, Spinner } from '../ui/Feedback';
 import { SearchInput, Segmented } from '../ui/Form';
@@ -41,6 +42,31 @@ function PageCheckbox({
   );
 }
 
+/** Yes when any branch is protected, by a classic branch protection rule or a ruleset. */
+function ProtectionCell({ status }: { status: ProtectionStatus | undefined }) {
+  if (status === 'yes') {
+    return (
+      <span className={styles.protectedYes}>
+        <ShieldCheckIcon size={16} aria-hidden="true" />
+        Yes
+      </span>
+    );
+  }
+  if (status === 'no') return <span className={styles.protectedNo}>No</span>;
+  if (status === 'unknown') {
+    return (
+      <span className={styles.reason} title="Couldn’t read this repository’s branches. The token needs Contents read access.">
+        Unknown
+      </span>
+    );
+  }
+  return (
+    <span role="status" aria-label="Checking branch protection">
+      <Skeleton width="2.5rem" />
+    </span>
+  );
+}
+
 const NO_SELECTION: ReadonlySet<number> = new Set();
 
 /** Lists every repository the token can see in the organization, 50 per page. `view` mode only lists them. */
@@ -54,7 +80,8 @@ export function RepoPicker({
   onChange?: (next: Set<number>) => void;
 }) {
   const selectable = mode !== 'view';
-  const { repos, reloadRepos, session } = useSession();
+  const { repos, reloadRepos, session, protection } = useSession();
+  const { ensure: ensureProtection } = protection;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(mode === 'single' ? 'eligible' : 'all');
   const [page, setPage] = useState(1);
@@ -93,7 +120,15 @@ export function RepoPicker({
 
   const pageCount = Math.max(1, Math.ceil(visible.length / REPOS_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
-  const rows = visible.slice((currentPage - 1) * REPOS_PER_PAGE, currentPage * REPOS_PER_PAGE);
+  const rows = useMemo(
+    () => visible.slice((currentPage - 1) * REPOS_PER_PAGE, currentPage * REPOS_PER_PAGE),
+    [visible, currentPage],
+  );
+  // Only the rows on screen are checked; turning the page drops checks that haven't started.
+  useEffect(() => {
+    const cancel = ensureProtection(rows);
+    return cancel;
+  }, [ensureProtection, rows]);
   const pageEligible = rows.filter(isEligible);
   const pageSelected = pageEligible.filter((repo) => selected.has(repo.id)).length;
   const loading = repos.status === 'loading';
@@ -225,6 +260,7 @@ export function RepoPicker({
               <th scope="col">Visibility</th>
               <th scope="col">Your access</th>
               <th scope="col">Last push</th>
+              <th scope="col">Branch protection</th>
               <th scope="col">Eligibility</th>
             </tr>
           </thead>
@@ -276,6 +312,9 @@ export function RepoPicker({
                   </td>
                   <td className={styles.nowrap}>{accessLabel(repo)}</td>
                   <td className={styles.nowrap}>{relativeTime(repo.pushed_at)}</td>
+                  <td className={styles.nowrap}>
+                    <ProtectionCell status={protection.statuses.get(repo.id)} />
+                  </td>
                   <td>{eligible ? <span className={styles.eligible}>Eligible</span> : <span className={styles.reason}>{status?.reason}</span>}</td>
                 </tr>
               );
@@ -295,6 +334,9 @@ export function RepoPicker({
                     </td>
                     <td>
                       <Skeleton width="5rem" />
+                    </td>
+                    <td>
+                      <Skeleton width="2.5rem" />
                     </td>
                     <td>
                       <Skeleton width="4rem" />

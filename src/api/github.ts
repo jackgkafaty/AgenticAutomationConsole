@@ -7,10 +7,13 @@ import type {
   AutomationPayload,
   AutomationRun,
   AutomationType,
+  BranchRule,
+  BypassActor,
   GitHubOrg,
   GitHubUser,
   ModelPolicies,
   Repository,
+  Ruleset,
   ToolCatalog,
   TriggerDefinition,
   TriggerField,
@@ -49,7 +52,7 @@ const numberList = (value: unknown): number[] | undefined =>
 
 function call<T>(
   client: GitHubClient,
-  method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
   options: CallOptions & { query?: Record<string, QueryValue>; body?: unknown } = {},
 ) {
@@ -285,6 +288,79 @@ export async function runAutomation(
   const data = response.data;
   if (!isRecord(data) || typeof data.task_id !== 'string') throw new UnexpectedResponseError('the automation run');
   return { task_id: data.task_id, automation_id: text(data.automation_id) || id, event: text(data.event) || 'manual' };
+}
+
+/** Whether any branch is protected, by a classic branch protection rule or a ruleset. */
+export async function hasProtectedBranch(client: GitHubClient, owner: string, repo: string, options: CallOptions = {}) {
+  const response = await call<unknown>(client, 'GET', `/repos/${enc(owner)}/${enc(repo)}/branches`, {
+    ...options,
+    query: { protected: true, per_page: 1 },
+  });
+  if (!Array.isArray(response.data)) throw new UnexpectedResponseError('the repository branches');
+  return response.data.length > 0;
+}
+
+/** The branch the cloud agent's rules are read for. Any name under copilot/ matches the agent's branches. */
+export const COPILOT_BRANCH_PROBE = 'copilot/automation-console-check';
+
+/** Every active rule that would apply to a branch, from repository, organization, and enterprise rulesets. */
+export function listBranchRules(client: GitHubClient, owner: string, repo: string, branch: string, options: CallOptions = {}) {
+  return paginate<BranchRule>(client, `/repos/${enc(owner)}/${enc(repo)}/rules/branches/${enc(branch)}`, {
+    ...options,
+    extract: (data) => {
+      if (!Array.isArray(data)) throw new UnexpectedResponseError('the branch rules');
+      return data.filter(isRecord).map((rule) => ({
+        type: text(rule.type),
+        ruleset_source_type: text(rule.ruleset_source_type) as BranchRule['ruleset_source_type'],
+        ruleset_source: text(rule.ruleset_source),
+        ruleset_id: optionalNumber(rule.ruleset_id),
+      }));
+    },
+  });
+}
+
+function assertRuleset(data: unknown): Ruleset {
+  if (!isRecord(data) || typeof data.id !== 'number' || typeof data.name !== 'string') {
+    throw new UnexpectedResponseError('the ruleset');
+  }
+  return {
+    id: data.id,
+    name: data.name,
+    target: text(data.target) || undefined,
+    enforcement: text(data.enforcement) || undefined,
+    bypass_actors: Array.isArray(data.bypass_actors)
+      ? data.bypass_actors.filter(isRecord).map((actor) => ({
+          actor_id: typeof actor.actor_id === 'number' ? actor.actor_id : null,
+          actor_type: text(actor.actor_type),
+          bypass_mode: text(actor.bypass_mode) || undefined,
+        }))
+      : undefined,
+  };
+}
+
+/** Where a ruleset lives: a repository's own rulesets, or the organization's. */
+export type RulesetScope = { kind: 'repository'; owner: string; repo: string } | { kind: 'organization'; org: string };
+
+const rulesetPath = (scope: RulesetScope, id: number) =>
+  scope.kind === 'repository'
+    ? `/repos/${enc(scope.owner)}/${enc(scope.repo)}/rulesets/${id}`
+    : `/orgs/${enc(scope.org)}/rulesets/${id}`;
+
+export async function getRuleset(client: GitHubClient, scope: RulesetScope, id: number, options: CallOptions = {}) {
+  const response = await call<unknown>(client, 'GET', rulesetPath(scope, id), options);
+  return assertRuleset(response.data);
+}
+
+/** Replaces a ruleset's bypass list and leaves the rest of the ruleset as it is. */
+export async function setRulesetBypassActors(
+  client: GitHubClient,
+  scope: RulesetScope,
+  id: number,
+  actors: readonly BypassActor[],
+  options: CallOptions = {},
+) {
+  const response = await call<unknown>(client, 'PUT', rulesetPath(scope, id), { ...options, body: { bypass_actors: actors } });
+  return assertRuleset(response.data);
 }
 
 function normalizeSchema(schema: Record<string, unknown>): TriggerFieldSchema {

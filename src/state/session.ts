@@ -1,6 +1,7 @@
 import { createContext, useContext } from 'react';
 import type { GitHubClient } from '../api/client';
 import type { GitHubOrg, GitHubUser, Repository } from '../api/types';
+import type { BranchProtection } from './useBranchProtection';
 
 export type TokenKind = 'fine-grained' | 'classic' | 'oauth' | 'github-app' | 'unknown';
 
@@ -41,6 +42,8 @@ export interface SessionContextValue {
   session: Session;
   repos: RepoState;
   reloadRepos: () => void;
+  /** Which repositories have branch protection, checked as they're shown. */
+  protection: BranchProtection;
   /** Marks a bulk run as active so the app blocks navigation away from it. */
   setBusy: (busy: boolean) => void;
 }
