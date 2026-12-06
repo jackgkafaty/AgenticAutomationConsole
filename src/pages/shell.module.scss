@@ -428,6 +428,8 @@
     height: calc(100vh - var(--cp-header-height));
     padding: $space-4 $space-3 $space-3;
     overflow-y: auto;
+    // Scrolling the sidebar to its end shouldn't carry on into the page.
+    overscroll-behavior: contain;
     border-right: 1px solid var(--cp-border);
     border-bottom: 0;
   }
