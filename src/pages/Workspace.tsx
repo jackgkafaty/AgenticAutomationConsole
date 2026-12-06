@@ -2,7 +2,6 @@ import {
   AgentIcon,
   HomeIcon,
   ListUnorderedIcon,
-  PlusIcon,
   RepoIcon,
   SidebarCollapseIcon,
   SidebarExpandIcon,
@@ -77,7 +76,8 @@ export function Workspace({
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(savedCollapsed);
   const area = route.page === 'overview' ? 'overview' : 'automations';
-  const onList = route.page === 'automations' || route.page === 'edit' || route.page === 'run' || route.page === 'delete';
+  // Creating, editing, running, and deleting all start from the list, so it stays the current sidebar item.
+  const onList = route.page !== 'overview' && route.page !== 'repositories';
   const missingRepoScope = session.oauthScopes !== null && session.tokenKind === 'classic' && !session.oauthScopes.includes('repo');
 
   const go = (next: Route) => {
@@ -161,7 +161,6 @@ export function Workspace({
           <nav className={cx(styles.sidebar, collapsed && styles.sidebarCollapsed)} aria-label="Agent Automation">
             <ul className={styles.navList}>
               {navItem('View automations', <ListUnorderedIcon size={16} />, onList, toList, inventory.items.length)}
-              {navItem('Create automation', <PlusIcon size={16} />, route.page === 'create', () => go({ page: 'create' }))}
               {navItem(
                 'Repositories',
                 <RepoIcon size={16} />,
