@@ -1,0 +1,13 @@
+# Build context for Container/Dockerfile (BuildKit reads the ignore file named after the Dockerfile, next to it).
+# Only the app's sources go in: dependencies are installed fresh from package-lock.json inside the image.
+**/node_modules
+dist
+.git
+.github
+Container
+**/*.tsbuildinfo
+**/*.log
+**/.DS_Store
+.vscode
+.idea
+coverage

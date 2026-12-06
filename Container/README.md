@@ -1,0 +1,73 @@
+# Container
+
+Runs the Agentic Automation Console with Docker and nothing else: no Node.js, no `npm install`, no build step. The app is unchanged: the image holds the same production build served by the same `vite preview` server, with the app's own GitHub API proxy and security headers.
+
+## Run it
+
+Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) (or Docker Engine on Linux), then run:
+
+```sh
+docker run --rm -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
+```
+
+Open <http://127.0.0.1:4173> and connect with your organization and token, as usual. Stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+
+The same command works in Windows PowerShell, macOS Terminal, and Linux shells.
+
+- **Windows:** Docker Desktop must run Linux containers, its default with the WSL 2 backend. If Docker Desktop is set to Windows containers, choose **Switch to Linux containers** from its tray icon.
+- **Platforms:** the image is published for `linux/amd64` (Windows PCs, Intel Macs, most Linux machines) and `linux/arm64` (Apple silicon Macs, Windows on Arm, Arm Linux). Docker picks the right one automatically.
+- **A different port:** change only the first number, for example `-p 127.0.0.1:8080:4173`, then open <http://127.0.0.1:8080>.
+- **Updating:** `docker pull ghcr.io/jackgkafaty/agentic-automation-console:latest`, then run it again.
+
+### Why `127.0.0.1`
+
+The app's local server relays your token to `api.github.com`. Publishing the port on `127.0.0.1` keeps it reachable only from your own computer, the same as running the app without a container. Open it as `127.0.0.1` or `localhost`: the app's proxy refuses requests addressed to any other host name.
+
+The container keeps nothing. Your token stays in the browser tab's memory, and the container runs as an unprivileged user.
+
+## Build it yourself
+
+From the repository root:
+
+```sh
+docker build -f Container/Dockerfile -t agentic-automation-console .
+docker run --rm -p 127.0.0.1:4173:4173 agentic-automation-console
+```
+
+The build installs the exact versions in `package-lock.json` from the public npm registry (`registry.npmjs.org`). If a company policy blocks it, use the published image above: GitHub builds it, so running it needs no access to npm at all.
+
+To build locally anyway, go through your company's npm mirror by passing the npm settings file that names it as a build secret. It's used only during the install and isn't stored in the image. `npm config get userconfig` and `npm config get globalconfig` show which files your npm uses:
+
+```sh
+# macOS and Linux
+docker build --secret id=npmrc,src="$(npm config get globalconfig)" -f Container/Dockerfile -t agentic-automation-console .
+```
+
+```powershell
+# Windows PowerShell
+docker build --secret id=npmrc,src="$(npm config get globalconfig)" -f Container/Dockerfile -t agentic-automation-console .
+```
+
+The mirror must carry every package version in the lockfile.
+
+## How it's published
+
+[`.github/workflows/container.yml`](../.github/workflows/container.yml) builds the image for both platforms and publishes it to GitHub Container Registry (workflows have to live in `.github/workflows`; everything else is in this folder). It runs when the app or the container files change on `main`, for version tags, and on demand from the **Actions** tab. Pull requests build the image without publishing it.
+
+| Tag | Published for |
+| --- | --- |
+| `latest` | Every change on `main` |
+| `sha-<commit>` | Every published build, to pin an exact version |
+| `1.2.3` and `1.2` | Tags such as `v1.2.3` |
+
+Each image carries build provenance and a software bill of materials.
+
+The first time the workflow publishes, check the package's visibility under **Packages** on GitHub. If it's private, open the package's settings and change its visibility to public so anyone can pull it without signing in.
+
+## Files
+
+| File | Purpose |
+| --- | --- |
+| `Dockerfile` | Builds the app, installs the locked packages for the image's platform, and runs `vite preview` on port 4173. |
+| `Dockerfile.dockerignore` | Keeps `node_modules`, `dist`, and Git data out of the build. |
+| `README.md` | This guide. |
