@@ -1,6 +1,6 @@
-import { GitHubApiError, isAbortError, sleep } from './client';
+import { GitHubApiError, isAbortError, rateLimitDelay, sleep } from './client';
 
-export { sleep };
+export { rateLimitDelay, sleep };
 
 export interface RetryOptions {
   /** Aborting this signal cancels a pending wait. */
@@ -8,14 +8,6 @@ export interface RetryOptions {
   maxRetries?: number;
   /** Called with the wait deadline (epoch ms) before waiting, and with `null` afterwards. */
   onWait?: (until: number | null, reason: string) => void;
-}
-
-/** Follows GitHub's guidance: honor retry-after, then the reset time, then back off exponentially from a minute. */
-export function rateLimitDelay(error: GitHubApiError, attempt: number, now = Date.now()): number {
-  const { retryAfterSeconds, remaining, resetAt } = error.rateLimit;
-  if (retryAfterSeconds !== undefined) return retryAfterSeconds * 1000;
-  if (remaining === 0 && resetAt !== undefined) return Math.max(resetAt * 1000 - now, 0) + 1000;
-  return 60_000 * 2 ** attempt;
 }
 
 /** Retries an operation only when GitHub reports a primary or secondary rate limit. */

@@ -40,7 +40,6 @@ export type RunPhase = 'idle' | 'running' | 'paused' | 'review' | 'completed' | 
 export interface RunState {
   phase: RunPhase;
   items: JobItem[];
-  currentKey?: string;
   pauseRequested: boolean;
   stopRequested: boolean;
   wait: { until: number; reason: string } | null;
@@ -66,6 +65,7 @@ interface Control {
   stop: boolean;
   /** Set once the user chooses to continue past a rejected request, so similar rejections don't pause again. */
   reviewWaived: boolean;
+  /** Wakes every task slot waiting while paused. */
   resume: (() => void) | null;
   decide: ((proceed: boolean) => void) | null;
   /** Aborted by Stop. Cancels spacing and rate-limit waits, never an in-flight write. */
@@ -74,11 +74,21 @@ interface Control {
   lifetime: AbortController;
 }
 
+/** How many deletions or runs go to GitHub at once. The client's point budget keeps the overall pace within its limits. */
+export const PARALLEL_TASKS = 6;
+
+export interface JobRunnerOptions {
+  /** The least time between task starts. GitHub recommends a second between writes sent one at a time. */
+  minIntervalMs?: number;
+  /** How many tasks run at the same time. */
+  concurrency?: number;
+}
+
 /**
- * Runs mutations one at a time with at least `minIntervalMs` between requests, as GitHub recommends for writes.
- * Pause and Stop take effect between repositories so no write is interrupted midway.
+ * Runs mutations with up to `concurrency` in flight and at least `minIntervalMs` between starts. Pause, Stop, and a
+ * rejected request hold back the next task; a write that's already on its way is never interrupted.
  */
-export function useJobRunner(minIntervalMs = 1000) {
+export function useJobRunner({ minIntervalMs = 1000, concurrency = 1 }: JobRunnerOptions = {}) {
   const [state, setState] = useState<RunState>(INITIAL);
   const control = useRef<Control>({
     pause: false,
@@ -120,7 +130,6 @@ export function useJobRunner(minIntervalMs = 1000) {
         setState((previous) => ({
           ...previous,
           phase,
-          currentKey: undefined,
           wait: null,
           review: null,
           pauseRequested: false,
@@ -134,72 +143,102 @@ export function useJobRunner(minIntervalMs = 1000) {
       const onWait = (until: number | null, reason: string) =>
         setState((previous) => ({ ...previous, wait: until ? { until, reason } : null }));
 
-      let lastStart = 0;
-      for (let index = 0; index < tasks.length; index += 1) {
-        const task = tasks[index] as JobTask;
-        try {
-          await sleep(lastStart + minIntervalMs - Date.now(), c.waits.signal);
-        } catch {
-          finish('stopped', 'Stopped before all repositories were processed.');
-          return;
-        }
-        if (c.pause && !c.stop) {
-          setState((previous) => ({ ...previous, phase: 'paused', currentKey: undefined, pauseRequested: false }));
-          await new Promise<void>((resolve) => {
-            c.resume = resolve;
-          });
-          c.resume = null;
-        }
-        if (c.stop || lifetime.aborted) {
-          finish('stopped', 'Stopped before all repositories were processed.');
-          return;
-        }
+      let next = 0;
+      let nextStart = 0;
+      let running = 0;
+      let halt: string | undefined;
+      let review: Promise<boolean> | null = null;
+      const sleepers: (() => void)[] = [];
+      c.resume = () => {
+        for (const wake of sleepers.splice(0)) wake();
+      };
+      const halted = (reason: string) => {
+        halt ??= reason;
+        c.resume?.();
+      };
+      lifetime.addEventListener('abort', () => c.resume?.(), { once: true });
 
-        lastStart = Date.now();
-        setState((previous) => ({ ...previous, phase: 'running', currentKey: task.key }));
-        patch(task.key, { status: 'running', detail: undefined });
-
-        let result: TaskResult;
-        try {
-          result = await task.run({ signal: lifetime, waitSignal: c.waits.signal, onWait });
-        } catch (error) {
-          result = isAbortError(error)
-            ? { status: 'skipped', detail: 'Stopped before this repository was processed.' }
-            : { status: 'failed', detail: describeError(error) };
-        }
-        patch(task.key, {
-          status: result.status,
-          detail: result.detail,
-          href: result.href ?? task.href,
-          resultId: result.resultId,
+      // One rejection pauses every slot until the user decides, however many tasks are in flight.
+      const openReview = (label: string, message: string) => {
+        if (review) return;
+        review = new Promise<boolean>((resolve) => {
+          c.decide = resolve;
         });
-
-        if (result.halt === 'stop') {
-          finish('stopped', result.detail);
-          return;
-        }
-        if (result.halt === 'review' && !c.reviewWaived && index < tasks.length - 1 && !c.stop) {
-          setState((previous) => ({
-            ...previous,
-            phase: 'review',
-            currentKey: undefined,
-            review: { label: task.label, message: result.detail ?? '' },
-          }));
-          const proceed = await new Promise<boolean>((resolve) => {
-            c.decide = resolve;
-          });
+        setState((previous) => ({ ...previous, phase: 'review', review: { label, message } }));
+        void review.then((proceed) => {
           c.decide = null;
+          review = null;
           c.reviewWaived = proceed;
-          setState((previous) => ({ ...previous, phase: 'running', review: null }));
-          if (!proceed) {
-            finish('stopped', 'Stopped after GitHub rejected a request.');
-            return;
+          if (!proceed && !c.stop) halted('Stopped after GitHub rejected a request.');
+          setState((previous) => ({ ...previous, phase: proceed ? 'running' : previous.phase, review: null }));
+        });
+      };
+
+      /** Holds a slot while paused or awaiting a decision. False once no further task should start. */
+      const ready = async (): Promise<boolean> => {
+        for (;;) {
+          if (c.stop || lifetime.aborted || halt !== undefined || next >= tasks.length) return false;
+          if (review) {
+            if (!(await review)) return false;
+          } else if (c.pause) {
+            if (running === 0) setState((previous) => ({ ...previous, phase: 'paused', pauseRequested: false }));
+            await new Promise<void>((resolve) => sleepers.push(resolve));
+          } else {
+            return true;
           }
         }
-      }
-      finish('completed');
+      };
+
+      const slot = async () => {
+        while (await ready()) {
+          if (minIntervalMs > 0) {
+            const at = Math.max(Date.now(), nextStart);
+            nextStart = at + minIntervalMs;
+            try {
+              await sleep(at - Date.now(), c.waits.signal);
+            } catch {
+              return;
+            }
+            if (!(await ready())) return;
+          }
+          const task = tasks[next];
+          if (!task) return;
+          next += 1;
+          running += 1;
+          patch(task.key, { status: 'running', detail: undefined });
+
+          let result: TaskResult;
+          try {
+            result = await task.run({ signal: lifetime, waitSignal: c.waits.signal, onWait });
+          } catch (error) {
+            result = isAbortError(error)
+              ? { status: 'skipped', detail: 'Stopped before this repository was processed.' }
+              : { status: 'failed', detail: describeError(error) };
+          }
+          running -= 1;
+          patch(task.key, {
+            status: result.status,
+            detail: result.detail,
+            href: result.href ?? task.href,
+            resultId: result.resultId,
+          });
+
+          if (result.halt === 'stop') {
+            halted(result.detail ?? 'Stopped.');
+            c.decide?.(false);
+          } else if (result.halt === 'review' && !c.reviewWaived && !c.stop && next < tasks.length) {
+            openReview(task.label, result.detail ?? '');
+          }
+        }
+      };
+
+      await Promise.all(Array.from({ length: Math.max(1, Math.min(concurrency, tasks.length)) }, slot));
+      c.resume = null;
+      if (halt !== undefined) finish('stopped', halt);
+      else if (next < tasks.length) finish('stopped', 'Stopped before all repositories were processed.');
+      else finish('completed');
     },
-    [minIntervalMs],
+    [minIntervalMs, concurrency],
   );
 
   const pause = useCallback(() => {
@@ -242,7 +281,7 @@ export function useJobRunner(minIntervalMs = 1000) {
   }, [state.items]);
 
   const isActive = state.phase === 'running' || state.phase === 'paused' || state.phase === 'review';
-  return { state, counts, isActive, start, pause, resume, stop, continueAfterReview, reset };
+  return { state, counts, isActive, concurrency, start, pause, resume, stop, continueAfterReview, reset };
 }
 
 export type JobRunner = ReturnType<typeof useJobRunner>;

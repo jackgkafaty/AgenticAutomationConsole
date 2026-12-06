@@ -8,6 +8,8 @@ export interface RequestOptions {
   query?: Record<string, QueryValue>;
   body?: unknown;
   signal?: AbortSignal;
+  /** Cancels waiting for a turn to send, before anything reaches GitHub. Defaults to `signal`. */
+  waitSignal?: AbortSignal;
 }
 
 export interface ApiResponse<T> {
@@ -110,6 +112,14 @@ export function isAbortError(error: unknown): boolean {
   return (error instanceof DOMException || error instanceof Error) && error.name === 'AbortError';
 }
 
+/** Follows GitHub's guidance: honor retry-after, then the reset time, then back off exponentially from a minute. */
+export function rateLimitDelay(error: GitHubApiError, attempt: number, now = Date.now()): number {
+  const { retryAfterSeconds, remaining, resetAt } = error.rateLimit;
+  if (retryAfterSeconds !== undefined) return retryAfterSeconds * 1000;
+  if (remaining === 0 && resetAt !== undefined) return Math.max(resetAt * 1000 - now, 0) + 1000;
+  return 60_000 * 2 ** attempt;
+}
+
 /** True when a request may have reached GitHub but its result is unknown. */
 export function isOutcomeUncertain(error: unknown): boolean {
   if (error instanceof CompanionUnavailableError) return true;
@@ -153,29 +163,48 @@ export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * GitHub's secondary limit allows about 900 REST points per minute (a read costs 1, a write 5). Spacing request
- * starts to 12 per second keeps parallel checks fast while leaving headroom under that limit.
+ * GitHub's secondary rate limit allows 900 REST points a minute, where a read costs 1 point and a write 5. Requests
+ * share a budget of 12 points a second that can burst to 180, so no minute goes over 900: a small batch of parallel
+ * writes runs at full speed, and a big one settles at a pace GitHub accepts.
  */
-export const MAX_REQUESTS_PER_SECOND = 12;
+const POINTS_PER_SECOND = 12;
+const BURST_POINTS = 180;
+const WRITE_POINTS = 5;
+const MS_PER_POINT = 1000 / POINTS_PER_SECOND;
+const BURST_MS = BURST_POINTS * MS_PER_POINT;
+
+/** Reads cost a point each, so this is also the steady number of reads per second. */
+export const MAX_REQUESTS_PER_SECOND = POINTS_PER_SECOND;
 
 /** Calls GitHub through the local companion. The token lives only in this object's private field. */
 export class GitHubClient {
   readonly #token: string;
-  #nextSlot = 0;
+  /** When the point budget is used up to, in epoch milliseconds (the generic cell rate algorithm). */
+  #budgetUsedUntil = 0;
+  /** Set when GitHub reports a rate limit, so every request waits, not only the one that hit it. */
+  #pausedUntil = 0;
 
   constructor(token: string) {
     this.#token = token;
   }
 
-  async #throttle(signal?: AbortSignal): Promise<void> {
+  async #throttle(method: HttpMethod, signal?: AbortSignal): Promise<void> {
     const now = Date.now();
-    const start = Math.max(now, this.#nextSlot);
-    this.#nextSlot = start + 1000 / MAX_REQUESTS_PER_SECOND;
+    this.#budgetUsedUntil = Math.max(this.#budgetUsedUntil, now) + (method === 'GET' ? 1 : WRITE_POINTS) * MS_PER_POINT;
+    const start = Math.max(now, this.#pausedUntil, this.#budgetUsedUntil - BURST_MS);
     if (start > now) await sleep(start - now, signal);
+    // A rate limit reported while this request waited holds it too.
+    while (this.#pausedUntil > Date.now()) await sleep(this.#pausedUntil - Date.now(), signal);
+  }
+
+  #pauseAfterRateLimit(error: GitHubApiError) {
+    this.#pausedUntil = Math.max(this.#pausedUntil, Date.now() + rateLimitDelay(error, 0));
+    // Pick up again at the steady pace rather than with a fresh burst.
+    this.#budgetUsedUntil = Math.max(this.#budgetUsedUntil, this.#pausedUntil + BURST_MS);
   }
 
   async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-    await this.#throttle(options.signal);
+    await this.#throttle(method, options.waitSignal ?? options.signal);
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${this.#token}`,
@@ -206,7 +235,11 @@ export class GitHubClient {
     }
 
     const data = parseBody(text);
-    if (!response.ok) throw new GitHubApiError(response.status, response.headers, data);
+    if (!response.ok) {
+      const error = new GitHubApiError(response.status, response.headers, data);
+      if (error.isRateLimited && !error.fromCompanion) this.#pauseAfterRateLimit(error);
+      throw error;
+    }
     return { data: data as T, status: response.status, headers: response.headers };
   }
 }

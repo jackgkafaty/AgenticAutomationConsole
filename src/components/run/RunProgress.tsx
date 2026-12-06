@@ -8,7 +8,7 @@ import { Callout, ProgressBar, Spinner, StatusMark } from '../ui/Feedback';
 import { LedgerTable } from './LedgerTable';
 import styles from './Run.module.scss';
 
-/** Live progress for a serial bulk run, with pause, stop, review-on-error, and a per-repository ledger. */
+/** Live progress for a bulk run, with pause, stop, review-on-error, and a per-repository ledger. */
 export function RunProgress({
   runner,
   noun,
@@ -35,8 +35,9 @@ export function RunProgress({
   const startedAt = state.startedAt ?? now;
   const elapsed = Math.max(0, (state.finishedAt ?? now) - startedAt);
   const remaining = counts.total - counts.processed;
-  const perItem = counts.processed > 0 ? Math.max(elapsed / counts.processed, 1000) : 1500;
-  const current = state.items.find((item) => item.key === state.currentKey);
+  const parallel = runner.concurrency > 1;
+  const perItem = counts.processed > 0 ? elapsed / counts.processed : parallel ? 500 : 1500;
+  const inFlight = state.items.filter((item) => item.status === 'running');
   const problems = counts.failed + counts.uncertain;
 
   const headline =
@@ -104,10 +105,20 @@ export function RunProgress({
           ) : null}
         </ul>
 
-        {current && state.phase === 'running' ? (
+        {inFlight.length > 0 && state.phase === 'running' ? (
           <p className={styles.runNote}>
-            {activeVerb} in <span className={styles.current}>{current.label}</span>. Requests run one at a time,
-            at least a second apart.
+            {inFlight.length === 1 ? (
+              <>
+                {activeVerb} in <span className={styles.current}>{inFlight[0]?.label}</span>.
+              </>
+            ) : (
+              <>
+                {activeVerb} in {inFlight.length} repositories at once.
+              </>
+            )}{' '}
+            {parallel
+              ? `Up to ${runner.concurrency} run in parallel, paced to stay within GitHub’s rate limits.`
+              : 'Requests run one at a time, at least a second apart.'}
           </p>
         ) : null}
 
@@ -147,7 +158,7 @@ export function RunProgress({
         <div className={styles.runControls}>
           {state.phase === 'running' ? (
             <Button icon={<PauseIcon size={16} />} onClick={runner.pause} disabled={state.pauseRequested}>
-              {state.pauseRequested ? 'Pausing after this repository…' : 'Pause'}
+              {state.pauseRequested ? (parallel ? 'Pausing after the ones in progress…' : 'Pausing after this repository…') : 'Pause'}
             </Button>
           ) : null}
           {state.phase === 'paused' ? (

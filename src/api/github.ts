@@ -54,7 +54,13 @@ function call<T>(
   options: CallOptions & { query?: Record<string, QueryValue>; body?: unknown } = {},
 ) {
   return withRateLimitRetry(
-    () => client.request<T>(method, path, { query: options.query, body: options.body, signal: options.signal }),
+    () =>
+      client.request<T>(method, path, {
+        query: options.query,
+        body: options.body,
+        signal: options.signal,
+        waitSignal: options.waitSignal,
+      }),
     { signal: options.waitSignal ?? options.signal, onWait: options.onWait },
   );
 }
