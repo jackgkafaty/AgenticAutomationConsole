@@ -1,5 +1,20 @@
-import { AlertIcon, InfoIcon, PlusIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
-import { useId } from 'react';
+import {
+  AlertIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ClockIcon,
+  CommentDiscussionIcon,
+  GitPullRequestIcon,
+  InfoIcon,
+  IssueOpenedIcon,
+  PlayIcon,
+  PlusIcon,
+  ShieldIcon,
+  SyncIcon,
+  TrashIcon,
+  ZapIcon,
+} from '@primer/octicons-react';
+import { useId, useState } from 'react';
 import type { Automation, TriggerConfig, TriggerDefinition, TriggerField, TriggerValue } from '../../api/types';
 import { cx, localTimeFromUtc } from '../../lib/format';
 import {
@@ -12,6 +27,7 @@ import {
   isFieldApplicable,
   isPermissionField,
   REPO_LOCAL_FIELD,
+  SCHEDULE_TRIGGER,
   supportsTriggerPermissions,
   TRIGGER_CATEGORIES,
   triggerCategory,
@@ -47,16 +63,6 @@ function withoutKey(config: TriggerConfig, key: string): TriggerConfig {
 function enumOptions(field: TriggerField, options: DropdownOption[]): DropdownOption[] {
   return field.required ? options : [{ value: '', label: 'GitHub default' }, ...options];
 }
-
-const WRITE_SCOPE_OPTIONS: DropdownOption[] = [
-  { value: 'default', label: 'Only the item that started the run' },
-  { value: 'repository', label: 'Anything in this repository' },
-];
-
-const COPILOT_EVENT_OPTIONS: DropdownOption[] = [
-  { value: 'exclude', label: 'Ignore events Copilot creates' },
-  { value: 'include', label: 'Also run on events Copilot creates' },
-];
 
 function OptionalMark({ field }: { field: TriggerField }) {
   return field.required ? null : <span className={styles.optional}> (optional)</span>;
@@ -239,6 +245,41 @@ function TriggerFieldControl({
   );
 }
 
+function TriggerIcon({ id }: { id: string }) {
+  const category = triggerCategory(id);
+  const open = category === 'Issues' || category === 'Pull requests' || category === 'Discussions';
+  const icon =
+    category === 'Schedule' ? (
+      <ClockIcon size={16} />
+    ) : category === 'Issues' ? (
+      <IssueOpenedIcon size={16} />
+    ) : category === 'Pull requests' ? (
+      <GitPullRequestIcon size={16} />
+    ) : category === 'Discussions' ? (
+      <CommentDiscussionIcon size={16} />
+    ) : category === 'GitHub Actions' ? (
+      <PlayIcon size={16} />
+    ) : category === 'Security alerts' ? (
+      <ShieldIcon size={16} />
+    ) : (
+      <ZapIcon size={16} />
+    );
+  return (
+    <span className={cx(styles.triggerIcon, open && styles.triggerIconOpen)} aria-hidden="true">
+      {icon}
+    </span>
+  );
+}
+
+/** What a run's GitHub tools may change when limited to the trigger, in GitHub's wording. */
+function scopeTarget(triggerId: string): string {
+  if (triggerId.startsWith('pull_request')) return 'this pull request';
+  if (triggerId.startsWith('issue_comment')) return 'this issue or pull request';
+  if (triggerId.startsWith('issue') || triggerId.startsWith('sub_issue')) return 'this issue';
+  if (triggerId.startsWith('discussion')) return 'this discussion';
+  return 'the item that started the run';
+}
+
 function TriggerBlock({
   definition,
   config,
@@ -255,80 +296,103 @@ function TriggerBlock({
   automations: Automation[] | null;
 }) {
   const headingId = useId();
+  const fieldsId = useId();
   const setField = (fieldId: string, value: TriggerValue | undefined) => {
     if (value === undefined || isEmptyValue(value)) onChange(withoutKey(config, fieldId));
     else onChange({ ...config, [fieldId]: value });
   };
-  const fields = definition.fields.filter(
+  const applicable = definition.fields.filter(
     (field) => !isPermissionField(field.id) && isFieldApplicable(definition.id, field.id, config),
   );
-  const writeScope = definition.fields.find((field) => field.id === WRITE_SCOPE_FIELD);
-  const copilotEvents = definition.fields.find((field) => field.id === COPILOT_EVENTS_FIELD);
+  // A schedule's fields are its whole configuration; other triggers keep optional filters under "More options".
+  const isSchedule = definition.id === SCHEDULE_TRIGGER;
+  const primary = isSchedule ? applicable : applicable.filter((field) => field.required);
+  const optional = isSchedule ? [] : applicable.filter((field) => !field.required);
+  const [expanded, setExpanded] = useState(() => optional.some((field) => !isEmptyValue(config[field.id])));
+  const showOptional = expanded || optional.some((field) => errors[field.id]);
+  const permissions = supportsTriggerPermissions(definition.id);
+  const scopeOptions: DropdownOption[] = [
+    { value: 'repository', label: 'Anything in this repository' },
+    {
+      value: 'default',
+      label: `Only ${scopeTarget(definition.id)}`,
+      description: 'Plus issues and pull requests the run creates, but not ones from earlier runs.',
+    },
+  ];
+
+  const renderField = (field: TriggerField) => (
+    <TriggerFieldControl
+      key={field.id}
+      triggerId={definition.id}
+      field={field}
+      config={config}
+      error={errors[field.id]}
+      automations={automations}
+      onChange={(value) => setField(field.id, value)}
+    />
+  );
 
   return (
     <section className={styles.trigger} aria-labelledby={headingId}>
-      <header className={styles.triggerHeader}>
-        <div>
+      <div className={styles.triggerHeader}>
+        <TriggerIcon id={definition.id} />
+        <div className={styles.triggerHeading}>
           <h3 id={headingId} className={styles.triggerTitle}>
             {definition.title}
           </h3>
           {definition.description ? <p className={styles.triggerDescription}>{definition.description}</p> : null}
         </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          iconOnly
-          aria-label={`Remove the ${definition.title} trigger`}
-          icon={<TrashIcon size={16} />}
-          onClick={onRemove}
-        />
-      </header>
-      {fields.length > 0 ? (
-        <div className={styles.triggerFields}>
-          {fields.map((field) => (
-            <TriggerFieldControl
-              key={field.id}
-              triggerId={definition.id}
-              field={field}
-              config={config}
-              error={errors[field.id]}
-              automations={automations}
-              onChange={(value) => setField(field.id, value)}
-            />
-          ))}
+        <div className={styles.triggerActions}>
+          {optional.length > 0 ? (
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-expanded={showOptional}
+              aria-controls={fieldsId}
+              onClick={() => setExpanded(!showOptional)}
+            >
+              More options
+              {showOptional ? <ChevronUpIcon size={16} /> : <ChevronDownIcon size={16} />}
+            </Button>
+          ) : null}
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            aria-label={`Remove the ${definition.title} trigger`}
+            icon={<TrashIcon size={16} />}
+            onClick={onRemove}
+          />
         </div>
-      ) : (
-        <p className={styles.muted}>This trigger has no filters. It runs for every matching event.</p>
-      )}
-      {supportsTriggerPermissions(definition.id) ? (
-        <div className={styles.triggerPermissions}>
-          <p className={styles.permissionsHeading}>Run permissions</p>
-          <Field
-            label={writeScope?.label ?? 'Tools can change'}
-            hint="Applies to GitHub tools. Organization or repository policy may limit runs to the triggering item."
-          >
-            {(control) => (
-              <Dropdown
-                {...control}
-                options={WRITE_SCOPE_OPTIONS}
-                value={config[WRITE_SCOPE_FIELD] === 'repository' ? 'repository' : 'default'}
-                onChange={(next) => setField(WRITE_SCOPE_FIELD, next === 'repository' ? 'repository' : undefined)}
+      </div>
+      {primary.length > 0 || permissions || (showOptional && optional.length > 0) ? (
+        <div className={styles.triggerBody}>
+          {primary.length > 0 ? <div className={styles.triggerFields}>{primary.map(renderField)}</div> : null}
+          {permissions ? (
+            <>
+              <div className={styles.inlineControl}>
+                <span aria-hidden="true">Configured tools can change</span>
+                <Dropdown
+                  variant="button"
+                  aria-label="Configured tools can change"
+                  options={scopeOptions}
+                  value={config[WRITE_SCOPE_FIELD] === 'repository' ? 'repository' : 'default'}
+                  onChange={(next) => setField(WRITE_SCOPE_FIELD, next === 'repository' ? 'repository' : undefined)}
+                  menuWidth={304}
+                />
+              </div>
+              <Checkbox
+                checked={config[COPILOT_EVENTS_FIELD] === true}
+                onChange={(on) => setField(COPILOT_EVENTS_FIELD, on ? true : undefined)}
+                label="Include activity from Copilot in the cloud, including automations"
               />
-            )}
-          </Field>
-          <Field
-            label={copilotEvents?.label ?? 'Copilot activity'}
-            hint="Events from Copilot include other automations and Copilot sessions."
-          >
-            {(control) => (
-              <Dropdown
-                {...control}
-                options={COPILOT_EVENT_OPTIONS}
-                value={config[COPILOT_EVENTS_FIELD] === true ? 'include' : 'exclude'}
-                onChange={(next) => setField(COPILOT_EVENTS_FIELD, next === 'include' ? true : undefined)}
-              />
-            )}
-          </Field>
+            </>
+          ) : null}
+          {showOptional && optional.length > 0 ? (
+            <div id={fieldsId} className={styles.triggerFields}>
+              {optional.map(renderField)}
+            </div>
+          ) : null}
         </div>
       ) : null}
     </section>
@@ -349,18 +413,27 @@ function UnavailableTriggerBlock({
   const entries = Object.entries(config);
   return (
     <section className={cx(styles.trigger, flagged && styles.triggerFlagged)} aria-label={humanize(id)}>
-      <header className={styles.triggerHeader}>
-        <div>
+      <div className={styles.triggerHeader}>
+        <span className={styles.triggerIcon} aria-hidden="true">
+          <AlertIcon size={16} />
+        </span>
+        <div className={styles.triggerHeading}>
           <h3 className={styles.triggerTitle}>{humanize(id)}</h3>
-          <p className={styles.triggerDescription}>
-            <AlertIcon size={14} aria-hidden="true" /> GitHub doesn’t currently offer this trigger, so it can’t be
-            edited here.
-          </p>
+          <p className={styles.triggerDescription}>GitHub doesn’t currently offer this trigger, so it can’t be edited here.</p>
         </div>
-        <Button variant="ghost" size="sm" iconOnly aria-label={`Remove the ${humanize(id)} trigger`} icon={<TrashIcon size={16} />} onClick={onRemove} />
-      </header>
+        <div className={styles.triggerActions}>
+          <Button
+            variant="ghost"
+            size="sm"
+            iconOnly
+            aria-label={`Remove the ${humanize(id)} trigger`}
+            icon={<TrashIcon size={16} />}
+            onClick={onRemove}
+          />
+        </div>
+      </div>
       {entries.length > 0 ? (
-        <p className={styles.rawConfig}>
+        <p className={cx(styles.rawConfig, styles.triggerBody)}>
           {entries.map(([key, value]) => `${key}: ${formatTriggerValue(key, value)}`).join(' · ')}
         </p>
       ) : null}
@@ -467,6 +540,7 @@ export function TriggerEditor({
         </div>
       ) : null}
       {ready && selectedIds.length > 0 ? (
+        <div className={styles.triggerBox}>
         <ul className={styles.triggerList}>
           {selectedIds.map((id) => {
             const definition = definitions?.find((candidate) => candidate.id === id);
@@ -494,6 +568,11 @@ export function TriggerEditor({
             );
           })}
         </ul>
+          <p className={styles.triggerNote}>
+            <InfoIcon size={16} aria-hidden="true" />
+            Every automation can also be run manually from this console or through the API.
+          </p>
+        </div>
       ) : null}
     </section>
   );

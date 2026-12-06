@@ -143,7 +143,7 @@ export function Workspace({
           <div className={styles.tabRow}>
             <nav className={styles.underlineNav} aria-label="Console">
               {tab('overview', 'Overview', <HomeIcon size={16} />)}
-              {tab('automations', 'Automations', <AgentIcon size={16} />, inventory.items.length)}
+              {tab('automations', 'Agent Automation', <AgentIcon size={16} />, inventory.items.length)}
               {tab('repositories', 'Repositories', <RepoIcon size={16} />, repos.repos.length)}
             </nav>
             <ScanStatus inventory={inventory} />
@@ -159,7 +159,7 @@ export function Workspace({
         )}
       >
         {area === 'automations' ? (
-          <nav className={cx(styles.sidebar, collapsed && styles.sidebarCollapsed)} aria-label="Automations">
+          <nav className={cx(styles.sidebar, collapsed && styles.sidebarCollapsed)} aria-label="Agent Automation">
             <ul className={styles.navList}>
               {navItem('View automations', <ListUnorderedIcon size={16} />, onList, toList, inventory.items.length)}
               {navItem('Create automation', <PlusIcon size={16} />, route.page === 'create', () => go({ page: 'create' }))}

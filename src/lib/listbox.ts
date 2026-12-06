@@ -1,6 +1,10 @@
+import type { ReactNode } from 'react';
+
 export interface ListOption {
   value: string;
   label: string;
+  /** Shown before the label, such as a model provider's logo. */
+  icon?: ReactNode;
   description?: string;
   /** Options sharing a group render under one heading; keep each group contiguous. */
   group?: string;

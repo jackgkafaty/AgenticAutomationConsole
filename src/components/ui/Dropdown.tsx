@@ -364,7 +364,14 @@ export function Dropdown({
           {isSelected ? <CheckIcon size={16} /> : null}
         </span>
         <span className={styles.optionText}>
-          <span className={styles.optionLabel}>{option.label}</span>
+          <span className={styles.optionLabel}>
+            {option.icon ? (
+              <span className={styles.optionIcon} aria-hidden="true">
+                {option.icon}
+              </span>
+            ) : null}
+            {option.label}
+          </span>
           {option.description ? <span className={styles.optionDescription}>{option.description}</span> : null}
         </span>
         {option.hint ? <span className={styles.optionHint}>{option.hint}</span> : null}

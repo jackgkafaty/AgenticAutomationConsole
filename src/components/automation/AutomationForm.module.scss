@@ -15,48 +15,8 @@
   padding: $space-2 0;
 }
 
-.triggerList {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius);
-
-  &:empty {
-    display: none;
-  }
-
-  > li + li {
-    border-top: 1px solid var(--cp-border);
-  }
-}
-
-.trigger {
-  display: grid;
-  gap: $space-4;
-  padding: $space-4 $space-5 $space-5;
-}
-
 .triggerFlagged {
   background: var(--cp-danger-soft);
-}
-
-.triggerHeader {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: $space-3;
-}
-
-.triggerTitle {
-  font-size: $text-md;
-}
-
-.triggerDescription {
-  margin-top: 0.125rem;
-  color: var(--cp-text-muted);
 }
 
 .triggerFields {
@@ -69,27 +29,6 @@
 }
 
 .fieldWide {
-  @include from($bp-md) {
-    grid-column: 1 / -1;
-  }
-}
-
-.triggerPermissions {
-  display: grid;
-  gap: $space-4;
-  padding-top: $space-4;
-  border-top: 1px dashed var(--cp-border);
-
-  @include from($bp-md) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.permissionsHeading {
-  font-size: $text-sm;
-  font-weight: 600;
-  color: var(--cp-text-muted);
-
   @include from($bp-md) {
     grid-column: 1 / -1;
   }
@@ -334,4 +273,97 @@
 .modelNotice {
   font-size: $text-sm;
   color: var(--cp-text-muted);
+}
+
+// Triggers as GitHub shows them: one bordered box, a card per trigger, and a note along the bottom.
+.triggerBox {
+  overflow: hidden;
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+}
+
+.triggerList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li + li {
+    border-top: 1px solid var(--cp-border);
+  }
+}
+
+.trigger {
+  display: grid;
+  gap: $space-3;
+  padding: $space-4;
+}
+
+.triggerHeader {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: $space-3;
+}
+
+.triggerIcon {
+  display: inline-flex;
+  margin-top: 0.125rem;
+  color: var(--cp-text-muted);
+}
+
+.triggerIconOpen {
+  color: var(--cp-success);
+}
+
+.triggerHeading {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.triggerTitle {
+  font-size: $text-base;
+  font-weight: 600;
+}
+
+.triggerDescription {
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+}
+
+.triggerActions {
+  display: flex;
+  align-items: center;
+  gap: $space-1;
+  margin-top: -0.25rem;
+}
+
+// Settings sit under the title, lined up with it.
+.triggerBody {
+  display: grid;
+  gap: $space-3;
+  padding-left: calc(1rem + #{$space-3});
+}
+
+.inlineControl {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+  color: var(--cp-text-muted);
+}
+
+.triggerNote {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-3 $space-4;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  background: var(--cp-surface-soft);
+  border-top: 1px solid var(--cp-border);
+
+  svg {
+    flex: none;
+  }
 }

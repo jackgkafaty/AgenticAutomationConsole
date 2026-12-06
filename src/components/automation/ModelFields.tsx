@@ -2,6 +2,7 @@ import type { AutomationDraft } from '../../lib/draft';
 import { findModel, REASONING_LABELS, type ReasoningLevel, reasoningLabel } from '../../lib/models';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import styles from './AutomationForm.module.scss';
+import { ProviderLogo } from './ProviderLogo';
 import type { ModelCatalog } from './hooks';
 
 /** The model and reasoning effort as compact pickers along the bottom of the prompt box, as GitHub shows them. */
@@ -28,13 +29,18 @@ export function ModelPicker({
   // Grouping by provider keeps each provider's models together even if the catalog interleaves them.
   const providers = [...new Set(catalog.options.map((option) => option.provider))];
   const modelOptions: DropdownOption[] = [
-    { value: '', label: 'Auto', description: 'GitHub picks the model for each run' },
+    { value: '', label: 'Auto', description: 'GitHub picks the model for each run', icon: <ProviderLogo /> },
     ...providers.flatMap((provider) =>
       catalog.options
         .filter((option) => option.provider === provider)
-        .map((option) => ({ value: option.id, label: option.name, group: provider })),
+        .map((option) => ({
+          value: option.id,
+          label: option.name,
+          group: provider,
+          icon: <ProviderLogo provider={option.provider} />,
+        })),
     ),
-    ...(listed ? [] : [{ value: draft.model, label: draft.model, hint: 'Current' }]),
+    ...(listed ? [] : [{ value: draft.model, label: draft.model, hint: 'Current', icon: <ProviderLogo provider="" /> }]),
   ];
   const reasoningOptions: DropdownOption[] = [
     { value: '', label: 'Default', description: 'The model’s default reasoning effort' },
@@ -48,6 +54,7 @@ export function ModelPicker({
       <Dropdown
         variant="inline"
         aria-label="Model"
+        icon={<ProviderLogo provider={draft.model ? (model?.provider ?? '') : undefined} />}
         options={modelOptions}
         value={draft.model}
         onChange={setModel}

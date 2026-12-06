@@ -2,7 +2,7 @@ import { type ReactNode, useId } from 'react';
 import type { ActorRequirement, AutomationDraft, DraftValidation } from '../../lib/draft';
 import { cx } from '../../lib/format';
 import { Dropdown } from '../ui/Dropdown';
-import { Checkbox, Field, RadioList, Switch, TextInput } from '../ui/Form';
+import { Field, RadioList, Switch, TextInput } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
 import type { ModelCatalog, RepoCapabilities } from './hooks';
 import { ModelNotices, ModelPicker } from './ModelFields';
@@ -109,6 +109,7 @@ export function AutomationForm({
         </Field>
 
         <RadioList
+          columns
           legend="Type"
           hint={mode === 'edit' ? 'The type is fixed when an automation is created.' : undefined}
           value={draft.type}
@@ -130,7 +131,7 @@ export function AutomationForm({
           ]}
         />
 
-        <Checkbox
+        <Switch
           checked={draft.enabled}
           onChange={(enabled) => update({ enabled })}
           label="Enabled"

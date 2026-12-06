@@ -133,6 +133,7 @@ export function RadioList<T extends string>({
   options,
   onChange,
   disabled = false,
+  columns = false,
 }: {
   legend: ReactNode;
   hint?: ReactNode;
@@ -140,13 +141,15 @@ export function RadioList<T extends string>({
   options: { value: T; title: ReactNode; description?: ReactNode }[];
   onChange: (value: T) => void;
   disabled?: boolean;
+  /** Lays the options out side by side on wider screens. */
+  columns?: boolean;
 }) {
   const name = useId();
   return (
     <fieldset className={styles.field}>
       <legend className={styles.label}>{legend}</legend>
       {hint ? <p className={styles.hint}>{hint}</p> : null}
-      <div className={styles.radioList}>
+      <div className={cx(styles.radioList, columns && styles.radioColumns)}>
         {options.map((option) => (
           <label key={option.value} className={cx(styles.check, disabled && styles.disabled)}>
             <input

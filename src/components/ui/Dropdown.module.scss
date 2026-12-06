@@ -237,3 +237,10 @@
   flex: none;
   color: var(--cp-text-muted);
 }
+
+.optionIcon {
+  display: inline-flex;
+  margin-right: $space-2;
+  vertical-align: -0.1875em;
+  color: var(--cp-text-muted);
+}
