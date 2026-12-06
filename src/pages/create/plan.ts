@@ -111,8 +111,8 @@ const UNCONFIRMED: TaskResult = {
 };
 
 /**
- * One create request, preceded by a fresh read so nothing is ever duplicated, even after a quick plan. The read
- * runs inside the one-second spacing between writes, so it doesn't slow the deployment down.
+ * One create request, preceded by a fresh read of this repository so nothing is ever duplicated, even after a quick
+ * plan. Each task touches only its own repository, so tasks for different repositories can run in parallel.
  */
 export function createAutomationTask(
   client: GitHubClient,

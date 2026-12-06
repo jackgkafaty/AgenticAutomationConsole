@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isAbortError } from '../api/client';
 import { describeError } from '../api/errors';
 import type { CallOptions } from '../api/github';
-import { sleep } from '../api/retry';
 
 export type JobStatus = 'pending' | 'running' | 'succeeded' | 'skipped' | 'failed' | 'uncertain';
 export type FinalStatus = Exclude<JobStatus, 'pending' | 'running'>;
@@ -68,27 +67,20 @@ interface Control {
   /** Wakes every task slot waiting while paused. */
   resume: (() => void) | null;
   decide: ((proceed: boolean) => void) | null;
-  /** Aborted by Stop. Cancels spacing and rate-limit waits, never an in-flight write. */
+  /** Aborted by Stop. Cancels requests still waiting for their turn and rate-limit waits, never an in-flight write. */
   waits: AbortController;
   /** Aborted only when the page unmounts. */
   lifetime: AbortController;
 }
 
-/** How many deletions or runs go to GitHub at once. The client's point budget keeps the overall pace within its limits. */
+/** How many creates, deletions, or runs go to GitHub at once. The client's point budget paces them within its limits. */
 export const PARALLEL_TASKS = 6;
 
-export interface JobRunnerOptions {
-  /** The least time between task starts. GitHub recommends a second between writes sent one at a time. */
-  minIntervalMs?: number;
-  /** How many tasks run at the same time. */
-  concurrency?: number;
-}
-
 /**
- * Runs mutations with up to `concurrency` in flight and at least `minIntervalMs` between starts. Pause, Stop, and a
- * rejected request hold back the next task; a write that's already on its way is never interrupted.
+ * Runs mutations with up to `concurrency` in flight. Pause, Stop, and a rejected request hold back the next task; a
+ * write that's already on its way is never interrupted.
  */
-export function useJobRunner({ minIntervalMs = 1000, concurrency = 1 }: JobRunnerOptions = {}) {
+export function useJobRunner({ concurrency = PARALLEL_TASKS }: { concurrency?: number } = {}) {
   const [state, setState] = useState<RunState>(INITIAL);
   const control = useRef<Control>({
     pause: false,
@@ -144,7 +136,6 @@ export function useJobRunner({ minIntervalMs = 1000, concurrency = 1 }: JobRunne
         setState((previous) => ({ ...previous, wait: until ? { until, reason } : null }));
 
       let next = 0;
-      let nextStart = 0;
       let running = 0;
       let halt: string | undefined;
       let review: Promise<boolean> | null = null;
@@ -191,16 +182,6 @@ export function useJobRunner({ minIntervalMs = 1000, concurrency = 1 }: JobRunne
 
       const slot = async () => {
         while (await ready()) {
-          if (minIntervalMs > 0) {
-            const at = Math.max(Date.now(), nextStart);
-            nextStart = at + minIntervalMs;
-            try {
-              await sleep(at - Date.now(), c.waits.signal);
-            } catch {
-              return;
-            }
-            if (!(await ready())) return;
-          }
           const task = tasks[next];
           if (!task) return;
           next += 1;
@@ -238,7 +219,7 @@ export function useJobRunner({ minIntervalMs = 1000, concurrency = 1 }: JobRunne
       else if (next < tasks.length) finish('stopped', 'Stopped before all repositories were processed.');
       else finish('completed');
     },
-    [minIntervalMs, concurrency],
+    [concurrency],
   );
 
   const pause = useCallback(() => {

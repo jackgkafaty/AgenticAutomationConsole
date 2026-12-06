@@ -9,7 +9,7 @@ import { downloadText, plural, toCsv } from '../../lib/format';
 import type { ListedAutomation } from '../../lib/inventory';
 import { humanize } from '../../lib/triggers';
 import { useSession } from '../../state/session';
-import { PARALLEL_TASKS, useJobRunner } from '../../state/useJobRunner';
+import { useJobRunner } from '../../state/useJobRunner';
 import styles from '../pages.module.scss';
 import { ReviewGroups } from '../ReviewGroups';
 import { ALREADY_DELETED, deleteAutomationTask } from './plan';
@@ -28,7 +28,7 @@ export function DeleteFlow({
   const { session, setBusy } = useSession();
   const { client } = session;
   const org = session.org.login;
-  const runner = useJobRunner({ minIntervalMs: 0, concurrency: PARALLEL_TASKS });
+  const runner = useJobRunner();
   const [step, setStep] = useState(0);
   const [confirmation, setConfirmation] = useState('');
   const repositoryCount = new Set(items.map((item) => item.repo.full_name.toLowerCase())).size;

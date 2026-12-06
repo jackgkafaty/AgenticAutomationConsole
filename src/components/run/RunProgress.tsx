@@ -35,8 +35,7 @@ export function RunProgress({
   const startedAt = state.startedAt ?? now;
   const elapsed = Math.max(0, (state.finishedAt ?? now) - startedAt);
   const remaining = counts.total - counts.processed;
-  const parallel = runner.concurrency > 1;
-  const perItem = counts.processed > 0 ? elapsed / counts.processed : parallel ? 500 : 1500;
+  const perItem = counts.processed > 0 ? elapsed / counts.processed : 500;
   const inFlight = state.items.filter((item) => item.status === 'running');
   const problems = counts.failed + counts.uncertain;
 
@@ -116,9 +115,7 @@ export function RunProgress({
                 {activeVerb} in {inFlight.length} repositories at once.
               </>
             )}{' '}
-            {parallel
-              ? `Up to ${runner.concurrency} run in parallel, paced to stay within GitHub’s rate limits.`
-              : 'Requests run one at a time, at least a second apart.'}
+            Up to {runner.concurrency} run in parallel, paced to stay within GitHub’s rate limits.
           </p>
         ) : null}
 
@@ -158,7 +155,7 @@ export function RunProgress({
         <div className={styles.runControls}>
           {state.phase === 'running' ? (
             <Button icon={<PauseIcon size={16} />} onClick={runner.pause} disabled={state.pauseRequested}>
-              {state.pauseRequested ? (parallel ? 'Pausing after the ones in progress…' : 'Pausing after this repository…') : 'Pause'}
+              {state.pauseRequested ? 'Pausing after the ones in progress…' : 'Pause'}
             </Button>
           ) : null}
           {state.phase === 'paused' ? (
