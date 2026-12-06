@@ -20,9 +20,7 @@ export function hasWriteAccess(repo: Repository): boolean | undefined {
 export function repoEligibility(repo: Repository): Eligibility {
   if (repo.archived) return { eligible: false, reason: 'Archived (read-only)' };
   if (repo.disabled) return { eligible: false, reason: 'Disabled' };
-  if (visibilityOf(repo) === 'public') {
-    return { eligible: false, reason: 'Public — automations need a private or internal repository' };
-  }
+  if (visibilityOf(repo) === 'public') return { eligible: false, reason: 'Public Repo - Not supported' };
   if (hasWriteAccess(repo) === false) return { eligible: false, reason: 'You don’t have write access' };
   return { eligible: true };
 }

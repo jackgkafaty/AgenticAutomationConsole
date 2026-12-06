@@ -23,6 +23,8 @@ export function ClassicProtectionNote() {
 /** Lets Copilot cloud agent bypass a repository's branch rulesets, while deploying or saving an edit. */
 export function CopilotBypassPanel({
   description,
+  actions,
+  note = true,
   available,
   scope,
   label = `Add ${COPILOT_CLOUD_AGENT} to the bypass list`,
@@ -37,6 +39,10 @@ export function CopilotBypassPanel({
   disabled = false,
 }: {
   description: ReactNode;
+  /** Buttons at the right of the heading, such as Recheck. */
+  actions?: ReactNode;
+  /** Whether to explain that classic branch protection can't be bypassed. */
+  note?: boolean;
   /** Whether there's anything the switch can change, so it's worth offering. */
   available: boolean;
   /** Deploying covers many repositories; an edit covers one. */
@@ -59,7 +65,7 @@ export function CopilotBypassPanel({
       ? `While deploying, ${COPILOT_CLOUD_AGENT} is added to the bypass list of each repository’s branch rulesets, so rules such as required reviews or signed commits don’t block its work. Everyone else’s rules stay the same. Needs admin access to each repository.`
       : `When you save, ${COPILOT_CLOUD_AGENT} is added to, or removed from, the bypass list of this repository’s branch rulesets. Everyone else’s rules stay the same. Needs admin access to the repository.`;
   return (
-    <Panel title="Branch protection" description={description}>
+    <Panel title="Branch protection" description={description} actions={actions}>
       {available ? (
         <>
           <Switch checked={bypass} onChange={onBypassChange} disabled={disabled} label={label} description={explanation} />
@@ -84,9 +90,11 @@ export function CopilotBypassPanel({
           ) : null}
         </>
       ) : null}
-      <Callout tone="info">
-        <ClassicProtectionNote /> The results say what changed.
-      </Callout>
+      {note ? (
+        <Callout tone="info">
+          <ClassicProtectionNote /> The results say what changed.
+        </Callout>
+      ) : null}
     </Panel>
   );
 }

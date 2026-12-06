@@ -36,6 +36,21 @@ describe('ProtectionQueue', () => {
     expect(checked).toEqual([1, 2]);
   });
 
+  it('checks answered items again when asked to recheck, even after an older claim is released', async () => {
+    const { queue, checked, answer } = controlledQueue();
+    const releaseBackground = queue.ensure([1, 2]);
+    await answer(1, 'no');
+    await answer(2, 'no');
+
+    queue.recheck([2]);
+    releaseBackground();
+
+    expect(queue.status(2)).toBe('checking');
+    await answer(2, 'yes');
+    expect(checked).toEqual([1, 2, 2]);
+    expect([queue.status(1), queue.status(2)]).toEqual(['no', 'yes']);
+  });
+
   it('keeps a waiting check that another view still claims', async () => {
     const { queue, checked, answer } = controlledQueue();
     const releasePage = queue.ensure([1, 2, 3]);

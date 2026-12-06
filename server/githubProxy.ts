@@ -198,7 +198,8 @@ export function checkGraphqlBody(body: string): string | null {
   if (!isObject(value) || value.query !== BRANCH_PROTECTION_QUERY) return refusal;
   if (Object.keys(value).some((key) => key !== 'query' && key !== 'variables')) return refusal;
   const variables = value.variables;
-  if (!isObject(variables) || Object.keys(variables).length !== 1 || !Array.isArray(variables.ids)) return refusal;
+  if (!isObject(variables) || Object.keys(variables).length !== 2 || typeof variables.refs !== 'boolean') return refusal;
+  if (!Array.isArray(variables.ids)) return refusal;
   const ids: unknown[] = variables.ids;
   if (ids.length === 0 || ids.length > MAX_NODE_IDS) return refusal;
   return ids.every((id) => typeof id === 'string' && NODE_ID.test(id)) ? null : refusal;

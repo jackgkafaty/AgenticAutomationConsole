@@ -389,13 +389,9 @@
   padding: 0;
 
   @include from($bp-md) {
-    grid-template-columns: 16rem minmax(0, 1fr);
+    grid-template-columns: 14rem minmax(0, 1fr);
     align-content: stretch;
     padding: 0;
-  }
-
-  @include from($bp-lg) {
-    grid-template-columns: 18rem minmax(0, 1fr);
   }
 
   .content {
@@ -429,7 +425,7 @@
     flex-direction: column;
     align-self: start;
     height: calc(100vh - var(--cp-header-height) - var(--cp-notice-height, 0px));
-    padding: $space-4 $space-3 $space-3;
+    padding: $space-3 $space-2;
     overflow-y: auto;
     // Scrolling the sidebar to its end shouldn't carry on into the page.
     overscroll-behavior: contain;

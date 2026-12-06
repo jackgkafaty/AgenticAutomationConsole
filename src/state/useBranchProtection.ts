@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CompanionUnavailableError, GitHubApiError, type GitHubClient, UnexpectedResponseError } from '../api/client';
 import { checkProtectedBranches, type ProtectedBranches, queryBranchProtection } from '../api/github';
 import { PROTECTION_BATCH } from '../api/queries';
-import { waitToStartOver } from '../api/retry';
+import { sleep, waitToStartOver } from '../api/retry';
 import type { Repository } from '../api/types';
 import { type ProtectionAnswer, ProtectionQueue, type ProtectionStatus } from './protectionQueue';
 
@@ -17,6 +17,8 @@ export interface BranchProtection {
   ensure: (repos: readonly Repository[], options?: { first?: boolean }) => () => void;
   /** Waits until every one of these repositories has an answer. */
   settle: (repos: readonly Repository[], signal: AbortSignal) => Promise<ReadonlyMap<number, ProtectionAnswer>>;
+  /** Checks these repositories again ahead of everything else, even ones already answered. Returns a release function. */
+  recheck: (repos: readonly Repository[]) => () => void;
   /** Why some repositories are being checked one request at a time, when that's down to this token or GitHub. */
   slowReason: string | null;
 }
@@ -28,6 +30,44 @@ const SAVE_MS = 1000;
 // How many GraphQL "no" answers are compared with REST before GraphQL is trusted for the session.
 const VERIFY_SAMPLE = 3;
 const MIN_SPLIT = 10;
+// A rate-limited query waits and asks GraphQL again this many times before its repositories go to REST.
+const RATE_LIMIT_ATTEMPTS = 6;
+// GitHub allows GraphQL 60 seconds of server time a minute and says to estimate it by response time. Queries start only
+// while the last minute's response time leaves room, so a check never runs into the limit and stalls.
+const SERVER_TIME_MS = 45_000;
+const MIN_SERVER_TIME_MS = 15_000;
+const WINDOW_MS = 60_000;
+
+/** Paces GraphQL queries by their response time. Returns a function to call when the query has answered. */
+function serverTimeBudget() {
+  const entries: { start: number; ms: number; done: boolean }[] = [];
+  let estimate = 3000;
+  let limit = SERVER_TIME_MS;
+  const used = (now: number) => {
+    while (entries[0]?.done && entries[0].start + WINDOW_MS <= now) entries.shift();
+    return entries.reduce((sum, entry) => sum + (entry.done ? entry.ms : Math.max(estimate, now - entry.start)), 0);
+  };
+  return {
+    async take(): Promise<() => void> {
+      for (;;) {
+        const now = Date.now();
+        if (entries.length === 0 || used(now) + estimate <= limit) break;
+        await sleep(Math.max(250, (entries[0]?.start ?? now) + WINDOW_MS - now));
+      }
+      const entry = { start: Date.now(), ms: 0, done: false };
+      entries.push(entry);
+      return () => {
+        entry.ms = Date.now() - entry.start;
+        entry.done = true;
+        estimate = Math.round(estimate * 0.7 + entry.ms * 0.3);
+      };
+    },
+    /** GitHub said slow down anyway: use less of the minute from now on. */
+    backOff() {
+      limit = Math.max(MIN_SERVER_TIME_MS, Math.round(limit * 0.7));
+    },
+  };
+}
 
 const RULESETS_ONLY =
   'GraphQL’s “No” answers didn’t match a direct check with this token, so repositories without an active ruleset are checked one request at a time.';
@@ -100,12 +140,19 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
     // GraphQL is trusted once a few of its "no" answers match REST. If one doesn't, its "yes" answers (an active ruleset
     // or a protected branch) still stand, and everything else goes over REST.
     let graphql: 'unverified' | 'trusted' | 'yes-only' | 'off' = 'unverified';
+    const budget = serverTimeBudget();
     const ask = async (repos: Repository[], attempt = 0): Promise<Map<number, 'yes' | 'no'>> => {
+      const done = await budget.take();
       try {
-        return await queryBranchProtection(client, repos);
+        const answers = await queryBranchProtection(client, repos);
+        done();
+        return answers;
       } catch (error) {
+        done();
+        if (error instanceof GitHubApiError && error.isRateLimited) budget.backOff();
+        // A rate limit is waited out and the same repositories asked over GraphQL again, rather than one by one.
         const reason = 'GitHub’s GraphQL rate limit reached. Waiting before checking branch protection again.';
-        if (await waitToStartOver(error, attempt, 3, { reason })) return ask(repos, attempt + 1);
+        if (await waitToStartOver(error, attempt, RATE_LIMIT_ATTEMPTS, { reason })) return ask(repos, attempt + 1);
         if (isTransient(error) && repos.length >= MIN_SPLIT) {
           // A big query can run out of time on GitHub's side: ask for half as many at once.
           const half = Math.ceil(repos.length / 2);
@@ -184,6 +231,10 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
     (repos: readonly Repository[], signal: AbortSignal) => store.queue.settle(repos, signal),
     [store],
   );
+  const recheck = useCallback((repos: readonly Repository[]) => store.queue.recheck(repos), [store]);
 
-  return useMemo(() => ({ statuses, ensure, settle, slowReason }), [statuses, ensure, settle, slowReason]);
+  return useMemo(
+    () => ({ statuses, ensure, settle, recheck, slowReason }),
+    [statuses, ensure, settle, recheck, slowReason],
+  );
 }

@@ -27,6 +27,7 @@ export class ProtectionQueue<T> {
   private readonly listeners = new Set<(key: number) => void>();
   private waiting: T[] = [];
   private active = 0;
+  private activeSingles = 0;
   private readonly options: ProtectionQueueOptions<T>;
 
   constructor(options: ProtectionQueueOptions<T>) {
@@ -86,6 +87,19 @@ export class ProtectionQueue<T> {
       released = true;
       this.release(claimed);
     };
+  }
+
+  /**
+   * Checks these items again, ahead of everything else, even ones already answered: for when someone asks for fresh
+   * answers. An item being checked right now isn't asked twice; its answer is on the way. Returns a release function,
+   * like `ensure`.
+   */
+  recheck(items: readonly T[]): () => void {
+    for (const item of items) {
+      const key = this.options.keyOf(item);
+      if (isAnswered(this.known.get(key))) this.known.delete(key);
+    }
+    return this.ensure(items, { first: true });
   }
 
   /** Waits until every item has an answer, checking any not checked yet. Aborting gives up this caller's claim. */
@@ -166,21 +180,27 @@ export class ProtectionQueue<T> {
   }
 
   // Each worker takes items until none are waiting: a batch from the front of the line when it can, otherwise one item.
+  // One worker keeps going through the items a batch couldn't answer, so they don't all wait until the batches are done.
   // Only waiting items can be dropped, so an answer always lands.
   private async work() {
     while (this.waiting.length > 0) {
-      const batch = this.takeBatch();
+      const singleFirst = this.activeSingles === 0 && this.waiting.some((item) => this.single.has(this.options.keyOf(item)));
+      const batch = singleFirst ? [] : this.takeBatch();
       if (batch.length > 0) {
         await this.checkMany(batch);
         continue;
       }
-      const item = this.waiting.shift() as T;
+      const index = this.waiting.findIndex((item) => this.single.has(this.options.keyOf(item)));
+      const [item] = this.waiting.splice(Math.max(index, 0), 1) as [T];
       const key = this.options.keyOf(item);
       let answer: ProtectionAnswer;
+      this.activeSingles += 1;
       try {
         answer = await this.options.check(item);
       } catch {
         answer = 'unknown';
+      } finally {
+        this.activeSingles -= 1;
       }
       this.answer(key, answer);
     }
@@ -234,7 +254,6 @@ export class ProtectionQueue<T> {
 
   private answer(key: number, answer: ProtectionAnswer) {
     this.known.set(key, answer);
-    this.claims.delete(key);
     this.single.delete(key);
     for (const listener of this.listeners) listener(key);
     this.options.onChange();

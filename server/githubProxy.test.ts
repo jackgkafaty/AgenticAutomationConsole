@@ -63,12 +63,14 @@ describe('checkGraphqlBody', () => {
   const body = (value: unknown) => JSON.stringify(value);
 
   it('lets only the branch protection query through, with up to 100 repository IDs', () => {
-    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'] } }))).toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'], refs: true } }))).toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'] } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'], refs: 'yes' } }))).not.toBeNull();
     expect(checkGraphqlBody(body({ query: 'mutation { deleteRepository }', variables: { ids: ['R_kgDOabc'] } }))).not.toBeNull();
-    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'], org: 'x' } }))).not.toBeNull();
-    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: Array(101).fill('R_a') } }))).not.toBeNull();
-    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_a"}'] } }))).not.toBeNull();
-    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, operationName: 'x', variables: { ids: ['R_a'] } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'], refs: false, org: 'x' } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: Array(101).fill('R_a'), refs: false } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_a"}'], refs: false } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, operationName: 'x', variables: { ids: ['R_a'], refs: false } }))).not.toBeNull();
   });
 });
 

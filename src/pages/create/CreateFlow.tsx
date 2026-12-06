@@ -100,13 +100,19 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const targets = () => repos.repos.filter((repo) => selected.has(repo.id));
   const selectedRepos = useMemo(() => repos.repos.filter((repo) => selected.has(repo.id)), [repos.repos, selected]);
 
-  // Review checks the selected repositories' branch protection in the background, to offer the Copilot bypass.
-  const { ensure: ensureProtection, statuses: protectionStatuses } = protection;
+  // Review checks the selected repositories' branch protection ahead of the background check, to offer the Copilot
+  // bypass. Recheck asks GitHub again for just these repositories, for rules added since signing in.
+  const { ensure: ensureProtection, recheck: recheckProtection, statuses: protectionStatuses } = protection;
+  const [recheckRound, setRecheckRound] = useState(0);
   useEffect(() => {
     if (step !== 2) return undefined;
     const cancel = ensureProtection(selectedRepos, { first: true });
     return cancel;
   }, [step, ensureProtection, selectedRepos]);
+  useEffect(() => {
+    if (step !== 2 || recheckRound === 0) return undefined;
+    return recheckProtection(selectedRepos);
+  }, [step, recheckRound, recheckProtection, selectedRepos]);
   const protectionCounts = useMemo(() => {
     const counts = { protected: 0, checking: 0, unknown: 0 };
     for (const repo of selectedRepos) {
@@ -118,6 +124,18 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
     return counts;
   }, [selectedRepos, protectionStatuses]);
   const bypassAvailable = protectionCounts.protected > 0 || protectionCounts.unknown > 0;
+  const rechecking = recheckRound > 0 && protectionCounts.checking > 0;
+  const protectionSummary = (() => {
+    const { protected: shielded, checking, unknown } = protectionCounts;
+    const total = selectedRepos.length;
+    if (checking > 0) {
+      return `Checking the selected repositories: ${(total - checking).toLocaleString()} of ${total.toLocaleString()} done${shielded > 0 ? `, ${shielded.toLocaleString()} protected so far` : ''}.`;
+    }
+    const failed = unknown > 0 ? ` · ${unknown.toLocaleString()} couldn’t be checked` : '';
+    if (shielded > 0) return `${plural(shielded, 'selected repository has', 'selected repositories have')} branch protection${failed}.`;
+    if (unknown > 0) return `${plural(unknown, 'selected repository', 'selected repositories')} couldn’t be checked for branch protection.`;
+    return total === 1 ? 'The selected repository has no branch protection.' : `None of the ${total.toLocaleString()} selected repositories has branch protection.`;
+  })();
   const bypassOn = bypass && bypassAvailable;
   const source = sourceFullName ?? '';
   const checkOne = (repo: Repository, call: Parameters<typeof checkRepositoryForCreate>[4]) =>
@@ -150,6 +168,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   };
 
   const continueToReview = () => {
+    setRecheckRound(0);
     setStep(2);
     startQuickCheck();
   };
@@ -303,26 +322,28 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
               </div>
             </Panel>
 
-            {bypassAvailable || protectionCounts.checking > 0 ? (
-              <CopilotBypassPanel
-                scope="deploy"
-                available={bypassAvailable}
-                bypass={bypass}
-                onBypassChange={setBypass}
-                organization={bypassOrganization}
-                onOrganizationChange={setBypassOrganization}
-                enterprise={bypassEnterprise}
-                onEnterpriseChange={setBypassEnterprise}
-                description={
-                  <>
-                    {plural(protectionCounts.protected, 'selected repository has', 'selected repositories have')} branch
-                    protection
-                    {protectionCounts.checking > 0 ? ` · checking ${protectionCounts.checking.toLocaleString()} more` : ''}
-                    {protectionCounts.unknown > 0 ? ` · ${protectionCounts.unknown.toLocaleString()} couldn’t be checked` : ''}.
-                  </>
-                }
-              />
-            ) : null}
+            <CopilotBypassPanel
+              scope="deploy"
+              available={bypassAvailable}
+              note={bypassAvailable}
+              actions={
+                <Button
+                  size="sm"
+                  icon={<SyncIcon size={16} />}
+                  disabled={rechecking}
+                  onClick={() => setRecheckRound((round) => round + 1)}
+                >
+                  {rechecking ? 'Rechecking…' : 'Recheck'}
+                </Button>
+              }
+              bypass={bypass}
+              onBypassChange={setBypass}
+              organization={bypassOrganization}
+              onOrganizationChange={setBypassOrganization}
+              enterprise={bypassEnterprise}
+              onEnterpriseChange={setBypassEnterprise}
+              description={protectionSummary}
+            />
 
             <RepoCheckStatus
               state={check.state}

@@ -319,16 +319,23 @@ export async function queryBranchProtection(
   const asked = repos.filter((repo) => repo.node_id && NODE_ID.test(repo.node_id)).slice(0, MAX_NODE_IDS);
   const answers = new Map<number, 'yes' | 'no'>();
   if (asked.length === 0) return answers;
+  // Admins see the classic rule count, so branches are only listed when the token isn't an admin of every repository.
+  const refs = asked.some((repo) => !repo.permissions?.admin);
   const response = await call<unknown>(client, 'POST', '/graphql', {
     ...options,
     readOnly: true,
-    body: { query: BRANCH_PROTECTION_QUERY, variables: { ids: asked.map((repo) => repo.node_id) } },
+    body: { query: BRANCH_PROTECTION_QUERY, variables: { ids: asked.map((repo) => repo.node_id), refs } },
   });
   const nodes = isRecord(response.data) && isRecord(response.data.data) ? response.data.data.nodes : undefined;
   if (!Array.isArray(nodes)) throw new UnexpectedResponseError('the branch protection query');
   for (const [index, node] of nodes.entries()) {
     const repo = asked[index];
     if (!repo || !isRecord(node) || node.databaseId !== repo.id) continue;
+    // An empty repository has no branches to protect.
+    if (node.isEmpty === true) {
+      answers.set(repo.id, 'no');
+      continue;
+    }
     const rulesets = isRecord(node.rulesets) ? node.rulesets : undefined;
     const refs = isRecord(node.refs) ? node.refs : undefined;
     const branches = Array.isArray(refs?.nodes) ? refs.nodes.filter(isRecord) : undefined;
