@@ -16,6 +16,7 @@ export function RunProgress({
   doneVerb,
   onExport,
   footer,
+  resultLabel = 'Automation ID',
 }: {
   runner: JobRunner;
   /** Singular noun for the items being changed, such as "automation". */
@@ -26,6 +27,8 @@ export function RunProgress({
   doneVerb: string;
   onExport: () => void;
   footer?: ReactNode;
+  /** Names the ID each result carries, such as "Task ID" for runs. */
+  resultLabel?: string;
 }) {
   const { state, counts, isActive } = runner;
   const now = useNow(isActive || state.wait !== null);
@@ -181,7 +184,7 @@ export function RunProgress({
           status: <StatusMark status={item.status} />,
           detail: item.detail,
           meta:
-            [item.subject ? `“${item.subject}”` : null, item.resultId ? `Automation ID ${item.resultId}` : null]
+            [item.subject ? `“${item.subject}”` : null, item.resultId ? `${resultLabel} ${item.resultId}` : null]
               .filter(Boolean)
               .join(' · ') || undefined,
         }))}

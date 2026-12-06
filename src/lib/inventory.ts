@@ -122,3 +122,29 @@ export function filterInventory<Item extends InventoryItem>(items: readonly Item
         item.repo.full_name.toLowerCase().includes(needle)),
   );
 }
+
+/** Selected automations that share a name and type, such as one automation deployed to many repositories. */
+export interface ReviewGroup {
+  key: string;
+  name: string;
+  type: AutomationType;
+  count: number;
+  /** Repository full names, sorted. */
+  repositories: string[];
+}
+
+/** Groups the selection by name and type so the review shows what's going in a few lines, even for hundreds. */
+export function groupForReview(items: readonly InventoryItem[]): ReviewGroup[] {
+  const groups = new Map<string, { name: string; type: AutomationType; count: number; repositories: Set<string> }>();
+  for (const { automation, repo } of items) {
+    const type = automationType(automation);
+    const key = `${type}:${automation.name}`;
+    const group = groups.get(key) ?? { name: automation.name, type, count: 0, repositories: new Set<string>() };
+    group.count += 1;
+    group.repositories.add(repo.full_name);
+    groups.set(key, group);
+  }
+  return [...groups.entries()]
+    .map(([key, group]) => ({ key, ...group, repositories: [...group.repositories].sort((a, b) => a.localeCompare(b)) }))
+    .sort((a, b) => a.name.localeCompare(b.name) || a.type.localeCompare(b.type));
+}

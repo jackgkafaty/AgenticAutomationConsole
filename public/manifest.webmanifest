@@ -2,40 +2,68 @@
   "id": "./",
   "name": "Agentic Automation Console",
   "short_name": "Automations",
-  "description": "Create, edit, and bulk-manage GitHub Copilot agent automations across an organization.",
+  "description": "View, create, edit, run, and delete GitHub Copilot agent automations across an organization.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#f7f4ef",
-  "theme_color": "#fcfbf8",
-  "categories": ["developer", "productivity"],
+  "background_color": "#ffffff",
+  "theme_color": "#f6f8fa",
+  "categories": [
+    "developer",
+    "productivity"
+  ],
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
   ],
   "shortcuts": [
+    {
+      "name": "View automations",
+      "short_name": "Automations",
+      "description": "Edit, run, or delete the organization’s automations",
+      "url": "./?action=view",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
     {
       "name": "Create automation",
       "short_name": "Create",
       "description": "Configure an automation and deploy it to repositories",
       "url": "./?action=create",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
-    },
-    {
-      "name": "Edit automation",
-      "short_name": "Edit",
-      "description": "Change an automation in one repository",
-      "url": "./?action=edit",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
-    },
-    {
-      "name": "Delete automation",
-      "short_name": "Delete",
-      "description": "Remove an automation by exact name across repositories",
-      "url": "./?action=delete",
-      "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

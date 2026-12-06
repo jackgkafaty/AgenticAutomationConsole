@@ -48,7 +48,8 @@ function focusFirstProblem() {
   });
 }
 
-export function CreateFlow({ onExit }: { onExit: () => void }) {
+/** Leaving reports whether anything was created, so the automations list can refresh. */
+export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const { session, repos, setBusy } = useSession();
   const { client } = session;
   const [step, setStep] = useState(0);
@@ -58,6 +59,9 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
   const check = useRepoCheck<CreatePlanRow>();
   const runner = useJobRunner();
   const models = useModelCatalog(client, session.org.login);
+  // Runs started over with "Create another" still count when leaving.
+  const [createdEarlier, setCreatedEarlier] = useState(false);
+  const exit = () => onExit(createdEarlier || runner.counts.succeeded > 0);
 
   const eligibleRepos = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible), [repos.repos]);
   // GitHub lists triggers and tools per repository, and they match across repositories. The first eligible repository
@@ -143,6 +147,7 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
   };
 
   const startOver = () => {
+    if (runner.counts.succeeded > 0) setCreatedEarlier(true);
     runner.reset();
     check.reset();
     setDraft(createEmptyDraft());
@@ -156,7 +161,8 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
       <PageHeader
         title="Create automation"
         description="Configure the automation once, choose repositories, review the plan, then deploy."
-        onBack={onExit}
+        onBack={exit}
+        backLabel="Automations"
         backDisabled={runner.isActive}
       >
         <Stepper steps={STEPS} current={step} />
@@ -187,7 +193,7 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
               ) : null
             }
           >
-            <Button variant="ghost" onClick={onExit}>
+            <Button variant="ghost" onClick={exit}>
               Cancel
             </Button>
             <Button variant="primary" onClick={continueFromConfigure} disabled={capabilities.status === 'loading'}>
@@ -323,8 +329,8 @@ export function CreateFlow({ onExit }: { onExit: () => void }) {
           footer={
             <>
               <Button onClick={startOver}>Create another</Button>
-              <Button variant="primary" onClick={onExit}>
-                Back to actions
+              <Button variant="primary" onClick={exit}>
+                Back to automations
               </Button>
             </>
           }

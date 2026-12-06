@@ -67,6 +67,7 @@ const ROUTES: readonly Route[] = [
     methods: ['GET', 'PATCH', 'DELETE'],
     segments: ['agents', 'repos', account, repository, 'automations', automationId],
   },
+  { methods: ['POST'], segments: ['agents', 'repos', account, repository, 'automations', automationId, 'tasks'] },
 ];
 
 export type ProxyDecision =
@@ -100,7 +101,7 @@ export function resolveTarget(method: string | undefined, url: string | undefine
   const path = parsed.pathname.slice(API_PREFIX.length);
   const segments = path.split('/').slice(1);
   const route = ROUTES.find((candidate) => matchesRoute(candidate, segments));
-  if (!route) return deny(404, 'This GitHub API route is not available through the local companion.');
+  if (!route) return deny(404, 'This GitHub API route is not available through the app’s local server.');
 
   const verb = (method ?? '').toUpperCase() as Method;
   if (!route.methods.includes(verb)) return deny(405, `${verb || 'This method'} is not allowed for this route.`);

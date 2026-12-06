@@ -5,6 +5,7 @@ import { scanWithConcurrency } from '../lib/scan';
 import type {
   Automation,
   AutomationPayload,
+  AutomationRun,
   AutomationType,
   GitHubOrg,
   GitHubUser,
@@ -262,6 +263,22 @@ export async function deleteAutomation(
   options: CallOptions = {},
 ) {
   await call<unknown>(client, 'DELETE', `${automationsPath(owner, repo)}/${enc(id)}`, options);
+}
+
+/** Starts an automation now. GitHub accepts the run and creates its task in the background. */
+export async function runAutomation(
+  client: GitHubClient,
+  owner: string,
+  repo: string,
+  id: string,
+  context: string | undefined,
+  options: CallOptions = {},
+): Promise<AutomationRun> {
+  const body = context ? { event: 'manual', context } : { event: 'manual' };
+  const response = await call<unknown>(client, 'POST', `${automationsPath(owner, repo)}/${enc(id)}/tasks`, { ...options, body });
+  const data = response.data;
+  if (!isRecord(data) || typeof data.task_id !== 'string') throw new UnexpectedResponseError('the automation run');
+  return { task_id: data.task_id, automation_id: text(data.automation_id) || id, event: text(data.event) || 'manual' };
 }
 
 function normalizeSchema(schema: Record<string, unknown>): TriggerFieldSchema {

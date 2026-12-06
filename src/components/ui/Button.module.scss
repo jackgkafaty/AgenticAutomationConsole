@@ -1,28 +1,27 @@
 @use '../../styles/mixins' as *;
 
+// Primer buttons: default (gray), primary (green), danger (red text, filled on hover), invisible.
 .button {
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   gap: $space-2;
-  min-height: 2.25rem;
-  padding: 0 $space-4;
+  height: 2rem;
+  padding: 0 $space-3;
   font-size: $text-base;
-  font-weight: 600;
-  line-height: 1;
+  font-weight: 500;
+  line-height: 1.25rem;
   white-space: nowrap;
-  border: 1px solid transparent;
+  color: var(--cp-text);
+  background: var(--cp-btn-bg);
+  border: 1px solid var(--cp-btn-border);
   border-radius: var(--cp-radius);
+  box-shadow: var(--cp-shadow);
   transition:
-    background-color 150ms ease,
-    border-color 150ms ease,
-    color 150ms ease,
-    transform 150ms $ease-out;
-
-  &:active:not(:disabled) {
-    transform: translateY(1px);
-  }
+    background-color 80ms ease,
+    border-color 80ms ease,
+    color 80ms ease;
 
   &:disabled {
     cursor: not-allowed;
@@ -31,6 +30,7 @@
 
   svg {
     flex: none;
+    color: var(--cp-text-muted);
   }
 }
 
@@ -42,73 +42,84 @@
 }
 
 .sm {
-  min-height: 2rem;
-  padding: 0 $space-3;
+  height: 1.75rem;
+  padding: 0 $space-2;
   font-size: $text-sm;
+  gap: $space-1;
 }
 
 .lg {
-  min-height: 2.75rem;
-  padding: 0 $space-6;
-  font-size: $text-md;
+  height: 2.5rem;
+  padding: 0 $space-4;
 }
 
 .iconOnly {
   padding: 0;
-  width: 2.25rem;
+  width: 2rem;
 
   &.sm {
-    width: 2rem;
-  }
-}
-
-.primary {
-  color: var(--cp-accent-fg);
-  background: var(--cp-accent);
-
-  &:hover:not(:disabled) {
-    background: var(--cp-accent-hover);
+    width: 1.75rem;
   }
 }
 
 .secondary {
-  color: var(--cp-text);
-  background: var(--cp-surface);
-  border-color: var(--cp-border-strong);
+  &:hover:not(:disabled) {
+    background: var(--cp-btn-hover);
+  }
+
+  &:active:not(:disabled) {
+    background: var(--cp-btn-active);
+  }
+}
+
+.primary {
+  color: #ffffff;
+  background: var(--cp-btn-primary-bg);
+  border-color: var(--cp-btn-primary-border);
+
+  svg {
+    color: currentColor;
+  }
 
   &:hover:not(:disabled) {
-    background: var(--cp-surface-soft);
-    border-color: var(--cp-text-muted);
+    background: var(--cp-btn-primary-hover);
   }
 }
 
 .ghost {
-  color: var(--cp-text-muted);
   background: transparent;
+  border-color: transparent;
+  box-shadow: none;
 
   &:hover:not(:disabled) {
-    color: var(--cp-text);
-    background: var(--cp-surface-soft);
+    background: var(--cp-counter-bg);
   }
 }
 
 .danger {
-  color: var(--cp-danger-text);
-  background: var(--cp-surface);
-  border-color: color-mix(in srgb, var(--cp-danger) 55%, var(--cp-border));
+  color: var(--cp-btn-danger-fg);
+
+  svg {
+    color: currentColor;
+  }
 
   &:hover:not(:disabled) {
-    color: var(--cp-surface);
-    background: var(--cp-danger);
-    border-color: var(--cp-danger);
+    color: #ffffff;
+    background: var(--cp-btn-danger-hover);
+    border-color: var(--cp-btn-primary-border);
   }
 }
 
 .dangerSolid {
-  color: var(--cp-surface);
-  background: var(--cp-danger);
+  color: #ffffff;
+  background: var(--cp-danger-emphasis);
+  border-color: var(--cp-btn-primary-border);
+
+  svg {
+    color: currentColor;
+  }
 
   &:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--cp-danger) 86%, var(--cp-text));
+    background: var(--cp-btn-danger-hover);
   }
 }

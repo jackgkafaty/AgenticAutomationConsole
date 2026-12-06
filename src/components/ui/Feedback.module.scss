@@ -1,80 +1,92 @@
 @use '../../styles/mixins' as *;
 
-// Badges
+// Labels (Primer Label): transparent pill with a toned border.
 .badge {
   display: inline-flex;
   align-items: center;
   gap: $space-1;
   max-width: 100%;
-  padding: 0.125rem $space-2;
+  height: 1.25rem;
+  padding: 0 0.4375rem;
   font-size: $text-xs;
-  font-weight: 600;
-  line-height: 1.4;
+  font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
   color: var(--cp-text-muted);
-  background: var(--cp-surface-soft);
+  background: transparent;
   border: 1px solid var(--cp-border);
-  border-radius: 999px;
+  border-radius: 2em;
 }
 
-.accent {
+.accent,
+.info {
   color: var(--cp-accent);
-  background: var(--cp-accent-soft);
-  border-color: color-mix(in srgb, var(--cp-accent) 35%, transparent);
+  border-color: var(--cp-accent-border);
 }
 
 .success {
   color: var(--cp-success-text);
-  background: var(--cp-success-soft);
-  border-color: color-mix(in srgb, var(--cp-success) 35%, transparent);
+  border-color: var(--cp-success-border);
 }
 
 .warning {
   color: var(--cp-warning-text);
-  background: var(--cp-warning-soft);
-  border-color: color-mix(in srgb, var(--cp-warning) 45%, transparent);
+  border-color: var(--cp-warning-border);
 }
 
 .danger {
   color: var(--cp-danger-text);
-  background: var(--cp-danger-soft);
-  border-color: color-mix(in srgb, var(--cp-danger) 35%, transparent);
+  border-color: var(--cp-danger-border);
 }
 
-.info {
-  color: var(--cp-link);
-  background: var(--cp-link-soft);
-  border-color: color-mix(in srgb, var(--cp-link) 35%, transparent);
-}
-
-// Callouts
+// Flash messages (Primer Flash).
 .callout {
   display: flex;
   align-items: flex-start;
-  gap: $space-3;
-  padding: $space-3 $space-4;
+  gap: $space-2;
+  padding: $space-4;
   font-size: $text-base;
   color: var(--cp-text);
   background: var(--cp-surface-soft);
   border: 1px solid var(--cp-border);
   border-radius: var(--cp-radius);
 
-  &.accent {
-    background: var(--cp-accent-soft);
-  }
-
-  &.success,
-  &.warning,
-  &.danger,
+  &.accent,
   &.info {
     color: var(--cp-text);
+    background: var(--cp-accent-soft);
+    border-color: var(--cp-accent-border);
+  }
+
+  &.success {
+    color: var(--cp-text);
+    background: var(--cp-success-soft);
+    border-color: var(--cp-success-border);
+  }
+
+  &.warning {
+    color: var(--cp-text);
+    background: var(--cp-warning-soft);
+    border-color: var(--cp-warning-border);
+  }
+
+  &.danger {
+    color: var(--cp-text);
+    background: var(--cp-danger-soft);
+    border-color: var(--cp-danger-border);
   }
 }
 
 .calloutIcon {
+  display: inline-flex;
   flex: none;
-  margin-top: 0.15rem;
+  margin-top: 0.125rem;
   color: var(--cp-text-muted);
+
+  .accent &,
+  .info & {
+    color: var(--cp-accent);
+  }
 
   .success & {
     color: var(--cp-success-text);
@@ -86,14 +98,6 @@
 
   .danger & {
     color: var(--cp-danger-text);
-  }
-
-  .info & {
-    color: var(--cp-link);
-  }
-
-  .accent & {
-    color: var(--cp-accent);
   }
 }
 
@@ -146,15 +150,14 @@
   }
 }
 
-// Progress
+// Progress (Primer ProgressBar): an 8px track with colored segments.
 .progress {
   position: relative;
   width: 100%;
-  height: 0.625rem;
+  height: 0.5rem;
   overflow: hidden;
-  background: var(--cp-surface-soft);
-  border: 1px solid var(--cp-border);
-  border-radius: 999px;
+  background: var(--cp-control-track);
+  border-radius: var(--cp-radius);
 }
 
 // Each segment spans the full track and is positioned with transforms, so updates never trigger layout.
@@ -165,11 +168,11 @@
   transition: transform 400ms $ease-out;
 
   &.success {
-    background: var(--cp-success);
+    background: var(--cp-success-emphasis);
   }
 
   &.danger {
-    background: var(--cp-danger);
+    background: var(--cp-danger-emphasis);
   }
 
   &.warning {
@@ -177,7 +180,7 @@
   }
 
   &.neutral {
-    background: var(--cp-border-strong);
+    background: var(--cp-neutral-emphasis);
   }
 
   &.accent {
@@ -190,7 +193,7 @@
   display: inline-flex;
   align-items: center;
   gap: $space-2;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 
   svg {
@@ -199,7 +202,7 @@
 }
 
 .statusPending {
-  color: var(--cp-text-soft);
+  color: var(--cp-text-muted);
   font-weight: 400;
 }
 
@@ -227,9 +230,14 @@
 .skeleton {
   display: block;
   height: 0.75rem;
-  background: linear-gradient(90deg, var(--cp-surface-soft) 0%, var(--cp-border) 50%, var(--cp-surface-soft) 100%);
+  background: linear-gradient(
+    90deg,
+    var(--cp-control-track) 0%,
+    var(--cp-surface-soft) 50%,
+    var(--cp-control-track) 100%
+  );
   background-size: 200% 100%;
-  border-radius: 999px;
+  border-radius: var(--cp-radius);
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
@@ -243,26 +251,27 @@
   }
 }
 
-// Empty state
+// Empty state (Primer Blankslate)
 .empty {
   display: grid;
   justify-items: center;
   gap: $space-2;
-  padding: $space-10 $space-6;
+  padding: $space-8 $space-6;
   text-align: center;
   color: var(--cp-text-muted);
 }
 
 .emptyIcon {
-  color: var(--cp-text-soft);
+  margin-bottom: $space-2;
+  color: var(--cp-text-muted);
 }
 
 .emptyTitle {
-  font-size: $text-md;
+  font-size: $text-xl;
   font-weight: 600;
   color: var(--cp-text);
 }
 
 .emptyBody {
-  max-width: 44ch;
+  max-width: 48ch;
 }

@@ -9,7 +9,8 @@
 .toolbar {
   display: grid;
   gap: $space-3;
-  padding: $space-4 $space-5;
+  padding: $space-3 $space-4;
+  background: var(--cp-surface-soft);
   border-bottom: 1px solid var(--cp-border);
 
   @include from($bp-lg) {
@@ -55,13 +56,11 @@
 
   th {
     padding: $space-2 $space-3;
-    font-size: $text-xs;
+    font-size: $text-sm;
     font-weight: 600;
     text-align: left;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--cp-text-muted);
-    background: var(--cp-bg-elevated);
+    background: var(--cp-surface-soft);
     border-bottom: 1px solid var(--cp-border);
     white-space: nowrap;
   }
@@ -106,7 +105,7 @@
   background: var(--cp-accent-soft);
 
   &:hover {
-    background: var(--cp-highlight) !important;
+    background: var(--cp-accent-soft) !important;
   }
 }
 

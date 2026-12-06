@@ -20,28 +20,28 @@
     margin: 0;
     padding: $space-2 $space-4;
     clip-path: none;
-    color: var(--cp-accent-fg);
+    color: #ffffff;
     background: var(--cp-accent);
     border-radius: var(--cp-radius);
   }
 }
 
+// GitHub's global header: one row for context and account, then the underline tabs, on the inset ground.
 .header {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  background: var(--cp-bg-elevated);
+  background: var(--cp-header-bg);
   border-bottom: 1px solid var(--cp-border);
 }
 
-.headerInner {
+.headerTop {
   display: flex;
   align-items: center;
-  gap: $space-3;
-  max-width: 76rem;
-  min-height: 3.5rem;
-  margin: 0 auto;
-  padding: 0 $space-6;
+  gap: $space-2;
+  min-height: 4rem;
+  padding: $space-4 $space-4 $space-2;
+
+  @include from($bp-md) {
+    padding-inline: $space-6;
+  }
 }
 
 .brand {
@@ -50,6 +50,7 @@
   gap: $space-2;
   padding: $space-1;
   margin-left: -$space-1;
+  font-size: $text-base;
   font-weight: 600;
   color: var(--cp-text);
   background: transparent;
@@ -60,15 +61,13 @@
     cursor: default;
   }
 
-  &:not(:disabled):hover .brandName {
-    color: var(--cp-accent);
+  &:not(:disabled):hover {
+    background: var(--cp-hover);
   }
 }
 
 .brandName {
   display: none;
-  font-family: var(--cp-font-display);
-  transition: color 150ms ease;
 
   @include from($bp-md) {
     display: inline;
@@ -78,11 +77,12 @@
 .mark {
   display: inline-grid;
   place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  color: var(--cp-accent-fg);
-  background: var(--cp-accent);
-  border-radius: 0.5rem;
+  width: 2rem;
+  height: 2rem;
+  color: var(--cp-text);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
 
   svg {
     width: 1.125rem;
@@ -93,29 +93,37 @@
 .markLarge {
   width: 3rem;
   height: 3rem;
-  border-radius: 0.875rem;
+  border-radius: var(--cp-radius-large);
 
   svg {
-    width: 1.875rem;
-    height: 1.875rem;
+    width: 1.75rem;
+    height: 1.75rem;
   }
 }
 
 .separator {
-  color: var(--cp-border-strong);
+  color: var(--cp-text-muted);
 }
 
-.orgChip,
-.userChip {
+.orgLink {
   display: inline-flex;
   align-items: center;
   gap: $space-2;
   min-width: 0;
+  padding: $space-1 $space-2;
   font-weight: 600;
+  color: var(--cp-text);
+  border-radius: var(--cp-radius);
+
+  &:hover {
+    text-decoration: none;
+    background: var(--cp-hover);
+  }
 
   img {
     flex: none;
-    border-radius: 0.375rem;
+    border-radius: var(--cp-radius);
+    box-shadow: 0 0 0 1px var(--cp-border);
   }
 
   span {
@@ -125,57 +133,446 @@
   }
 }
 
-.userChip {
-  display: none;
-  font-weight: 400;
-  color: var(--cp-text-muted);
+.headerActions {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  margin-left: auto;
+}
+
+// Account menu
+.userMenu {
+  position: relative;
+}
+
+.avatarButton {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 50%;
+
+  img {
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px var(--cp-border);
+  }
+}
+
+.userPanel {
+  position: absolute;
+  top: calc(100% + #{$space-2});
+  right: 0;
+  z-index: 30;
+  display: grid;
+  gap: $space-2;
+  width: 17rem;
+  padding: $space-3 0 $space-2;
+  background: var(--cp-surface);
+  border-radius: var(--cp-radius-large);
+  box-shadow: var(--cp-popover-shadow);
+}
+
+.userIdentity {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: 0 $space-4;
 
   img {
     border-radius: 50%;
   }
+}
 
-  @include from($bp-md) {
-    display: inline-flex;
+.userLogin {
+  font-weight: 600;
+}
+
+.userMeta {
+  padding: 0 $space-4;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+
+  .userIdentity & {
+    padding: 0;
   }
 }
 
-.headerActions {
-  display: flex;
-  align-items: center;
-  gap: $space-1;
-  margin-left: auto;
+.userDivider {
+  height: 1px;
+  margin: $space-1 0;
+  background: var(--cp-border);
 }
 
-.main {
+.userAction {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  margin: 0 $space-2;
+  padding: 0.375rem $space-2;
+  text-align: left;
+  color: var(--cp-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--cp-radius);
+
+  svg {
+    color: var(--cp-text-muted);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--cp-hover);
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+}
+
+// Tab row: the underline tabs, with repository loading and scan progress at the right.
+.tabRow {
+  display: flex;
+  align-items: center;
+  gap: $space-4;
+  padding: 0 $space-4;
+
+  @include from($bp-md) {
+    padding-inline: $space-6;
+  }
+}
+
+// Underline tabs (Primer UnderlineNav). The current tab's 2px coral bar sits on the header's bottom border.
+.underlineNav {
+  display: flex;
+  flex: 1 1 auto;
+  gap: $space-2;
+  min-width: 0;
+  margin-left: -$space-2;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.scanStatus {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: $space-3;
+  padding-bottom: $space-1;
+  font-size: $text-sm;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-muted);
+  white-space: nowrap;
+
+  @include from($bp-md) {
+    display: flex;
+  }
+}
+
+.scanItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+
+  & + & {
+    padding-left: $space-3;
+    border-left: 1px solid var(--cp-border);
+  }
+}
+
+.scanWarning {
+  color: var(--cp-warning);
+}
+
+.underlineItem {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-2 $space-3;
+  font-size: $text-base;
+  line-height: 1.25rem;
+  color: var(--cp-text);
+  background: transparent;
+  border: 0;
+
+  svg {
+    color: var(--cp-text-muted);
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: $space-1 0 $space-2;
+    z-index: -1;
+    border-radius: var(--cp-radius);
+  }
+
+  &:hover:not(:disabled)::before {
+    background: var(--cp-hover);
+  }
+
+  &:focus-visible {
+    outline-offset: -4px;
+  }
+
+  &[aria-current='page'] {
+    font-weight: 600;
+
+    svg {
+      color: var(--cp-text);
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      right: 0;
+      bottom: -1px;
+      left: 0;
+      height: 2px;
+      background: var(--cp-underline-active);
+      border-radius: var(--cp-radius);
+    }
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.underlineNav .underlineItem {
+  isolation: isolate;
+}
+
+// Primer Counter
+.counter {
+  display: inline-block;
+  min-width: 1.25rem;
+  padding: 0 0.375rem;
+  font-size: $text-xs;
+  font-weight: 500;
+  line-height: 1.125rem;
+  text-align: center;
+  color: var(--cp-text);
+  background: var(--cp-counter-bg);
+  border-radius: 2em;
+}
+
+// Page layout. Overview and Repositories use one centered column. Automations pins its sidebar to the window's left
+// edge and centers each page in the space to its right, like GitHub's settings pages.
+.layout {
+  display: grid;
   flex: 1;
+  align-content: start;
   width: 100%;
-  max-width: 76rem;
+  max-width: 80rem;
   margin: 0 auto;
-  padding: $space-8 $space-6 0;
+  padding: $space-6 $space-4 0;
+
+  @include from($bp-md) {
+    padding: $space-8 $space-6 0;
+  }
+}
+
+.layoutWithSidebar {
+  max-width: none;
+  padding: 0;
+
+  @include from($bp-md) {
+    grid-template-columns: 16rem minmax(0, 1fr);
+    align-content: stretch;
+    padding: 0;
+  }
+
+  @include from($bp-lg) {
+    grid-template-columns: 18rem minmax(0, 1fr);
+  }
+
+  .content {
+    width: 100%;
+    max-width: 80rem;
+    margin: 0 auto;
+    padding: $space-6 $space-4 $space-12;
+
+    @include from($bp-md) {
+      padding: $space-8 $space-8 $space-12;
+    }
+  }
+}
+
+// Collapsed, the sidebar becomes an icon rail on wide screens.
+.layoutCollapsed {
+  @include from($bp-md) {
+    grid-template-columns: 3.5rem minmax(0, 1fr);
+  }
+}
+
+.sidebar {
+  min-width: 0;
+  padding: $space-3 $space-4;
+  border-bottom: 1px solid var(--cp-border);
+
+  @include from($bp-md) {
+    padding: $space-4 $space-3;
+    border-right: 1px solid var(--cp-border);
+    border-bottom: 0;
+  }
+}
+
+.sidebarInner {
+  @include from($bp-md) {
+    position: sticky;
+    top: $space-4;
+  }
+}
+
+.sidebarHeader {
+  display: none;
+
+  @include from($bp-md) {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: $space-2;
+  }
+}
+
+.navList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  @include from($bp-md) {
+    display: grid;
+  }
+}
+
+.sidebarCollapsed {
+  @include from($bp-md) {
+    padding-inline: $space-2;
+
+    .sidebarHeader {
+      justify-content: center;
+    }
+
+    .navLabel {
+      @include visually-hidden;
+    }
+
+    .navItem {
+      justify-content: center;
+      padding-inline: 0;
+    }
+  }
+}
+
+// Primer NavList item: the current page gets a muted ground and a blue bar at its left edge.
+.navItem {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  width: auto;
+  min-height: 2.25rem;
+  padding: 0.375rem $space-2;
+  font-size: $text-base;
+  text-align: left;
+  color: var(--cp-text);
+  background: transparent;
+  border: 0;
+  border-radius: var(--cp-radius);
+
+  svg {
+    flex: none;
+    color: var(--cp-text-muted);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--cp-hover);
+  }
+
+  &[aria-current='page'] {
+    font-weight: 600;
+    background: var(--cp-nav-active);
+
+    svg {
+      color: var(--cp-text);
+    }
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: calc(50% - 0.75rem);
+      left: -$space-2;
+      width: 0.25rem;
+      height: 1.5rem;
+      background: var(--cp-accent);
+      border-radius: var(--cp-radius);
+    }
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+
+  @include from($bp-md) {
+    width: 100%;
+  }
+}
+
+.navLabel {
+  flex: 1;
+  min-width: 0;
+}
+
+.content {
+  display: grid;
+  align-content: start;
+  gap: $space-4;
+  min-width: 0;
+  padding-bottom: $space-12;
 
   &:focus {
     outline: none;
   }
 }
 
-// Connect
+// Connect: GitHub's sign-in grammar, a narrow centered column with the form in a Box.
+.connectMain {
+  flex: 1;
+  width: 100%;
+  padding: $space-10 $space-4 $space-12;
+
+  &:focus {
+    outline: none;
+  }
+}
+
 .connect {
   display: grid;
   justify-items: center;
-  gap: $space-6;
-  padding: 6vh 0 $space-12;
+  gap: $space-4;
+  width: 100%;
+  max-width: 27rem;
+  margin: 0 auto;
 }
 
 .connectIntro {
   display: grid;
   justify-items: center;
   gap: $space-3;
-  max-width: 34rem;
+  margin-bottom: $space-2;
   text-align: center;
 
   h1 {
     font-size: $text-2xl;
-    letter-spacing: -0.01em;
+    font-weight: 300;
+    letter-spacing: -0.5px;
   }
 
   p {
@@ -184,12 +581,13 @@
 }
 
 .connectPanel {
-  @include panel;
   display: grid;
-  gap: $space-5;
+  gap: $space-4;
   width: 100%;
-  max-width: 32rem;
-  padding: $space-6;
+  padding: $space-4;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
 }
 
 .connectSteps {
@@ -203,16 +601,16 @@
 .connectStep {
   flex: 1;
   display: grid;
-  gap: $space-2;
-  font-size: $text-sm;
-  font-weight: 600;
-  color: var(--cp-text-soft);
+  gap: $space-1;
+  font-size: $text-xs;
+  font-weight: 500;
+  color: var(--cp-text-muted);
 
   &::before {
     content: '';
     height: 0.25rem;
-    background: var(--cp-border);
-    border-radius: 999px;
+    background: var(--cp-control-track);
+    border-radius: var(--cp-radius);
   }
 }
 
@@ -224,17 +622,13 @@
   }
 }
 
-.connectStepDone {
-  color: var(--cp-text-muted);
-
-  &::before {
-    background: var(--cp-accent);
-  }
+.connectStepDone::before {
+  background: var(--cp-success-emphasis);
 }
 
 .connectForm {
   display: grid;
-  gap: $space-5;
+  gap: $space-4;
 }
 
 .connectHeading {
@@ -242,7 +636,7 @@
   gap: $space-1;
 
   h2 {
-    font-size: $text-lg;
+    font-size: $text-md;
   }
 
   p {
@@ -253,7 +647,7 @@
 .orgPill {
   display: inline-flex;
   align-items: center;
-  gap: $space-2;
+  gap: $space-1;
   font-weight: 600;
   color: var(--cp-text);
 }
@@ -272,7 +666,7 @@
 
 .requirements {
   display: grid;
-  gap: $space-3;
+  gap: $space-2;
   margin: 0;
   padding-left: $space-5;
   color: var(--cp-text-muted);
@@ -286,143 +680,15 @@
   display: flex;
   align-items: flex-start;
   gap: $space-2;
-  max-width: 32rem;
+  width: 100%;
+  padding: $space-4;
   font-size: $text-sm;
   color: var(--cp-text-muted);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
 
   svg {
     flex: none;
-    margin-top: 0.2rem;
+    margin-top: 0.125rem;
   }
-}
-
-// Home
-.home {
-  display: grid;
-  gap: $space-8;
-  padding-bottom: $space-12;
-}
-
-.orgHeader {
-  display: flex;
-  align-items: center;
-  gap: $space-4;
-
-  img {
-    flex: none;
-    border: 1px solid var(--cp-border);
-    border-radius: 0.875rem;
-  }
-
-  h1 {
-    font-size: $text-2xl;
-    letter-spacing: -0.01em;
-
-    &:focus {
-      outline: none;
-    }
-  }
-}
-
-.orgMeta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: $space-1 $space-3;
-  margin-top: $space-1;
-  color: var(--cp-text-muted);
-}
-
-.sectionTitle {
-  margin-bottom: $space-3;
-  font-size: $text-lg;
-}
-
-.actionList {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  @include panel;
-  overflow: hidden;
-
-  > li + li {
-    border-top: 1px solid var(--cp-border);
-  }
-}
-
-.action {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: $space-4;
-  width: 100%;
-  padding: $space-5 $space-6;
-  text-align: left;
-  color: var(--cp-text);
-  background: transparent;
-  border: 0;
-  transition: background-color 150ms ease;
-
-  &:hover {
-    background: var(--cp-surface-soft);
-
-    .actionChevron {
-      color: var(--cp-text);
-      transform: translateX(2px);
-    }
-  }
-
-  &:focus-visible {
-    outline-offset: -2px;
-  }
-}
-
-.actionIcon {
-  display: inline-grid;
-  place-items: center;
-  width: 2.5rem;
-  height: 2.5rem;
-  color: var(--cp-text-muted);
-  background: var(--cp-surface-soft);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius);
-}
-
-.actionIconPrimary {
-  color: var(--cp-accent-fg);
-  background: var(--cp-accent);
-  border-color: var(--cp-accent);
-}
-
-.actionIconDanger {
-  color: var(--cp-danger-text);
-  background: var(--cp-danger-soft);
-  border-color: color-mix(in srgb, var(--cp-danger) 30%, transparent);
-}
-
-.actionText {
-  display: grid;
-  gap: 0.125rem;
-}
-
-.actionTitle {
-  font-size: $text-md;
-  font-weight: 600;
-}
-
-.actionDescription {
-  color: var(--cp-text-muted);
-}
-
-.actionChevron {
-  color: var(--cp-text-soft);
-  transition:
-    transform 150ms $ease-out,
-    color 150ms ease;
-}
-
-.signedIn {
-  font-size: $text-sm;
-  color: var(--cp-text-muted);
 }

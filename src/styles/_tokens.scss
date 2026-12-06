@@ -1,81 +1,134 @@
-// Clawpilot theme tokens. Components use only these custom properties for color.
+// Console theme tokens, set to GitHub Primer's light and dark values. Components use only these custom properties for color.
 :root {
   color-scheme: light;
-  --cp-bg: #f7f4ef;
-  --cp-bg-elevated: #fcfbf8;
+  --cp-bg: #ffffff;
+  --cp-bg-elevated: #ffffff;
   --cp-surface: #ffffff;
-  --cp-surface-soft: #f5f5f5;
-  --cp-border: #dedede;
-  --cp-border-strong: #919191;
-  --cp-text: #242424;
-  --cp-text-muted: #5c5c5c;
-  --cp-text-soft: #6f6f6f;
-  --cp-accent: #b11f4b;
-  --cp-accent-hover: #9a1a41;
-  --cp-accent-soft: rgba(177, 31, 75, 0.08);
+  --cp-surface-soft: #f6f8fa;
+  --cp-header-bg: #f6f8fa;
+  --cp-border: #d1d9e0;
+  --cp-border-muted: #d1d9e0b3;
+  --cp-border-strong: #818b98;
+  --cp-text: #1f2328;
+  --cp-text-muted: #59636e;
+  --cp-text-soft: #59636e;
+  --cp-accent: #0969da;
+  --cp-accent-hover: #0550ae;
+  --cp-accent-soft: #ddf4ff;
+  --cp-accent-border: #54aeff66;
   --cp-accent-fg: #ffffff;
-  --cp-success: #16a34a;
-  --cp-danger: #dc2626;
-  --cp-warning: #f59e0b;
-  --cp-link: #0078d4;
-  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.12);
-  --cp-overlay: rgba(255, 255, 255, 0.8);
-  --cp-panel: rgba(255, 255, 255, 0.86);
-  --cp-panel-strong: rgba(255, 255, 255, 0.96);
-  --cp-sheen: rgba(255, 255, 255, 0.55);
-  --cp-highlight: rgba(177, 31, 75, 0.12);
+  --cp-focus: #0969da;
+  --cp-success: #1a7f37;
+  --cp-danger: #d1242f;
+  --cp-warning: #9a6700;
+  --cp-link: #0969da;
+  --cp-success-soft: #dafbe1;
+  --cp-danger-soft: #ffebe9;
+  --cp-warning-soft: #fff8c5;
+  --cp-link-soft: #ddf4ff;
+  --cp-success-border: #4ac26b66;
+  --cp-danger-border: #ff818266;
+  --cp-warning-border: #d4a72c66;
+  --cp-success-text: #1a7f37;
+  --cp-danger-text: #d1242f;
+  --cp-warning-text: #9a6700;
+  --cp-success-emphasis: #1f883d;
+  --cp-danger-emphasis: #cf222e;
+  --cp-neutral-emphasis: #59636e;
+  --cp-btn-bg: #f6f8fa;
+  --cp-btn-hover: #eff2f5;
+  --cp-btn-active: #e6eaef;
+  --cp-btn-border: #d1d9e0;
+  --cp-btn-primary-bg: #1f883d;
+  --cp-btn-primary-hover: #1c8139;
+  --cp-btn-primary-border: #1f232826;
+  --cp-btn-danger-hover: #a40e26;
+  --cp-btn-danger-fg: #d1242f;
+  --cp-underline-active: #fd8c73;
+  --cp-nav-active: #818b9826;
+  --cp-counter-bg: #818b981f;
+  --cp-control-track: #e6eaef;
+  --cp-hover: #818b981a;
+  --cp-highlight: #54aeff66;
+  --cp-shadow: 0 1px 0 #1f23280a;
+  --cp-overlay: #1f232866;
+  --cp-panel: #ffffff;
+  --cp-panel-strong: #ffffff;
+  --cp-sheen: transparent;
 }
 
 html[data-theme='dark'] {
   color-scheme: dark;
-  --cp-bg: #3d3b3a;
-  --cp-bg-elevated: #343231;
-  --cp-surface: #292929;
-  --cp-surface-soft: #2e2e2e;
-  --cp-border: #474747;
-  --cp-border-strong: #5f5f5f;
-  --cp-text: #dedede;
-  --cp-text-muted: #919191;
-  --cp-text-soft: #b0b0b0;
-  --cp-accent: #fd8ea1;
-  --cp-accent-hover: #fb7b91;
-  --cp-accent-soft: rgba(253, 142, 161, 0.14);
-  --cp-accent-fg: #1a1a1a;
-  --cp-success: #4ade80;
-  --cp-danger: #f87171;
-  --cp-warning: #fbbf24;
-  --cp-link: #4da6ff;
-  --cp-shadow: 0 18px 48px rgba(0, 0, 0, 0.32);
-  --cp-overlay: rgba(41, 41, 41, 0.88);
-  --cp-panel: rgba(41, 41, 41, 0.72);
-  --cp-panel-strong: rgba(41, 41, 41, 0.96);
-  --cp-sheen: rgba(255, 255, 255, 0.04);
-  --cp-highlight: rgba(253, 142, 161, 0.12);
+  --cp-bg: #0d1117;
+  --cp-bg-elevated: #0d1117;
+  --cp-surface: #0d1117;
+  --cp-surface-soft: #151b23;
+  --cp-header-bg: #010409;
+  --cp-border: #3d444d;
+  --cp-border-muted: #3d444db3;
+  --cp-border-strong: #656c76;
+  --cp-text: #f0f6fc;
+  --cp-text-muted: #9198a1;
+  --cp-text-soft: #9198a1;
+  --cp-accent: #4493f8;
+  --cp-accent-hover: #539bf5;
+  --cp-accent-soft: #388bfd1a;
+  --cp-accent-border: #388bfd66;
+  --cp-accent-fg: #ffffff;
+  --cp-focus: #1f6feb;
+  --cp-success: #3fb950;
+  --cp-danger: #f85149;
+  --cp-warning: #d29922;
+  --cp-link: #4493f8;
+  --cp-success-soft: #2ea04326;
+  --cp-danger-soft: #f851491a;
+  --cp-warning-soft: #bb800926;
+  --cp-link-soft: #388bfd1a;
+  --cp-success-border: #2ea04366;
+  --cp-danger-border: #f8514966;
+  --cp-warning-border: #bb800966;
+  --cp-success-text: #3fb950;
+  --cp-danger-text: #f85149;
+  --cp-warning-text: #d29922;
+  --cp-success-emphasis: #238636;
+  --cp-danger-emphasis: #da3633;
+  --cp-neutral-emphasis: #656c76;
+  --cp-btn-bg: #212830;
+  --cp-btn-hover: #262c36;
+  --cp-btn-active: #2a313c;
+  --cp-btn-border: #3d444d;
+  --cp-btn-primary-bg: #238636;
+  --cp-btn-primary-hover: #29903b;
+  --cp-btn-primary-border: #f0f6fc1a;
+  --cp-btn-danger-hover: #b62324;
+  --cp-btn-danger-fg: #fa5e55;
+  --cp-underline-active: #f78166;
+  --cp-nav-active: #656c7633;
+  --cp-counter-bg: #656c7633;
+  --cp-control-track: #262c36;
+  --cp-hover: #656c761a;
+  --cp-highlight: #388bfd66;
+  --cp-shadow: 0 0 transparent;
+  --cp-overlay: #01040999;
+  --cp-panel: #0d1117;
+  --cp-panel-strong: #0d1117;
+  --cp-sheen: transparent;
 }
 
-// GitHub's type: Primer's system stacks for UI text and code, and Mona Sans (self-hosted) for display headings.
+// GitHub's type: Primer's system stacks for UI text, headings, and code.
 :root {
   --cp-font:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif, 'Apple Color Emoji',
     'Segoe UI Emoji';
-  --cp-font-display: 'Mona Sans Variable', var(--cp-font);
+  --cp-font-display: var(--cp-font);
   --cp-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-  --cp-radius: 0.625rem;
-  --cp-radius-card: 16px;
-  --cp-card-shadow: 0 0 2px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.14);
-  --cp-popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.03), 0 8px 24px rgba(0, 0, 0, 0.14);
-  // A neutral wash for hovered and keyboard-active rows that reads on both light and dark surfaces.
-  --cp-hover: color-mix(in srgb, var(--cp-text) 8%, transparent);
-  // Status tints derive from the theme colors, so they follow light and dark mode automatically.
-  --cp-success-soft: color-mix(in srgb, var(--cp-success) 13%, transparent);
-  --cp-danger-soft: color-mix(in srgb, var(--cp-danger) 12%, transparent);
-  --cp-warning-soft: color-mix(in srgb, var(--cp-warning) 16%, transparent);
-  --cp-link-soft: color-mix(in srgb, var(--cp-link) 12%, transparent);
-  --cp-success-text: color-mix(in srgb, var(--cp-success) 72%, var(--cp-text));
-  --cp-danger-text: color-mix(in srgb, var(--cp-danger) 78%, var(--cp-text));
-  --cp-warning-text: color-mix(in srgb, var(--cp-warning) 52%, var(--cp-text));
+  --cp-radius: 6px;
+  --cp-radius-card: 6px;
+  --cp-radius-large: 12px;
+  --cp-card-shadow: none;
+  --cp-popover-shadow: 0 0 0 1px #d1d9e080, 0 6px 12px -3px #25292e0a, 0 6px 18px 0 #25292e1f;
 }
 
 html[data-theme='dark'] {
-  --cp-popover-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --cp-popover-shadow: 0 0 0 1px #3d444d, 0 6px 12px -3px #01040966, 0 6px 18px 0 #01040966;
 }

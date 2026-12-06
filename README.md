@@ -1,10 +1,13 @@
 # Agentic Automation Console
 
-A local web app for creating, editing, and deleting GitHub Copilot agent automations across the repositories in an organization. It's built with React, TypeScript, Vite, and Sass, and supports light and dark themes.
+A local web app for viewing, creating, editing, running, and deleting GitHub Copilot agent automations across the repositories in an organization. It follows GitHub's own interface (Primer) in light and dark themes, and it's built with React, TypeScript, Vite, and Sass.
 
-- **Create:** Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar.
-- **Edit:** Lists the organization's agent automations from GitHub's automation API (your own in one request, plus shared ones from others when you check every repository), then changes one. Only changed fields are sent.
-- **Delete:** Lists the same automations as Edit, and you select any number of them. To clear one automation from many repositories, filter by its name and select every match. Review the selection grouped by name, then confirm by typing the organization name.
+- **Overview:** The landing page introduces the app and shows what the token can see: repositories (with loading progress), how many are eligible, and your automations.
+- **View automations:** One list of the organization's agent automations from GitHub's automation API: your own in one request, plus shared ones from others when you check every repository. From any row, edit the automation (only changed fields are sent), run it with optional context, or delete it. Select rows to run or delete many at once after a review grouped by name; deleting needs the organization name typed in.
+- **Create automation:** Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar.
+- **Repositories:** Every repository the token can see, with its visibility, your access, and whether it can hold automations.
+
+The tab bar shows repository loading and repository-check progress from every page, and the sidebar collapses to an icon rail.
 
 All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview.
 
@@ -14,7 +17,7 @@ The [wiki](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki) covers the
 
 - [What the app does](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/What-the-app-does): every screen, flow, and safety check.
 - [API reference](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/API-reference): every GitHub endpoint the app calls, its purpose, the token permission it needs, and a direct link to GitHub's documentation.
-- [Architecture](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Architecture): the browser app, the local API companion, rate limiting, and security.
+- [Architecture](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Architecture): the browser app, the local server, rate limiting, and security.
 - [User guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide): tokens, walkthroughs, and troubleshooting.
 - [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, deployment, and adding endpoints.
 
@@ -31,9 +34,9 @@ Open <http://127.0.0.1:5173>, enter the organization name or URL, then a token.
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Starts the app and API companion with hot reload |
+| `npm run dev` | Starts the app and its local server with hot reload |
 | `npm run local` | Builds for production and serves the build at <http://127.0.0.1:4173> |
-| `npm test` | Runs the unit and companion tests |
+| `npm test` | Runs the unit and local server tests |
 | `npm run lint` / `npm run typecheck` | Runs ESLint and TypeScript checks |
 | `npm run icons` | Regenerates the PWA icons from the brand mark |
 
@@ -43,8 +46,8 @@ If npm 12 refuses tarballs from your registry's storage host with `EALLOWREMOTE`
 
 The production build is a progressive web app. Run `npm run local`, open <http://127.0.0.1:4173>, then choose **Install app** in the header (Chrome or Edge) or **File > Add to Dock** (Safari).
 
-- The installed app opens in its own window, with shortcuts for Create, Edit, and Delete.
-- A service worker caches the app shell, so the app opens even when the server is down. Working with GitHub still needs the local companion, so keep `npm run local` running.
+- The installed app opens in its own window, with shortcuts for View automations and Create automation.
+- A service worker caches the app shell, so the app opens even when the server is down. Working with GitHub still needs the local server, so keep `npm run local` running.
 - The service worker never intercepts API requests, so tokens and GitHub data are never cached.
 - The dev server (`npm run dev`) doesn't register the service worker, so hot reload is unaffected.
 
@@ -61,12 +64,12 @@ Automations work only in private or internal repositories where Copilot cloud ag
 
 ## How it talks to GitHub
 
-GitHub's agent automation endpoints reject browser cross-origin requests, so the app calls a small API companion served by the Vite dev and preview servers (`server/githubProxy.ts`):
+GitHub's agent automation endpoints reject browser cross-origin requests, so the app calls a small local server that the Vite dev and preview servers run (`server/githubProxy.ts`):
 
 - It listens on `127.0.0.1` only, and accepts requests only from this app's own page.
 - It forwards only an allowlist of routes and query parameters to `https://api.github.com`, with the API version pinned.
 - It never stores or logs tokens. The browser keeps the token in memory, so refreshing the page signs you out.
 
-Bulk writes run one at a time, at least a second apart, and each repository is checked again right before its write so nothing is duplicated. They pause for GitHub rate limits and stop for review when GitHub rejects the configuration. Uncertain results are verified with a fresh read before any retry.
+Bulk writes run one at a time, at least a second apart, and each repository is checked again right before its write so nothing is duplicated. They pause for GitHub rate limits and stop for review when GitHub rejects the configuration. Uncertain results are verified with a fresh read before any retry. Runs are never retried, because a retry could start a second run; a dropped connection is reported as unconfirmed.
 
 Reviews are fast even for thousands of repositories. A quick check uses one paginated call to the list of automations you created, instead of one call per repository. An optional full check covers shared automations other people created, checking each repository in parallel at up to 12 requests per second, within GitHub's secondary rate limits.

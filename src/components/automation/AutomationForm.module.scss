@@ -1,11 +1,12 @@
 @use '../../styles/mixins' as *;
 
+// The section index only appears when there's room beside the app's own sidebar.
 .layout {
   display: grid;
   gap: $space-6;
 
-  @include from($bp-lg) {
-    grid-template-columns: 11rem minmax(0, 1fr);
+  @media (min-width: 1280px) {
+    grid-template-columns: 10rem minmax(0, 1fr);
     align-items: start;
   }
 }
@@ -13,9 +14,9 @@
 .nav {
   display: none;
 
-  @include from($bp-lg) {
+  @media (min-width: 1280px) {
     position: sticky;
-    top: 5rem;
+    top: $space-6;
     display: grid;
     gap: 0.125rem;
   }
@@ -37,7 +38,7 @@
 
   &:hover {
     color: var(--cp-text);
-    background: var(--cp-surface-soft);
+    background: var(--cp-hover);
   }
 }
 
@@ -48,14 +49,14 @@
   height: 1.25rem;
   padding: 0 0.3rem;
   font-size: $text-xs;
-  color: var(--cp-surface);
-  background: var(--cp-danger);
-  border-radius: 999px;
+  color: #ffffff;
+  background: var(--cp-danger-emphasis);
+  border-radius: 2em;
 }
 
 .sections {
   display: grid;
-  gap: $space-5;
+  gap: $space-10;
   min-width: 0;
 }
 

@@ -23,14 +23,15 @@ import { Callout, Skeleton } from '../ui/Feedback';
 import { Checkbox, ChipInput, Field, Fieldset, TextInput } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
 
+// Describe the expected value rather than showing a made-up one.
 const PLACEHOLDERS: Record<string, string> = {
-  query: 'is:open label:bug',
-  labels: 'bug',
-  paths: 'src/**',
-  workflows: 'CI',
-  body_substring: '/triage',
-  assignees: 'octocat',
-  categories: 'Q&A',
+  query: 'GitHub search syntax',
+  labels: 'Label name',
+  paths: 'Path or glob pattern',
+  workflows: 'Workflow name',
+  body_substring: 'Text to match',
+  assignees: 'Username',
+  categories: 'Category name',
   automation_ids: 'Automation ID',
 };
 

@@ -84,7 +84,6 @@ export function AutomationForm({
               <TextInput
                 {...control}
                 value={draft.name}
-                placeholder="Weekly dependency triage"
                 autoComplete="off"
                 onChange={(event) => update({ name: event.target.value })}
               />
@@ -155,7 +154,7 @@ export function AutomationForm({
                 invalid={Boolean(errors?.prompt)}
                 value={draft.prompt}
                 onChange={(prompt) => update({ prompt })}
-                placeholder={'## Goal\nTriage new issues: add labels, ask for missing details, and flag duplicates.'}
+                placeholder="Describe what Copilot should do on each run."
               />
             )}
           </Field>

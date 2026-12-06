@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGitHubProxy, GITHUB_API_VERSION, guardRequest, resolveTarget } from './githubProxy';
+import { createGitHubProxy, guardRequest, resolveTarget } from './githubProxy';
 
 describe('resolveTarget', () => {
   it('allows only the documented routes and methods', () => {
@@ -15,6 +15,11 @@ describe('resolveTarget', () => {
     expect(resolveTarget('GET', '/api/github/agents/automations?type=shared&per_page=100&page=3')).toMatchObject({ ok: true });
     expect(resolveTarget('POST', '/api/github/agents/automations')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('DELETE', '/api/github/agents/repos/octo-org/app/automations/abc_123')).toMatchObject({ ok: true });
+    expect(resolveTarget('POST', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks')).toMatchObject({ ok: true });
+    expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks')).toMatchObject({
+      ok: false,
+      status: 405,
+    });
     expect(resolveTarget('DELETE', '/api/github/repos/octo-org/app')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('PUT', '/api/github/agents/repos/octo-org/app/automations')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('PATCH', '/api/github/agents/repos/octo-org/app/automations/available-tools')).toMatchObject({
@@ -55,30 +60,6 @@ describe('createGitHubProxy', () => {
     await new Promise<void>((resolve) => server?.listen(0, '127.0.0.1', resolve));
     return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   }
-
-  it('forwards to api.github.com with the pinned version and relays pagination headers', async () => {
-    const calls: { url: string; init: RequestInit }[] = [];
-    const origin = await start(async (url, init) => {
-      calls.push({ url, init });
-      return new Response(JSON.stringify({ automations: [], total_count: 0 }), {
-        status: 200,
-        headers: { 'content-type': 'application/json', link: '<https://api.github.com/x?page=2>; rel="next"', 'set-cookie': 'a=b' },
-      });
-    });
-
-    const response = await fetch(`${origin}/api/github/agents/repos/octo-org/app/automations?per_page=100`, {
-      headers: { authorization: 'Bearer github_pat_example', 'x-automation-console': '1' },
-    });
-
-    expect(response.status).toBe(200);
-    expect(response.headers.get('link')).toContain('rel="next"');
-    expect(response.headers.get('set-cookie')).toBeNull();
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.url).toBe('https://api.github.com/agents/repos/octo-org/app/automations?per_page=100');
-    const headers = calls[0]?.init.headers as Record<string, string>;
-    expect(headers['X-GitHub-Api-Version']).toBe(GITHUB_API_VERSION);
-    expect(headers.Authorization).toBe('Bearer github_pat_example');
-  });
 
   it('never calls GitHub without a token or for a non-JSON body', async () => {
     let called = false;

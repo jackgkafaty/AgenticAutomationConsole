@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
 
 const OUTPUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'icons');
-const ACCENT = [0xb1, 0x1f, 0x4b];
+const ACCENT = [0x1f, 0x23, 0x28];
 const GLYPH = [0xff, 0xff, 0xff];
 // Same geometry as favicon.svg (32-unit view box): a prompt chevron and an underscore, stroke width 2.6.
 const SEGMENTS = [

@@ -76,6 +76,13 @@ export interface AutomationPayload {
   continuous_history?: boolean;
 }
 
+/** GitHub's answer to a manual run: the run is accepted, and its task is created in the background. */
+export interface AutomationRun {
+  task_id: string;
+  automation_id: string;
+  event: string;
+}
+
 export type TriggerFieldSchema =
   | { type: 'string'; enum?: string[]; minLength?: number }
   | {

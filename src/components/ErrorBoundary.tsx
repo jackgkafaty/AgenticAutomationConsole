@@ -35,7 +35,7 @@ export class ErrorBoundary extends Component<Props, State> {
         tone="danger"
         live
         title="Something went wrong in this view"
-        action={<Button onClick={this.reset}>Back to actions</Button>}
+        action={<Button onClick={this.reset}>Back to automations</Button>}
       >
         {this.state.error.message} You’re still signed in.
       </Callout>

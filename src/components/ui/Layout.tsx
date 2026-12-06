@@ -47,7 +47,7 @@ export function PageHeader({
   title,
   description,
   onBack,
-  backLabel = 'All actions',
+  backLabel = 'Automations',
   backDisabled = false,
   aside,
   children,
@@ -75,12 +75,10 @@ export function PageHeader({
         </Button>
       ) : null}
       <div className={styles.pageTitleRow}>
-        <div className={styles.pageTitleGroup}>
-          <h1 className={styles.pageTitle}>{title}</h1>
-          {description ? <p className={styles.pageDescription}>{description}</p> : null}
-        </div>
+        <h1 className={styles.pageTitle}>{title}</h1>
         {aside}
       </div>
+      {description ? <p className={styles.pageDescription}>{description}</p> : null}
       {children}
     </header>
   );

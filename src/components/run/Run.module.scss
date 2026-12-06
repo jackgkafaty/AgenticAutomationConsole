@@ -12,12 +12,13 @@
   align-items: center;
   justify-content: space-between;
   gap: $space-3;
-  padding: $space-4 $space-5;
+  padding: $space-3 $space-4;
+  background: var(--cp-surface-soft);
   border-bottom: 1px solid var(--cp-border);
 }
 
 .ledgerTitle {
-  font-size: $text-md;
+  font-size: $text-base;
 }
 
 .tableWrap {
@@ -31,13 +32,11 @@
 
   th {
     padding: $space-2 $space-5;
-    font-size: $text-xs;
+    font-size: $text-sm;
     font-weight: 600;
     text-align: left;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
     color: var(--cp-text-muted);
-    background: var(--cp-bg-elevated);
+    background: var(--cp-surface-soft);
     border-bottom: 1px solid var(--cp-border);
   }
 
@@ -80,9 +79,8 @@
 .meta {
   display: block;
   margin-top: 0.125rem;
-  font-family: var(--cp-mono);
-  font-size: $text-xs;
-  color: var(--cp-text-soft);
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
 }
 
 // Run progress
@@ -95,7 +93,7 @@
   @include panel;
   display: grid;
   gap: $space-4;
-  padding: $space-5 $space-6;
+  padding: $space-4;
 }
 
 .runHeadline {
@@ -110,7 +108,8 @@
   display: flex;
   align-items: center;
   gap: $space-2;
-  font-size: $text-lg;
+  font-size: $text-xl;
+  font-weight: 600;
 }
 
 .runFigures {

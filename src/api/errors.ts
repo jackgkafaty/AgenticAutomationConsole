@@ -28,7 +28,7 @@ export type ErrorContext = 'general' | 'automations' | 'organization';
 export function describeError(error: unknown, context: ErrorContext = 'general'): string {
   if (isAbortError(error)) return 'Cancelled.';
   if (error instanceof CompanionUnavailableError) {
-    return 'Could not reach the local API companion. Make sure the app is still running (npm run dev).';
+    return 'Could not reach the app’s local server. Make sure it’s still running (npm run dev).';
   }
   if (!(error instanceof GitHubApiError)) return error instanceof Error ? error.message : String(error);
   if (error.fromCompanion) return error.message;

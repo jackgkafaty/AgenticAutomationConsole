@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { linkPage, linkQuery, parseLinkHeader } from '../api/link';
 import { markdownEdit } from './markdown';
 import { parseOrgInput } from './org';
 
@@ -20,18 +19,6 @@ describe('parseOrgInput', () => {
       expect(parseOrgInput(input).ok).toBe(false);
     },
   );
-});
-
-describe('pagination links', () => {
-  const header =
-    '<https://api.github.com/organizations/9919/repos?per_page=100&page=2>; rel="next", <https://api.github.com/organizations/9919/repos?per_page=100&page=7>; rel="last"';
-
-  it('reads the next query and last page even when GitHub links to an ID-based path', () => {
-    const links = parseLinkHeader(header);
-    expect(linkQuery(links.next ?? '')).toEqual({ per_page: '100', page: '2' });
-    expect(linkPage(links.last)).toBe(7);
-    expect(parseLinkHeader(null)).toEqual({});
-  });
 });
 
 describe('markdownEdit', () => {

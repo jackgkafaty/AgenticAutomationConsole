@@ -2,7 +2,6 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { captureInstallPrompt, registerServiceWorker } from './state/pwa';
-import '@fontsource-variable/mona-sans/wght.css';
 import './styles/global.scss';
 
 captureInstallPrompt();

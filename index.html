@@ -3,19 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <!--
-      THESIS: Show the blast radius before any write. Configure once, review every repository's outcome as a ledger,
-      then watch each row resolve. Refuses the stat-card dashboard.
-      OWN-WORLD: Clawpilot grounds (warm off-white / charcoal), one crimson accent reserved for primary actions and
-      selection, GitHub type (Mona Sans headings, Primer system and monospace stacks), hairline-bordered 16px panels,
-      10px controls, in-app dropdowns instead of native menus, outcome colors only on status marks.
-      STORY: An admin connects an organization with a token, picks Create, Edit, or Delete, completes one sectioned
-      form, selects repositories in a dense 50-row table, reviews the per-repository plan, then deploys and watches
-      the ledger fill.
-      FIRST VIEWPORT: Narrow centered connect panel with the product name, organization-then-token progress, one
-      field, and the primary button at the bottom right.
-      FORM: Ledger-style wizard (precisely specified brief, so no seed run). Staging: top bar, stepper, sticky action bar.
+      THESIS: The console is a GitHub page, not a dashboard about GitHub. One list of the organization's automations is the
+      hub, and every action (edit, run, delete) starts from a row. Refuses the action-card home and the wizard menu.
+      OWN-WORLD: Primer, played straight: inset header band with an underline tab bar (coral current-tab bar), NavList
+      sidebar with a blue current-item bar, Subhead titles over hairlines, Box lists with muted headers, gray default
+      and green primary buttons, pill Labels and Counters, Flash messages, system type, 6px radius, light and dark.
+      STORY: An admin connects an organization with a token, lands on View automations, filters or selects rows, then
+      edits one, runs some, or deletes some after a grouped review, or creates one and deploys it to many repositories.
+      FIRST VIEWPORT: Header with app and organization; tabs Automations and Repositories; sidebar View automations and
+      Create automation; content titled Automations with New automation (primary, top right) above the Box list.
+      FORM: GitHub product UI, pinned by the user's screenshot (brief-pinned, no seed run). Staging: header, tabs, sidebar.
     -->
-    <meta name="theme-color" content="#fcfbf8" />
+    <meta name="theme-color" content="#f6f8fa" />
     <script>
       (() => {
         const param = new URLSearchParams(window.location.search).get("scoutTheme");
@@ -29,7 +28,7 @@
           param === "light" || param === "dark" ? param : saved === "light" || saved === "dark" ? saved : null;
         const theme = choice || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
         document.documentElement.setAttribute("data-theme", theme);
-        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#343231" : "#fcfbf8");
+        document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#010409" : "#f6f8fa");
       })();
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -37,7 +36,7 @@
     <meta name="color-scheme" content="light dark" />
     <meta
       name="description"
-      content="Create, edit, and bulk-manage GitHub Copilot agent automations across an organization."
+      content="View, create, edit, run, and delete GitHub Copilot agent automations across an organization."
     />
     <meta name="apple-mobile-web-app-title" content="Automations" />
     <link rel="manifest" href="/manifest.webmanifest" />

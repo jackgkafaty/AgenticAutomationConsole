@@ -92,7 +92,7 @@ export class GitHubApiError extends Error {
 
 /** The browser could not reach the local companion, so the request outcome is unknown. */
 export class CompanionUnavailableError extends Error {
-  constructor(message = 'Could not reach the local API companion.') {
+  constructor(message = 'Could not reach the app’s local server.') {
     super(message);
     this.name = 'CompanionUnavailableError';
   }

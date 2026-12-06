@@ -79,8 +79,8 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
     <div className={styles.connect}>
       <div className={styles.connectIntro}>
         <BrandMark large />
-        <h1>Agentic Automation Console</h1>
-        <p>Create, edit, and remove Copilot agent automations across your organization’s repositories.</p>
+        <h1>Connect to an organization</h1>
+        <p>View, create, edit, run, and delete Copilot agent automations across its repositories.</p>
       </div>
 
       <section className={styles.connectPanel} aria-label="Connect to GitHub">
@@ -105,7 +105,7 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
               <h2>Which organization?</h2>
               <p>Enter its name or paste its GitHub URL.</p>
             </div>
-            <Field label="Organization name or URL" error={orgError} hint="For example octo-org or https://github.com/octo-org">
+            <Field label="Organization name or URL" error={orgError} hint="The name in its github.com address, or the whole address.">
               {(control) => (
                 <TextInput
                   {...control}
@@ -114,7 +114,6 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
                   autoComplete="off"
                   autoCapitalize="off"
                   spellCheck={false}
-                  placeholder="octo-org"
                   onChange={(event) => setOrgInput(event.target.value)}
                 />
               )}
@@ -151,7 +150,6 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
                     spellCheck={false}
                     data-1p-ignore=""
                     data-lpignore="true"
-                    placeholder="github_pat_…"
                     onChange={(event) => setToken(event.target.value)}
                   />
                   <Button
@@ -221,7 +219,7 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
 
       <p className={styles.privacy}>
         <LockIcon size={16} aria-hidden="true" />
-        Your token stays in this tab’s memory and is never saved. The local companion forwards it only to
+        Your token stays in this tab’s memory and is never saved. The app’s local server forwards it only to
         api.github.com. Refreshing the page signs you out.
       </p>
     </div>

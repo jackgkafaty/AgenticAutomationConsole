@@ -41,16 +41,19 @@ function PageCheckbox({
   );
 }
 
-/** Lists every repository the token can see in the organization, 50 per page. */
+const NO_SELECTION: ReadonlySet<number> = new Set();
+
+/** Lists every repository the token can see in the organization, 50 per page. `view` mode only lists them. */
 export function RepoPicker({
   mode,
-  selected,
+  selected = NO_SELECTION,
   onChange,
 }: {
-  mode: 'multiple' | 'single';
-  selected: ReadonlySet<number>;
-  onChange: (next: Set<number>) => void;
+  mode: 'multiple' | 'single' | 'view';
+  selected?: ReadonlySet<number>;
+  onChange?: (next: Set<number>) => void;
 }) {
+  const selectable = mode !== 'view';
   const { repos, reloadRepos, session } = useSession();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(mode === 'single' ? 'eligible' : 'all');
@@ -99,13 +102,13 @@ export function RepoPicker({
 
   const toggle = (repo: Repository, on: boolean) => {
     if (mode === 'single') {
-      onChange(new Set(on ? [repo.id] : []));
+      onChange?.(new Set(on ? [repo.id] : []));
       return;
     }
     const next = new Set(selected);
     if (on) next.add(repo.id);
     else next.delete(repo.id);
-    onChange(next);
+    onChange?.(next);
   };
 
   const setPageSelection = (on: boolean) => {
@@ -114,13 +117,13 @@ export function RepoPicker({
       if (on) next.add(repo.id);
       else next.delete(repo.id);
     }
-    onChange(next);
+    onChange?.(next);
   };
 
   const selectAllEligible = () => {
     const next = new Set(selected);
     for (const repo of matchingEligible) next.add(repo.id);
-    onChange(next);
+    onChange?.(next);
   };
 
   const totalSelected = selected.size;
@@ -169,7 +172,7 @@ export function RepoPicker({
                 ? `Select ${matchingEligible.length.toLocaleString()} matching`
                 : `Select all ${matchingEligible.length.toLocaleString()} eligible`}
             </Button>
-            <Button size="sm" variant="ghost" disabled={totalSelected === 0} onClick={() => onChange(new Set())}>
+            <Button size="sm" variant="ghost" disabled={totalSelected === 0} onClick={() => onChange?.(new Set())}>
               Clear
             </Button>
           </div>
@@ -180,7 +183,7 @@ export function RepoPicker({
         <div className={styles.status} role="status">
           <Spinner size="sm" />
           Loading repositories from {session.org.login}: {repos.repos.length.toLocaleString()} so far
-          {repos.lastPage ? ` (${repos.page} of ${repos.lastPage} pages)` : ''}. Selecting all unlocks when loading finishes.
+          {repos.lastPage ? ` (${repos.page} of ${repos.lastPage} pages)` : ''}.{selectable ? ' Selecting all unlocks when loading finishes.' : ''}
         </div>
       ) : null}
       {repos.status === 'error' ? (
@@ -194,7 +197,7 @@ export function RepoPicker({
               </Button>
             }
           >
-            {repos.error} Only {repos.repos.length.toLocaleString()} repositories loaded, so selecting all is turned off.
+            {repos.error} Only {repos.repos.length.toLocaleString()} repositories loaded{selectable ? ', so selecting all is turned off' : ''}.
           </Callout>
         </div>
       ) : null}
@@ -204,6 +207,7 @@ export function RepoPicker({
           <caption className="visually-hidden">Repositories in {session.org.login}</caption>
           <thead>
             <tr>
+              {selectable ? (
               <th scope="col" className={styles.selectCell}>
                 {mode === 'multiple' ? (
                   <PageCheckbox
@@ -216,6 +220,7 @@ export function RepoPicker({
                   <span className="visually-hidden">Select</span>
                 )}
               </th>
+              ) : null}
               <th scope="col">Repository</th>
               <th scope="col">Visibility</th>
               <th scope="col">Your access</th>
@@ -232,6 +237,7 @@ export function RepoPicker({
               const visibility = visibilityOf(repo);
               return (
                 <tr key={repo.id} className={cx(checked && styles.rowSelected, !eligible && styles.rowIneligible)}>
+                  {selectable ? (
                   <td className={styles.selectCell}>
                     <input
                       id={inputId}
@@ -242,10 +248,15 @@ export function RepoPicker({
                       onChange={(event) => toggle(repo, event.target.checked)}
                     />
                   </td>
+                  ) : null}
                   <td className={styles.repoCell}>
-                    <label htmlFor={inputId} className={styles.repoName}>
-                      {repo.name}
-                    </label>
+                    {selectable ? (
+                      <label htmlFor={inputId} className={styles.repoName}>
+                        {repo.name}
+                      </label>
+                    ) : (
+                      <span className={styles.repoName}>{repo.name}</span>
+                    )}
                     <a
                       className={styles.externalLink}
                       href={repo.html_url}
@@ -272,7 +283,7 @@ export function RepoPicker({
             {loading && rows.length < REPOS_PER_PAGE
               ? Array.from({ length: Math.min(6, REPOS_PER_PAGE - rows.length) }, (_, index) => (
                   <tr key={`skeleton-${index}`} className={styles.skeletonRow} aria-hidden="true">
-                    <td />
+                    {selectable ? <td /> : null}
                     <td>
                       <Skeleton width="60%" />
                     </td>

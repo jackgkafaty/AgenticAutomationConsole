@@ -1,18 +1,18 @@
 @use '../../styles/mixins' as *;
 
+// Sections read like GitHub's settings pages: a heading and a short description, then the content, without card chrome.
 .panel {
-  @include panel;
   min-width: 0;
-  scroll-margin-top: 5rem;
+  scroll-margin-top: $space-6;
 }
 
 .panelHeader {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-start;
+  align-items: flex-end;
   justify-content: space-between;
   gap: $space-3;
-  padding: $space-5 $space-6 0;
+  margin-bottom: $space-4;
 }
 
 .panelHeading {
@@ -22,11 +22,12 @@
 }
 
 .panelTitle {
-  font-size: $text-lg;
+  font-size: $text-xl;
+  font-weight: 600;
 }
 
 .panelDescription {
-  max-width: 70ch;
+  max-width: 72ch;
   color: var(--cp-text-muted);
 }
 
@@ -38,18 +39,17 @@
 
 .panelBody {
   display: grid;
-  gap: $space-5;
-  padding: $space-5 $space-6 $space-6;
+  gap: $space-4;
 }
 
 .flush {
-  padding: $space-4 0 0;
+  gap: 0;
 }
 
-// Page header
+// Page header (Primer Subhead): the title over a hairline, then the description.
 .pageHeader {
   display: grid;
-  gap: $space-4;
+  gap: $space-3;
   margin-bottom: $space-6;
 }
 
@@ -59,26 +59,28 @@
   align-items: center;
   justify-content: space-between;
   gap: $space-3;
-}
-
-.pageTitleGroup {
-  display: grid;
-  gap: $space-1;
+  padding-bottom: $space-2;
+  border-bottom: 1px solid var(--cp-border);
 }
 
 .pageTitle {
   font-size: $text-2xl;
-  letter-spacing: -0.01em;
+  font-weight: 400;
 }
 
 .pageDescription {
-  max-width: 72ch;
+  max-width: 80ch;
   color: var(--cp-text-muted);
 }
 
 .backButton {
   justify-self: start;
-  margin-left: -$space-3;
+  margin-left: -$space-2;
+  color: var(--cp-link);
+
+  svg {
+    color: currentColor;
+  }
 }
 
 // Stepper
@@ -86,19 +88,17 @@
   display: flex;
   flex-wrap: wrap;
   gap: $space-2 $space-6;
-  margin: 0;
+  margin: $space-1 0 0;
   padding: 0;
   list-style: none;
-  counter-reset: step;
 }
 
 .step {
   display: flex;
   align-items: center;
   gap: $space-2;
-  font-size: $text-sm;
-  font-weight: 600;
-  color: var(--cp-text-soft);
+  font-size: $text-base;
+  color: var(--cp-text-muted);
 }
 
 .stepIndex {
@@ -107,47 +107,41 @@
   width: 1.5rem;
   height: 1.5rem;
   font-size: $text-xs;
+  font-weight: 600;
   color: var(--cp-text-muted);
   background: var(--cp-surface);
-  border: 1px solid var(--cp-border-strong);
+  border: 1px solid var(--cp-border);
   border-radius: 50%;
 }
 
 .stepDone {
-  color: var(--cp-text-muted);
+  .stepIndex {
+    color: #ffffff;
+    background: var(--cp-success-emphasis);
+    border-color: var(--cp-success-emphasis);
+  }
+}
+
+.stepCurrent {
+  font-weight: 600;
+  color: var(--cp-text);
 
   .stepIndex {
-    color: var(--cp-accent-fg);
+    color: #ffffff;
     background: var(--cp-accent);
     border-color: var(--cp-accent);
   }
 }
 
-.stepCurrent {
-  color: var(--cp-text);
-
-  .stepIndex {
-    color: var(--cp-accent);
-    background: var(--cp-accent-soft);
-    border-color: var(--cp-accent);
-  }
-}
-
-// Sticky action bar
+// Sticky action bar: the page's actions stay in reach at the bottom of long forms and lists.
 .actionBar {
   position: sticky;
   bottom: 0;
   z-index: 5;
-  margin: $space-8 (-$space-6) 0;
-  padding: $space-3 $space-6;
-  background: var(--cp-panel-strong);
+  margin-top: $space-4;
+  padding: $space-3 0;
+  background: var(--cp-bg);
   border-top: 1px solid var(--cp-border);
-  box-shadow: 0 -8px 24px -18px color-mix(in srgb, var(--cp-text) 40%, transparent);
-
-  @supports (backdrop-filter: blur(8px)) {
-    background: var(--cp-panel);
-    backdrop-filter: blur(12px);
-  }
 }
 
 .actionBarInner {
@@ -180,7 +174,7 @@
   align-items: center;
   justify-content: space-between;
   gap: $space-3;
-  padding: $space-3 $space-4;
+  padding: $space-2 $space-4;
   font-size: $text-sm;
   color: var(--cp-text-muted);
   border-top: 1px solid var(--cp-border);
@@ -256,6 +250,6 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   background: var(--cp-surface-soft);
-  border: 1px solid var(--cp-border);
+  border: 0;
   border-radius: var(--cp-radius);
 }

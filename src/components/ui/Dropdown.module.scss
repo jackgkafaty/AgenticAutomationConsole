@@ -13,7 +13,8 @@
   cursor: pointer;
 
   &[aria-expanded='true'] {
-    border-color: var(--cp-accent);
+    border-color: var(--cp-focus);
+    box-shadow: inset 0 0 0 1px var(--cp-focus);
   }
 
   &[aria-expanded='true'] .chevron {
@@ -47,8 +48,8 @@
   overflow: hidden;
   color: var(--cp-text);
   background: var(--cp-surface);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius);
+  border: 0;
+  border-radius: var(--cp-radius-large);
   box-shadow: var(--cp-popover-shadow);
   transform-origin: top center;
   animation: dropdown-in 160ms $ease-out;
