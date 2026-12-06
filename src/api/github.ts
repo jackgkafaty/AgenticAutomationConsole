@@ -1,6 +1,5 @@
 import { type GitHubClient, type QueryValue, UnexpectedResponseError } from './client';
 import { linkPage, linkQuery, parseLinkHeader } from './link';
-import { BRANCH_PROTECTION_QUERY, MAX_NODE_IDS, NODE_ID } from './queries';
 import { type RetryOptions, withRateLimitRetry } from './retry';
 import { scanWithConcurrency } from '../lib/scan';
 import type {
@@ -298,61 +297,12 @@ export async function runAutomation(
   return { task_id: data.task_id, automation_id: text(data.automation_id) || id, event: text(data.event) || 'manual' };
 }
 
-/** Whether any branch is protected, by a classic branch protection rule or a ruleset. */
 /** Whether any branch is protected, by a classic rule or a ruleset, and the ETag GitHub sent with that answer. */
 export interface ProtectedBranches {
   protected: boolean;
   etag: string | null;
-}
-
-/**
- * Branch protection for many repositories in one GraphQL query. **Yes** when an active branch ruleset applies, or a
- * classic rule protects one of the first 20 branches (GitHub shows that to non-admins), or, for an admin, any classic
- * rule exists. **No** when every branch was seen unprotected and no active ruleset applies, or, for an admin, when no
- * classic rule exists either. Anything else is left out, to be checked over REST.
- */
-export async function queryBranchProtection(
-  client: GitHubClient,
-  repos: readonly Repository[],
-  options: CallOptions = {},
-): Promise<Map<number, 'yes' | 'no'>> {
-  const asked = repos.filter((repo) => repo.node_id && NODE_ID.test(repo.node_id)).slice(0, MAX_NODE_IDS);
-  const answers = new Map<number, 'yes' | 'no'>();
-  if (asked.length === 0) return answers;
-  // Admins see the classic rule count, so branches are only listed when the token isn't an admin of every repository.
-  const refs = asked.some((repo) => !repo.permissions?.admin);
-  const response = await call<unknown>(client, 'POST', '/graphql', {
-    ...options,
-    readOnly: true,
-    body: { query: BRANCH_PROTECTION_QUERY, variables: { ids: asked.map((repo) => repo.node_id), refs } },
-  });
-  const nodes = isRecord(response.data) && isRecord(response.data.data) ? response.data.data.nodes : undefined;
-  if (!Array.isArray(nodes)) throw new UnexpectedResponseError('the branch protection query');
-  for (const [index, node] of nodes.entries()) {
-    const repo = asked[index];
-    if (!repo || !isRecord(node) || node.databaseId !== repo.id) continue;
-    // An empty repository has no branches to protect.
-    if (node.isEmpty === true) {
-      answers.set(repo.id, 'no');
-      continue;
-    }
-    const rulesets = isRecord(node.rulesets) ? node.rulesets : undefined;
-    const refs = isRecord(node.refs) ? node.refs : undefined;
-    const branches = Array.isArray(refs?.nodes) ? refs.nodes.filter(isRecord) : undefined;
-    const admin = node.viewerPermission === 'ADMIN';
-    const classic = isRecord(node.branchProtectionRules) ? node.branchProtectionRules.totalCount : undefined;
-    if (Array.isArray(rulesets?.nodes) && rulesets.nodes.some((ruleset) => isRecord(ruleset) && ruleset.enforcement === 'ACTIVE')) {
-      answers.set(repo.id, 'yes');
-    } else if (branches?.some((branch) => isRecord(branch.refUpdateRule))) {
-      answers.set(repo.id, 'yes');
-    } else if (admin && typeof classic === 'number' && classic > 0) {
-      answers.set(repo.id, 'yes');
-    } else if (rulesets && !(isRecord(rulesets.pageInfo) && rulesets.pageInfo.hasNextPage === true)) {
-      const everyBranchSeen = branches !== undefined && typeof refs?.totalCount === 'number' && refs.totalCount <= branches.length;
-      if (everyBranchSeen || (admin && classic === 0)) answers.set(repo.id, 'no');
-    }
-  }
-  return answers;
+  /** GitHub's hourly REST quota left after this request, and when it resets (epoch seconds). */
+  quota?: { remaining: number; resetAt: number };
 }
 
 /**
@@ -371,9 +321,13 @@ export async function checkProtectedBranches(
     query: { protected: true, per_page: 1 },
     ifNoneMatch: previous?.etag ?? undefined,
   });
-  if (response.status === 304 && previous) return previous;
+  const remaining = Number(response.headers.get('x-ratelimit-remaining'));
+  const resetAt = Number(response.headers.get('x-ratelimit-reset'));
+  const known = response.headers.has('x-ratelimit-remaining') && Number.isFinite(remaining) && Number.isFinite(resetAt);
+  const quota = known ? { remaining, resetAt } : undefined;
+  if (response.status === 304 && previous) return { ...previous, quota };
   if (!Array.isArray(response.data)) throw new UnexpectedResponseError('the repository branches');
-  return { protected: response.data.length > 0, etag: response.headers.get('etag') };
+  return { protected: response.data.length > 0, etag: response.headers.get('etag'), quota };
 }
 
 /** Every branch ruleset that applies to a repository: its own, and the organization's and enterprise's. */

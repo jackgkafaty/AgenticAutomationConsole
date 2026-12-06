@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtectionQueue } from './protectionQueue';
 
 /** A queue that checks one item at a time and answers only when the test says so. */
-function controlledQueue() {
+function controlledQueue(extra: { holdBackground?: () => number } = {}) {
   const answers = new Map<number, (answer: 'yes' | 'no') => void>();
   const checked: number[] = [];
   const queue = new ProtectionQueue<number>({
@@ -14,6 +14,7 @@ function controlledQueue() {
       }),
     onChange: () => {},
     concurrency: 1,
+    ...extra,
   });
   const answer = async (key: number, value: 'yes' | 'no') => {
     // The worker starts the next check after the previous answer lands.
@@ -87,30 +88,19 @@ describe('ProtectionQueue', () => {
     expect(checked).toEqual([1, 4, 3, 2]);
   });
 
-  it('answers many items in one batch, and checks the ones it leaves out one at a time', async () => {
-    const batches: number[][] = [];
-    const singles: number[] = [];
-    const queue = new ProtectionQueue<number>({
-      keyOf: (key) => key,
-      checkBatch: async (keys) => {
-        batches.push(keys);
-        return new Map(keys.filter((key) => key !== 2).map((key) => [key, 'yes' as const]));
-      },
-      batchSize: 3,
-      check: async (key) => {
-        singles.push(key);
-        return 'no';
-      },
-      onChange: () => {},
-      concurrency: 1,
-    });
-    queue.ensure([1, 2, 3, 4]);
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await new Promise((resolve) => setTimeout(resolve, 0));
+  it('holds background checks while asked to, but still checks items asked for first', async () => {
+    let held = true;
+    const { queue, checked, answer } = controlledQueue({ holdBackground: () => (held ? 5 : 0) });
+    queue.ensure([1, 2]);
+    queue.ensure([3], { first: true });
+    await answer(3, 'yes');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(checked).toEqual([3]);
 
-    expect(batches).toEqual([[1, 2, 3], [4]]);
-    expect(singles).toEqual([2]);
-    expect([1, 2, 3, 4].map((key) => queue.status(key))).toEqual(['yes', 'no', 'yes', 'yes']);
+    held = false;
+    await answer(1, 'no');
+    await answer(2, 'no');
+    expect(checked).toEqual([3, 1, 2]);
   });
 
   it('settles from answers already on the way, and gives up its claim when aborted', async () => {

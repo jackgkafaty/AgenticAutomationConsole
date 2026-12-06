@@ -1,6 +1,5 @@
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin, ViteDevServer } from 'vite';
-import { BRANCH_PROTECTION_QUERY, MAX_NODE_IDS, NODE_ID } from '../src/api/queries.ts';
 
 export const API_PREFIX = '/api/github';
 export const CLIENT_HEADER = 'x-automation-console';
@@ -59,8 +58,6 @@ const LIST_QUERY = ['per_page', 'page', 'before', 'after'];
 /** Every GitHub API route the app may call. Anything else is rejected before leaving this machine. */
 const ROUTES: readonly Route[] = [
   { methods: ['GET'], segments: ['user'] },
-  // GraphQL takes only the app's one branch protection query; the body is checked before anything is sent.
-  { methods: ['POST'], segments: ['graphql'] },
   { methods: ['GET'], segments: ['orgs', account] },
   { methods: ['GET'], segments: ['orgs', account, 'repos'], query: [...LIST_QUERY, 'type', 'sort', 'direction'] },
   { methods: ['GET'], segments: ['orgs', account, 'copilot', 'model-policies'] },
@@ -188,23 +185,6 @@ async function readJsonBody(request: IncomingMessage): Promise<BodyResult> {
   return { ok: true, body: JSON.stringify(value) };
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** GraphQL could read or change anything the token can, so only the app's branch protection query gets through. */
-export function checkGraphqlBody(body: string): string | null {
-  const refusal = 'Only the app’s branch protection query can be sent to GraphQL.';
-  const value: unknown = JSON.parse(body);
-  if (!isObject(value) || value.query !== BRANCH_PROTECTION_QUERY) return refusal;
-  if (Object.keys(value).some((key) => key !== 'query' && key !== 'variables')) return refusal;
-  const variables = value.variables;
-  if (!isObject(variables) || Object.keys(variables).length !== 2 || typeof variables.refs !== 'boolean') return refusal;
-  if (!Array.isArray(variables.ids)) return refusal;
-  const ids: unknown[] = variables.ids;
-  if (ids.length === 0 || ids.length > MAX_NODE_IDS) return refusal;
-  return ids.every((id) => typeof id === 'string' && NODE_ID.test(id)) ? null : refusal;
-}
-
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 async function forward(
@@ -294,10 +274,6 @@ export function createGitHubProxy(fetchImpl: FetchLike = fetch) {
         const parsed = await readJsonBody(request);
         if (!parsed.ok) return sendJson(response, parsed.status, parsed.message);
         body = parsed.body;
-        if (target.path === '/graphql') {
-          const refusal = checkGraphqlBody(body);
-          if (refusal) return sendJson(response, 403, refusal);
-        }
       }
 
       const upstream = await forward(fetchImpl, target, authorization, body, conditionalTag(target.method, request.headers));

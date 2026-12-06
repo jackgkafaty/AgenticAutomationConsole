@@ -9,13 +9,19 @@ export function isAnswered(status: ProtectionStatus | undefined): status is Prot
 interface ProtectionQueueOptions<T> {
   keyOf: (item: T) => number;
   check: (item: T) => Promise<'yes' | 'no'>;
-  /** Answers many items in one request. Items it leaves out are checked one at a time with `check`. */
-  checkBatch?: (items: T[]) => Promise<ReadonlyMap<number, 'yes' | 'no'>>;
-  batchSize?: number;
   /** Called whenever a status changes. */
   onChange: () => void;
   concurrency?: number;
+  /**
+   * How long items nobody asked for first should wait before their next check, in milliseconds, such as while GitHub's
+   * hourly quota is nearly spent. Items asked for first are never held.
+   */
+  holdBackground?: () => number;
 }
+
+// A held worker looks again this often, so items asked for first aren't kept waiting.
+const HOLD_STEP_MS = 1000;
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Checks each item once, a few at a time, and remembers the answer. Callers claim the items they need, and a check still
@@ -24,10 +30,11 @@ interface ProtectionQueueOptions<T> {
 export class ProtectionQueue<T> {
   private readonly known = new Map<number, ProtectionStatus>();
   private readonly claims = new Map<number, number>();
+  /** How many callers asked for each item first, such as rows on screen; these are never held. */
+  private readonly firstClaims = new Map<number, number>();
   private readonly listeners = new Set<(key: number) => void>();
   private waiting: T[] = [];
   private active = 0;
-  private activeSingles = 0;
   private readonly options: ProtectionQueueOptions<T>;
 
   constructor(options: ProtectionQueueOptions<T>) {
@@ -59,7 +66,10 @@ export class ProtectionQueue<T> {
         this.waiting.push(item);
         added = true;
       }
-      if (first) ahead.add(key);
+      if (first) {
+        ahead.add(key);
+        this.firstClaims.set(key, (this.firstClaims.get(key) ?? 0) + 1);
+      }
       this.claims.set(key, (this.claims.get(key) ?? 0) + 1);
       claimed.push(key);
     }
@@ -85,7 +95,7 @@ export class ProtectionQueue<T> {
     return () => {
       if (released) return;
       released = true;
-      this.release(claimed);
+      this.release(claimed, first);
     };
   }
 
@@ -148,9 +158,14 @@ export class ProtectionQueue<T> {
     return answers;
   }
 
-  private release(keys: readonly number[]) {
+  private release(keys: readonly number[], first: boolean) {
     const unclaimed = new Set<number>();
     for (const key of keys) {
+      if (first) {
+        const firstLeft = (this.firstClaims.get(key) ?? 0) - 1;
+        if (firstLeft > 0) this.firstClaims.set(key, firstLeft);
+        else this.firstClaims.delete(key);
+      }
       const left = (this.claims.get(key) ?? 0) - 1;
       if (left > 0) {
         this.claims.set(key, left);
@@ -165,7 +180,6 @@ export class ProtectionQueue<T> {
       const key = this.options.keyOf(item);
       if (!unclaimed.has(key)) return true;
       this.known.delete(key);
-      this.single.delete(key);
       return false;
     });
     if (this.waiting.length !== before) this.options.onChange();
@@ -179,82 +193,35 @@ export class ProtectionQueue<T> {
     }
   }
 
-  // Each worker takes items until none are waiting: a batch from the front of the line when it can, otherwise one item.
-  // One worker keeps going through the items a batch couldn't answer, so they don't all wait until the batches are done.
-  // Only waiting items can be dropped, so an answer always lands.
+  // Each worker takes items until none are waiting, from the front of the line, where items asked for first go. While
+  // background work is held, it takes only items asked for first. Only waiting items can be dropped, so an answer always
+  // lands.
   private async work() {
     while (this.waiting.length > 0) {
-      const singleFirst = this.activeSingles === 0 && this.waiting.some((item) => this.single.has(this.options.keyOf(item)));
-      const batch = singleFirst ? [] : this.takeBatch();
-      if (batch.length > 0) {
-        await this.checkMany(batch);
-        continue;
+      let index = 0;
+      const hold = this.options.holdBackground?.() ?? 0;
+      if (hold > 0) {
+        index = this.waiting.findIndex((item) => this.firstClaims.has(this.options.keyOf(item)));
+        if (index < 0) {
+          await pause(Math.min(hold, HOLD_STEP_MS));
+          continue;
+        }
       }
-      const index = this.waiting.findIndex((item) => this.single.has(this.options.keyOf(item)));
-      const [item] = this.waiting.splice(Math.max(index, 0), 1) as [T];
+      const [item] = this.waiting.splice(index, 1) as [T];
       const key = this.options.keyOf(item);
       let answer: ProtectionAnswer;
-      this.activeSingles += 1;
       try {
         answer = await this.options.check(item);
       } catch {
         answer = 'unknown';
-      } finally {
-        this.activeSingles -= 1;
       }
       this.answer(key, answer);
     }
     this.active -= 1;
   }
 
-  /** Items a batch couldn't answer; they're checked one at a time. */
-  private readonly single = new Set<number>();
-
-  private takeBatch(): T[] {
-    const { checkBatch, keyOf, batchSize = 100 } = this.options;
-    if (!checkBatch) return [];
-    const batch: T[] = [];
-    this.waiting = this.waiting.filter((item) => {
-      if (batch.length >= batchSize || this.single.has(keyOf(item))) return true;
-      batch.push(item);
-      return false;
-    });
-    return batch;
-  }
-
-  private async checkMany(batch: T[]) {
-    const { checkBatch, keyOf } = this.options;
-    let answers: ReadonlyMap<number, 'yes' | 'no'>;
-    try {
-      answers = (await checkBatch?.(batch)) ?? new Map();
-    } catch {
-      answers = new Map();
-    }
-    const unanswered: T[] = [];
-    for (const item of batch) {
-      const key = keyOf(item);
-      const answer = answers.get(key);
-      if (answer) {
-        this.answer(key, answer);
-      } else if (this.claims.has(key)) {
-        // Back to the front of the line, to be checked on its own.
-        this.single.add(key);
-        unanswered.push(item);
-      } else {
-        // No one wants it any more.
-        this.known.delete(key);
-      }
-    }
-    if (unanswered.length > 0) {
-      this.waiting = [...unanswered, ...this.waiting];
-      this.startWorkers();
-    }
-    this.options.onChange();
-  }
-
   private answer(key: number, answer: ProtectionAnswer) {
     this.known.set(key, answer);
-    this.single.delete(key);
     for (const listener of this.listeners) listener(key);
     this.options.onChange();
   }
