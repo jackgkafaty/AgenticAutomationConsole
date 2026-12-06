@@ -254,9 +254,12 @@
   flex: 1 1 auto;
   gap: $space-2;
   min-width: 0;
-  margin-left: -$space-2;
-  overflow-x: auto;
+  // The current tab's bar hangs 1px below the tabs to cover the header's border; this padding keeps it inside the box.
+  margin: 0 0 -1px (-$space-2);
+  padding-bottom: 1px;
   scrollbar-width: none;
+
+  @include scroll-x;
 }
 
 .scanStatus {
@@ -425,7 +428,7 @@
     display: flex;
     flex-direction: column;
     align-self: start;
-    height: calc(100vh - var(--cp-header-height));
+    height: calc(100vh - var(--cp-header-height) - var(--cp-notice-height, 0px));
     padding: $space-4 $space-3 $space-3;
     overflow-y: auto;
     // Scrolling the sidebar to its end shouldn't carry on into the page.
@@ -693,5 +696,85 @@
   svg {
     flex: none;
     margin-top: 0.125rem;
+  }
+}
+
+// Educational-content notice, pinned to the bottom of the window on every page until it's closed; pages scroll beneath it.
+.disclaimer {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  flex: none;
+  background: var(--cp-notice-bg);
+  border-top: 1px solid var(--cp-notice-border);
+}
+
+.disclaimerInner {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  width: 100%;
+  max-width: 80rem;
+  margin: 0 auto;
+  padding: $space-1 $space-4;
+
+  @include from($bp-md) {
+    padding-inline: $space-6;
+  }
+}
+
+.disclaimerIcon {
+  flex: none;
+  fill: var(--cp-notice-icon);
+}
+
+.disclaimerText {
+  flex: 1 1 auto;
+  margin: 0;
+  font-size: $text-xs;
+  line-height: 1rem;
+  color: var(--cp-notice-text);
+  text-wrap: pretty;
+
+  a {
+    font-weight: 600;
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+
+    &:hover {
+      text-decoration-thickness: 2px;
+    }
+
+    &:focus-visible {
+      outline-color: var(--cp-notice-text);
+    }
+  }
+}
+
+.disclaimerLabel {
+  display: inline-block;
+  margin-right: $space-1;
+  padding: 0 0.375rem;
+  font-weight: 600;
+  line-height: 1rem;
+  color: var(--cp-notice-label-text);
+  background: var(--cp-notice-label-bg);
+  border-radius: var(--cp-radius);
+}
+
+// The close button keeps its full hit area but doesn't make the notice taller than its text. On the dark bar the
+// usual blue focus ring is hard to see, so it takes the notice's text color.
+.disclaimerClose {
+  flex: none;
+  margin-block: -0.375rem;
+  color: var(--cp-notice-text);
+
+  &:hover:not(:disabled) {
+    background: var(--cp-notice-hover);
+  }
+
+  &:focus-visible {
+    outline-color: var(--cp-notice-text);
   }
 }

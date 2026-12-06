@@ -46,6 +46,14 @@ $ease-out: cubic-bezier(0.16, 1, 0.3, 1);
   border: 0;
 }
 
+// Scrolls sideways only. Setting overflow-x alone makes overflow-y auto too, so a single pixel of vertical overflow let
+// a scroll over the element nudge and bounce its content.
+@mixin scroll-x {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: none;
+}
+
 @mixin panel {
   background: var(--cp-surface);
   border: 1px solid var(--cp-border);

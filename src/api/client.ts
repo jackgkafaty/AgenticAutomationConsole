@@ -10,6 +10,10 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Cancels waiting for a turn to send, before anything reaches GitHub. Defaults to `signal`. */
   waitSignal?: AbortSignal;
+  /** Its turn was already taken with `reserve`, so it goes out right away. */
+  reserved?: boolean;
+  /** An ETag from an earlier answer; GitHub then replies 304 Not Modified, with no body, when nothing changed. */
+  ifNoneMatch?: string;
 }
 
 export interface ApiResponse<T> {
@@ -203,8 +207,16 @@ export class GitHubClient {
     this.#budgetUsedUntil = Math.max(this.#budgetUsedUntil, this.#pausedUntil + BURST_MS);
   }
 
+  /**
+   * Waits for and takes the turns of several requests at once, so they can then be sent back to back with
+   * `reserved: true` and no wait can come between them, such as between reading a list and writing it back.
+   */
+  async reserve(methods: readonly HttpMethod[], signal?: AbortSignal): Promise<void> {
+    for (const method of methods) await this.#throttle(method, signal);
+  }
+
   async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-    await this.#throttle(method, options.waitSignal ?? options.signal);
+    if (!options.reserved) await this.#throttle(method, options.waitSignal ?? options.signal);
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${this.#token}`,
@@ -215,6 +227,7 @@ export class GitHubClient {
       headers['Content-Type'] = 'application/json';
       body = JSON.stringify(options.body);
     }
+    if (options.ifNoneMatch) headers['If-None-Match'] = options.ifNoneMatch;
 
     let response: Response;
     let text: string;
@@ -235,6 +248,9 @@ export class GitHubClient {
     }
 
     const data = parseBody(text);
+    if (response.status === 304 && options.ifNoneMatch) {
+      return { data: undefined as T, status: response.status, headers: response.headers };
+    }
     if (!response.ok) {
       const error = new GitHubApiError(response.status, response.headers, data);
       if (error.isRateLimited && !error.fromCompanion) this.#pauseAfterRateLimit(error);

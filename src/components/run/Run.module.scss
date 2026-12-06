@@ -22,7 +22,7 @@
 }
 
 .tableWrap {
-  overflow-x: auto;
+  @include scroll-x;
 }
 
 .table {

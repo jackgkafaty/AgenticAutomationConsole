@@ -29,6 +29,8 @@ export interface CallOptions {
   /** Cancels rate-limit waits only. Defaults to `signal`. */
   waitSignal?: AbortSignal;
   onWait?: RetryOptions['onWait'];
+  /** Sent at once on a turn taken earlier with `client.reserve`, and never resent after a rate limit. */
+  reserved?: boolean;
 }
 
 export interface PageProgress {
@@ -54,18 +56,20 @@ function call<T>(
   client: GitHubClient,
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
-  options: CallOptions & { query?: Record<string, QueryValue>; body?: unknown } = {},
+  options: CallOptions & { query?: Record<string, QueryValue>; body?: unknown; ifNoneMatch?: string } = {},
 ) {
-  return withRateLimitRetry(
-    () =>
-      client.request<T>(method, path, {
-        query: options.query,
-        body: options.body,
-        signal: options.signal,
-        waitSignal: options.waitSignal,
-      }),
-    { signal: options.waitSignal ?? options.signal, onWait: options.onWait },
-  );
+  const send = () =>
+    client.request<T>(method, path, {
+      query: options.query,
+      body: options.body,
+      signal: options.signal,
+      waitSignal: options.waitSignal,
+      reserved: options.reserved,
+      ifNoneMatch: options.ifNoneMatch,
+    });
+  // A reserved request is one step of a read-then-write; after a rate limit the caller starts over rather than resending.
+  if (options.reserved) return send();
+  return withRateLimitRetry(send, { signal: options.waitSignal ?? options.signal, onWait: options.onWait });
 }
 
 async function paginate<T>(
@@ -291,13 +295,31 @@ export async function runAutomation(
 }
 
 /** Whether any branch is protected, by a classic branch protection rule or a ruleset. */
-export async function hasProtectedBranch(client: GitHubClient, owner: string, repo: string, options: CallOptions = {}) {
+/** Whether any branch is protected, by a classic rule or a ruleset, and the ETag GitHub sent with that answer. */
+export interface ProtectedBranches {
+  protected: boolean;
+  etag: string | null;
+}
+
+/**
+ * Whether any branch is protected. Given an earlier answer, it asks GitHub whether that answer changed: an unchanged
+ * one comes back as 304 Not Modified, which doesn't count against the hourly rate limit.
+ */
+export async function checkProtectedBranches(
+  client: GitHubClient,
+  owner: string,
+  repo: string,
+  previous?: ProtectedBranches,
+  options: CallOptions = {},
+): Promise<ProtectedBranches> {
   const response = await call<unknown>(client, 'GET', `/repos/${enc(owner)}/${enc(repo)}/branches`, {
     ...options,
     query: { protected: true, per_page: 1 },
+    ifNoneMatch: previous?.etag ?? undefined,
   });
+  if (response.status === 304 && previous) return previous;
   if (!Array.isArray(response.data)) throw new UnexpectedResponseError('the repository branches');
-  return response.data.length > 0;
+  return { protected: response.data.length > 0, etag: response.headers.get('etag') };
 }
 
 /** Every branch ruleset that applies to a repository: its own, and the organization's and enterprise's. */

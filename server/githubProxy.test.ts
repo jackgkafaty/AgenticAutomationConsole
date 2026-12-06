@@ -92,4 +92,29 @@ describe('createGitHubProxy', () => {
     expect(badBody.status).toBe(415);
     expect(called).toBe(false);
   });
+
+  it('passes a well-formed entity tag on reads only, and relays 304 with its ETag', async () => {
+    const sent: (string | null)[] = [];
+    const origin = await start(async (_url, init) => {
+      sent.push(new Headers(init.headers).get('if-none-match'));
+      return new Response(null, { status: 304, headers: { etag: 'W/"abc123"' } });
+    });
+    const headers = { 'x-automation-console': '1', authorization: 'Bearer token_value' };
+
+    const read = await fetch(`${origin}/api/github/repos/o/r/branches?protected=true&per_page=1`, {
+      headers: { ...headers, 'if-none-match': 'W/"abc123"' },
+    });
+    await fetch(`${origin}/api/github/repos/o/r/branches?protected=true&per_page=1`, {
+      headers: { ...headers, 'if-none-match': 'W/"abc", "def"' },
+    });
+    await fetch(`${origin}/api/github/repos/o/r/rulesets/42`, {
+      method: 'PUT',
+      headers: { ...headers, 'content-type': 'application/json', 'if-none-match': 'W/"abc123"' },
+      body: '{}',
+    });
+
+    expect(read.status).toBe(304);
+    expect(read.headers.get('etag')).toBe('W/"abc123"');
+    expect(sent).toEqual(['W/"abc123"', null, null]);
+  });
 });

@@ -111,7 +111,7 @@ export function EditFlow({
 
   const { ensure: ensureProtection } = protection;
   useEffect(() => {
-    const cancel = ensureProtection([repo]);
+    const cancel = ensureProtection([repo], { first: true });
     return cancel;
   }, [ensureProtection, repo]);
   const protectionStatus = protection.statuses.get(repo.id);

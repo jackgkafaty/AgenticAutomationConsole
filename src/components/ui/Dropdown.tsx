@@ -488,6 +488,7 @@ export function Dropdown({
                   <SearchIcon size={16} className={styles.searchIcon} aria-hidden="true" />
                   <input
                     ref={inputRef}
+                    id={`${baseId}-search`}
                     type="text"
                     role="combobox"
                     aria-expanded="true"

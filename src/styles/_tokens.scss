@@ -33,6 +33,14 @@
   --cp-success-text: #1a7f37;
   --cp-danger-text: #d1242f;
   --cp-warning-text: #9a6700;
+  // The educational-content notice at the bottom of every page: a dark bar in both themes, so it stands out on white.
+  --cp-notice-bg: #25292e;
+  --cp-notice-border: #25292e;
+  --cp-notice-text: #fcf3cc;
+  --cp-notice-icon: #f2c14b;
+  --cp-notice-label-bg: #552e18;
+  --cp-notice-label-text: #fcf3cc;
+  --cp-notice-hover: #f0f6fc1f;
   --cp-success-emphasis: #1f883d;
   --cp-danger-emphasis: #cf222e;
   --cp-neutral-emphasis: #59636e;
@@ -92,6 +100,8 @@ html[data-theme='dark'] {
   --cp-success-text: #3fb950;
   --cp-danger-text: #f85149;
   --cp-warning-text: #d29922;
+  --cp-notice-bg: #010409;
+  --cp-notice-border: #3d444d;
   --cp-success-emphasis: #238636;
   --cp-danger-emphasis: #da3633;
   --cp-neutral-emphasis: #656c76;

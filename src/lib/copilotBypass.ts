@@ -1,4 +1,11 @@
-import { type GitHubClient, isAbortError, isOutcomeUncertain } from '../api/client';
+import {
+  GitHubApiError,
+  type GitHubClient,
+  isAbortError,
+  isOutcomeUncertain,
+  rateLimitDelay,
+  sleep,
+} from '../api/client';
 import { describeError } from '../api/errors';
 import {
   type CallOptions,
@@ -75,7 +82,12 @@ export function newCopilotBypassOptions(scope: { organization: boolean; enterpri
   return { includeOrganization: scope.organization, includeEnterprise: scope.enterprise, sharedUpdates: new Map() };
 }
 
-/** Adds or removes Copilot cloud agent on one ruleset. It writes only after reading the whole list, so no one is dropped. */
+/**
+ * Adds or removes Copilot cloud agent on one ruleset. GitHub replaces the whole bypass list on every write, so a list
+ * read earlier could undo a change someone else made since, such as removing a team. A first read decides whether
+ * anything needs to change. Then the list is read again right before writing, with both requests' turns taken first so
+ * no wait can come between them, and a write stopped by a rate limit starts over from a fresh read instead of resending.
+ */
 async function changeRuleset(
   client: GitHubClient,
   scope: RulesetScope,
@@ -84,41 +96,83 @@ async function changeRuleset(
   call: CallOptions,
 ): Promise<RulesetOutcome> {
   const name = summary.name || `ruleset ${summary.id}`;
-  let actors: BypassActor[] | undefined;
-  try {
-    actors = (await getRuleset(client, scope, summary.id, call)).bypass_actors;
-  } catch (error) {
-    if (isAbortError(error)) throw error;
-    return { name, result: 'failed', reason: describeError(error) };
-  }
-  if (!actors) {
-    return { name, result: 'failed', reason: 'its bypass list is only visible with admin access, so it wasn’t changed.' };
-  }
-  const present = actors.some(isCopilot);
-  if (enabled && present) return { name, result: 'already' };
-  if (!enabled && !present) return { name, result: 'absent' };
-
-  const kept = actors
-    .filter((actor) => !isCopilot(actor))
-    .map(({ actor_id, actor_type, bypass_mode }) => ({ actor_id, actor_type, ...(bypass_mode ? { bypass_mode } : {}) }));
-  const next = enabled ? [...kept, COPILOT_BYPASS] : kept;
   const done = enabled ? 'added' : 'removed';
+  const decide = (actors: BypassActor[] | undefined): RulesetOutcome | null => {
+    if (!actors) {
+      return { name, result: 'failed', reason: 'its bypass list is only visible with admin access, so it wasn’t changed.' };
+    }
+    const present = actors.some(isCopilot);
+    if (enabled && present) return { name, result: 'already' };
+    if (!enabled && !present) return { name, result: 'absent' };
+    return null;
+  };
+
   try {
-    await setRulesetBypassActors(client, scope, summary.id, next, call);
-    return { name, result: done };
+    const settled = decide((await getRuleset(client, scope, summary.id, call)).bypass_actors);
+    if (settled) return settled;
   } catch (error) {
     if (isAbortError(error)) throw error;
-    if (isOutcomeUncertain(error)) {
-      // Writing the same list twice is harmless, but read it back so the result is reported accurately.
-      try {
-        const current = (await getRuleset(client, scope, summary.id, call)).bypass_actors;
-        if (current && current.some(isCopilot) === enabled) return { name, result: done };
-      } catch (readError) {
-        if (isAbortError(readError)) throw readError;
-      }
-    }
     return { name, result: 'failed', reason: describeError(error) };
   }
+
+  for (let attempt = 0; ; attempt += 1) {
+    await client.reserve(['GET', 'PUT'], call.waitSignal ?? call.signal);
+    let actors: BypassActor[] | undefined;
+    try {
+      actors = (await getRuleset(client, scope, summary.id, { ...call, reserved: true })).bypass_actors;
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      if (await waitAfterRateLimit(error, attempt, call)) continue;
+      return { name, result: 'failed', reason: describeError(error) };
+    }
+    const settled = decide(actors);
+    if (settled || !actors) return settled ?? { name, result: 'failed', reason: 'its bypass list couldn’t be read.' };
+
+    const kept = actors
+      .filter((actor) => !isCopilot(actor))
+      .map(({ actor_id, actor_type, bypass_mode }) => ({ actor_id, actor_type, ...(bypass_mode ? { bypass_mode } : {}) }));
+    const next = enabled ? [...kept, COPILOT_BYPASS] : kept;
+    try {
+      const saved = await setRulesetBypassActors(client, scope, summary.id, next, { ...call, reserved: true });
+      if (saved.bypass_actors && saved.bypass_actors.some(isCopilot) !== enabled) {
+        return {
+          name,
+          result: 'failed',
+          reason: `GitHub ${enabled ? 'didn’t keep' : 'kept'} ${COPILOT_CLOUD_AGENT} on the bypass list.`,
+        };
+      }
+      return { name, result: done };
+    } catch (error) {
+      if (isAbortError(error)) throw error;
+      // GitHub refused the write, so nothing changed: read the list again rather than resend this one.
+      if (await waitAfterRateLimit(error, attempt, call)) continue;
+      if (isOutcomeUncertain(error)) {
+        // The write may have landed. Read the list back to report it; never write it again.
+        try {
+          const current = (await getRuleset(client, scope, summary.id, call)).bypass_actors;
+          if (current && current.some(isCopilot) === enabled) return { name, result: done };
+        } catch (readError) {
+          if (isAbortError(readError)) throw readError;
+        }
+      }
+      return { name, result: 'failed', reason: describeError(error) };
+    }
+  }
+}
+
+const MAX_RULESET_ATTEMPTS = 4;
+
+/** After GitHub's rate limit stops a read or write, waits as long as GitHub asks and says whether to try again. */
+async function waitAfterRateLimit(error: unknown, attempt: number, call: CallOptions): Promise<boolean> {
+  if (!(error instanceof GitHubApiError) || !error.isRateLimited || attempt + 1 >= MAX_RULESET_ATTEMPTS) return false;
+  const delay = rateLimitDelay(error, attempt);
+  call.onWait?.(Date.now() + delay, 'GitHub rate limit reached. Waiting before reading the ruleset again.');
+  try {
+    await sleep(delay, call.waitSignal ?? call.signal);
+  } finally {
+    call.onWait?.(null, '');
+  }
+  return true;
 }
 
 const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });

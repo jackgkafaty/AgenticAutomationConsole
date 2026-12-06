@@ -20,7 +20,15 @@ export function SessionProvider({
 }) {
   const [repos, setRepos] = useState<RepoState>(LOADING);
   const [reloadKey, setReloadKey] = useState(0);
-  const protection = useBranchProtection(session.client);
+  const protection = useBranchProtection(session.client, `aac-protection:${session.user.login}@${session.org.login}`);
+  const { ensure: ensureProtection } = protection;
+
+  // GitHub's repository list doesn't include branch protection, so once it loads, every repository is checked in the
+  // background (rows on screen go first), and filters and exports use those answers.
+  useEffect(() => {
+    if (repos.status === 'loading') return undefined;
+    return ensureProtection(repos.repos);
+  }, [repos.status, repos.repos, ensureProtection]);
 
   useEffect(() => {
     const controller = new AbortController();

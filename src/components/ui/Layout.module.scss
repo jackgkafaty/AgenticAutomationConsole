@@ -133,10 +133,10 @@
   }
 }
 
-// Sticky action bar: the page's actions stay in reach at the bottom of long forms and lists.
+// Sticky action bar: the page's actions stay in reach at the bottom of long forms and lists, above the pinned notice.
 .actionBar {
   position: sticky;
-  bottom: 0;
+  bottom: var(--cp-notice-height, 0px);
   z-index: 5;
   margin-top: $space-4;
   padding: $space-3 0;

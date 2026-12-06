@@ -14,11 +14,14 @@ const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const AUTHORIZATION = /^(?:Bearer|token) [A-Za-z0-9_.-]{1,512}$/;
 const QUERY_VALUE = /^[A-Za-z0-9_.-]{1,128}$/;
+// A single entity tag, strong or weak, as GitHub sends them.
+const ENTITY_TAG = /^(?:W\/)?"[\x21\x23-\x7e]{1,256}"$/;
 const RESERVED_AUTOMATION_PATHS = new Set(['available-tools', 'available-triggers']);
 
-/** Response headers the browser needs for pagination, rate limits, and actionable errors. */
+/** Response headers the browser needs for pagination, rate limits, conditional requests, and actionable errors. */
 const FORWARDED_HEADERS = [
   'content-type',
+  'etag',
   'link',
   'retry-after',
   'x-ratelimit-limit',
@@ -176,6 +179,7 @@ async function forward(
   target: Extract<ProxyDecision, { ok: true }>,
   authorization: string,
   body: string | undefined,
+  ifNoneMatch: string | undefined,
 ): Promise<Response> {
   let url = `${GITHUB_API_ORIGIN}${target.path}${target.search}`;
   for (let redirects = 0; ; redirects += 1) {
@@ -187,6 +191,7 @@ async function forward(
         'User-Agent': USER_AGENT,
         'X-GitHub-Api-Version': GITHUB_API_VERSION,
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(ifNoneMatch === undefined ? {} : { 'If-None-Match': ifNoneMatch }),
       },
       body,
       redirect: 'manual',
@@ -202,6 +207,15 @@ async function forward(
     await response.body?.cancel();
     url = next.href;
   }
+}
+
+/**
+ * Reads may carry one entity tag from an earlier response, so GitHub can answer 304 Not Modified, which doesn't count
+ * against the hourly rate limit. Anything else is dropped.
+ */
+function conditionalTag(method: Method, headers: IncomingHttpHeaders): string | undefined {
+  const tag = headers['if-none-match'];
+  return method === 'GET' && typeof tag === 'string' && ENTITY_TAG.test(tag) ? tag : undefined;
 }
 
 function sendJson(response: ServerResponse, status: number, message: string): void {
@@ -249,7 +263,7 @@ export function createGitHubProxy(fetchImpl: FetchLike = fetch) {
         body = parsed.body;
       }
 
-      const upstream = await forward(fetchImpl, target, authorization, body);
+      const upstream = await forward(fetchImpl, target, authorization, body, conditionalTag(target.method, request.headers));
       if (target.method !== 'GET') {
         console.info(`[automation-console] ${target.method} ${target.path} → ${upstream.status}`);
       }

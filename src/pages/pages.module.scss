@@ -243,9 +243,10 @@
 
 // Before-and-after table on the edit review, in a Box.
 .tableBox {
-  overflow-x: auto;
   border: 1px solid var(--cp-border);
   border-radius: var(--cp-radius);
+
+  @include scroll-x;
 }
 
 .changeTable {

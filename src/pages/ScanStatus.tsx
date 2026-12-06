@@ -3,14 +3,19 @@ import { useMemo } from 'react';
 import { Spinner } from '../components/ui/Feedback';
 import { repoEligibility } from '../lib/eligibility';
 import { plural } from '../lib/format';
+import { isAnswered } from '../state/protectionQueue';
 import { useSession } from '../state/session';
 import type { AutomationInventory } from '../state/useAutomationInventory';
 import styles from './shell.module.scss';
 
-/** Repository loading and the "Check every repository" scan, visible from every page. */
+/** Repository loading, the background branch protection check, and "Check every repository", visible from every page. */
 export function ScanStatus({ inventory }: { inventory: AutomationInventory }) {
-  const { repos } = useSession();
+  const { repos, protection } = useSession();
   const eligible = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible).length, [repos.repos]);
+  const protectionChecked = useMemo(
+    () => repos.repos.reduce((count, repo) => (isAnswered(protection.statuses.get(repo.id)) ? count + 1 : count), 0),
+    [repos.repos, protection.statuses],
+  );
   const check = inventory.check.state;
   const loaded = repos.repos.length.toLocaleString();
 
@@ -33,6 +38,12 @@ export function ScanStatus({ inventory }: { inventory: AutomationInventory }) {
           {plural(repos.repos.length, 'repository', 'repositories')} · {eligible.toLocaleString()} eligible
         </span>
       )}
+      {repos.status !== 'loading' && protectionChecked < repos.repos.length ? (
+        <span className={styles.scanItem}>
+          <Spinner size="sm" />
+          Checking branch protection: {protectionChecked.toLocaleString()} of {loaded}
+        </span>
+      ) : null}
       {check.status === 'full' ? (
         <span className={styles.scanItem}>
           <Spinner size="sm" />

@@ -59,7 +59,30 @@
 }
 
 .tableWrap {
-  overflow-x: auto;
+  @include scroll-x;
+}
+
+// Repositories tab: Export CSV sits just above the list's box, at its right.
+.viewStack {
+  display: grid;
+  gap: $space-2;
+}
+
+.listActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: $space-2;
+}
+
+.exportStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-2;
+  font-size: $text-sm;
+  font-variant-numeric: tabular-nums;
+  color: var(--cp-text-muted);
 }
 
 .table {

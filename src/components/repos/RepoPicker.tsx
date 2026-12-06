@@ -1,10 +1,20 @@
-import { LinkExternalIcon, LockIcon, RepoIcon, SearchIcon, ShieldCheckIcon, SyncIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  DownloadIcon,
+  LinkExternalIcon,
+  LockIcon,
+  RepoIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  SyncIcon,
+} from '@primer/octicons-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isAbortError } from '../../api/client';
 import type { Repository } from '../../api/types';
-import { accessLabel, repoEligibility, visibilityOf } from '../../lib/eligibility';
-import { cx, plural, relativeTime } from '../../lib/format';
+import { accessLabel, type Eligibility, repoEligibility, visibilityOf } from '../../lib/eligibility';
+import { cx, downloadText, plural, relativeTime, toCsv } from '../../lib/format';
 import { useSession } from '../../state/session';
-import type { ProtectionStatus } from '../../state/useBranchProtection';
+import { isAnswered } from '../../state/protectionQueue';
+import type { ProtectionAnswer, ProtectionStatus } from '../../state/useBranchProtection';
 import { Button } from '../ui/Button';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { Badge, Callout, EmptyState, Skeleton, Spinner } from '../ui/Feedback';
@@ -22,6 +32,27 @@ const PROTECTION_FILTERS: DropdownOption[] = [
   { value: 'yes', label: 'Yes', description: 'A classic rule or a ruleset protects a branch' },
   { value: 'no', label: 'No', description: 'No branch is protected' },
 ];
+
+const CSV_COLUMNS = ['Repository', 'Description', 'Visibility', 'Your access', 'Last push', 'Branch protection', 'Eligibility', 'URL'];
+const PROTECTION_LABELS: Record<ProtectionAnswer, string> = { yes: 'Yes', no: 'No', unknown: 'Unknown' };
+
+function capitalize(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+/** The table's columns, with the full name, the exact last push time, and the address added for use outside the app. */
+function csvRow(repo: Repository, eligibility: Eligibility | undefined, protection: ProtectionAnswer | undefined): string[] {
+  return [
+    repo.full_name,
+    repo.description ?? '',
+    capitalize(visibilityOf(repo)),
+    accessLabel(repo),
+    repo.pushed_at ?? '',
+    PROTECTION_LABELS[protection ?? 'unknown'],
+    eligibility?.eligible ? 'Eligible' : (eligibility?.reason ?? ''),
+    repo.html_url,
+  ];
+}
 
 function PageCheckbox({
   checked,
@@ -42,6 +73,7 @@ function PageCheckbox({
     <input
       ref={ref}
       type="checkbox"
+      name="select-page"
       aria-label="Select eligible repositories on this page"
       checked={checked}
       disabled={disabled}
@@ -89,14 +121,30 @@ export function RepoPicker({
 }) {
   const selectable = mode !== 'view';
   const { repos, reloadRepos, session, protection } = useSession();
-  const { ensure: ensureProtection } = protection;
+  const { ensure: ensureProtection, settle: settleProtection } = protection;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>(mode === 'single' ? 'eligible' : 'all');
   const [protectionFilter, setProtectionFilter] = useState<ProtectionFilter>('any');
   const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState<readonly Repository[] | null>(null);
+  const exportRun = useRef<AbortController | null>(null);
+
+  // Leaving the page cancels an export that's still waiting for branch protection answers.
+  useEffect(() => {
+    return () => exportRun.current?.abort();
+  }, []);
 
   const eligibility = useMemo(() => new Map(repos.repos.map((repo) => [repo.id, repoEligibility(repo)])), [repos.repos]);
   const isEligible = (repo: Repository) => eligibility.get(repo.id)?.eligible ?? false;
+  const inSegment = useCallback(
+    (repo: Repository) => {
+      if (filter === 'eligible') return eligibility.get(repo.id)?.eligible ?? false;
+      if (filter === 'ineligible') return !eligibility.get(repo.id)?.eligible;
+      if (filter === 'selected') return selected.has(repo.id);
+      return true;
+    },
+    [filter, eligibility, selected],
+  );
 
   const searchMatches = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -106,10 +154,10 @@ export function RepoPicker({
     );
   }, [repos.repos, query]);
 
-  // Filtering by branch protection needs every matching repository checked, not just the page on screen.
+  // The session checks every repository in the background; filtering moves the matching ones to the front of the line.
   useEffect(() => {
     if (protectionFilter === 'any') return undefined;
-    const cancel = ensureProtection(searchMatches);
+    const cancel = ensureProtection(searchMatches, { first: true });
     return cancel;
   }, [protectionFilter, ensureProtection, searchMatches]);
 
@@ -120,7 +168,7 @@ export function RepoPicker({
     for (const repo of searchMatches) {
       const status = protection.statuses.get(repo.id);
       if (status === 'unknown') unknown += 1;
-      if (status === 'yes' || status === 'no' || status === 'unknown') checked += 1;
+      if (isAnswered(status)) checked += 1;
     }
     return { checked, unknown, total: searchMatches.length, done: checked === searchMatches.length };
   }, [protectionFilter, searchMatches, protection.statuses]);
@@ -144,16 +192,7 @@ export function RepoPicker({
     return { all: matching.length, eligible: eligibleCount, ineligible: matching.length - eligibleCount, selected: selectedCount };
   }, [matching, eligibility, selected]);
 
-  const visible = useMemo(
-    () =>
-      matching.filter((repo) => {
-        if (filter === 'eligible') return eligibility.get(repo.id)?.eligible;
-        if (filter === 'ineligible') return !eligibility.get(repo.id)?.eligible;
-        if (filter === 'selected') return selected.has(repo.id);
-        return true;
-      }),
-    [matching, filter, eligibility, selected],
-  );
+  const visible = useMemo(() => matching.filter(inSegment), [matching, inSegment]);
 
   const pageCount = Math.max(1, Math.ceil(visible.length / REPOS_PER_PAGE));
   const currentPage = Math.min(page, pageCount);
@@ -161,9 +200,9 @@ export function RepoPicker({
     () => visible.slice((currentPage - 1) * REPOS_PER_PAGE, currentPage * REPOS_PER_PAGE),
     [visible, currentPage],
   );
-  // Only the rows on screen are checked; turning the page drops checks that haven't started.
+  // The rows on screen go to the front of the line, ahead of the background check.
   useEffect(() => {
-    const cancel = ensureProtection(rows);
+    const cancel = ensureProtection(rows, { first: true });
     return cancel;
   }, [ensureProtection, rows]);
   const pageEligible = rows.filter(isEligible);
@@ -171,6 +210,42 @@ export function RepoPicker({
   const loading = repos.status === 'loading';
   const matchingEligible = matching.filter(isEligible);
   const searching = query.trim() !== '';
+
+  // Exports what the filters show on every page. Branch protection comes from the session's background check; if it's
+  // still running, the download waits for those answers instead of asking GitHub again. The protection filter is
+  // applied once every answer is in.
+  const exportable = useMemo(() => searchMatches.filter(inSegment), [searchMatches, inSegment]);
+  const exportProgress = useMemo(() => {
+    if (!exporting) return null;
+    let checked = 0;
+    for (const repo of exporting) if (isAnswered(protection.statuses.get(repo.id))) checked += 1;
+    return { checked, total: exporting.length };
+  }, [exporting, protection.statuses]);
+
+  const exportCsv = async () => {
+    const list = exportable;
+    const wanted = protectionFilter;
+    const run = new AbortController();
+    exportRun.current = run;
+    setExporting(list);
+    try {
+      const answers = await settleProtection(list, run.signal);
+      const exported = wanted === 'any' ? list : list.filter((repo) => answers.get(repo.id) === wanted);
+      const lines = exported.map((repo) => csvRow(repo, eligibility.get(repo.id), answers.get(repo.id)));
+      // The byte order mark lets Excel read descriptions and names as UTF-8.
+      downloadText(
+        `repositories-${session.org.login}-${new Date().toISOString().slice(0, 10)}.csv`,
+        `\uFEFF${toCsv([CSV_COLUMNS, ...lines])}`,
+      );
+    } catch (error) {
+      if (!isAbortError(error)) throw error;
+    } finally {
+      if (exportRun.current === run) {
+        exportRun.current = null;
+        setExporting(null);
+      }
+    }
+  };
 
   const toggle = (repo: Repository, on: boolean) => {
     if (mode === 'single') {
@@ -200,13 +275,14 @@ export function RepoPicker({
 
   const totalSelected = selected.size;
 
-  return (
+  const box = (
     <div className={styles.picker}>
       <div className={styles.toolbar}>
         <div className={styles.searchGroup}>
           <SearchInput
             icon={<SearchIcon size={16} />}
             type="search"
+            name="repository-search"
             aria-label="Search repositories"
             placeholder="Search repositories"
             value={query}
@@ -283,7 +359,7 @@ export function RepoPicker({
         <div className={styles.status} role="status">
           {protectionPending ? <Spinner size="sm" /> : null}
           {protectionPending
-            ? `Checking branch protection: ${protectionProgress.checked.toLocaleString()} of ${protectionProgress.total.toLocaleString()} repositories. The list fills in as results arrive.`
+            ? `Checking branch protection: ${protectionProgress.checked.toLocaleString()} of ${protectionProgress.total.toLocaleString()} repositories. GitHub’s repository list doesn’t include it, so each repository is checked once and remembered. The list fills in as results arrive.`
             : ''}
           {protectionProgress.unknown > 0
             ? ` ${plural(protectionProgress.unknown, 'repository', 'repositories')} couldn’t be checked and ${protectionProgress.unknown === 1 ? 'isn’t' : 'aren’t'} shown.`
@@ -375,8 +451,7 @@ export function RepoPicker({
                   </td>
                   <td>
                     <Badge tone={visibility === 'public' ? 'neutral' : 'info'} icon={visibility === 'public' ? undefined : <LockIcon size={12} />}>
-                      {visibility[0]?.toUpperCase()}
-                      {visibility.slice(1)}
+                      {capitalize(visibility)}
                     </Badge>
                   </td>
                   <td className={styles.nowrap}>{accessLabel(repo)}</td>
@@ -433,6 +508,41 @@ export function RepoPicker({
         noun="repositories"
         onChange={setPage}
       />
+    </div>
+  );
+
+  if (mode !== 'view') return box;
+  return (
+    <div className={styles.viewStack}>
+      <div className={styles.listActions}>
+        {exportProgress && exportProgress.checked < exportProgress.total ? (
+          <>
+            <span className={styles.exportStatus} role="status">
+              <Spinner size="sm" />
+              Exporting once branch protection is checked: {exportProgress.checked.toLocaleString()} of{' '}
+              {exportProgress.total.toLocaleString()}
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => exportRun.current?.abort()}>
+              Cancel
+            </Button>
+          </>
+        ) : null}
+        <Button
+          size="sm"
+          icon={<DownloadIcon size={16} />}
+          loading={exporting !== null}
+          disabled={loading || repos.status === 'error' || exportable.length === 0}
+          title={
+            loading || repos.status === 'error'
+              ? 'Available once every repository has loaded'
+              : `Download the ${plural(exportable.length, 'repository', 'repositories')} these filters show, with their branch protection`
+          }
+          onClick={() => void exportCsv()}
+        >
+          Export CSV
+        </Button>
+      </div>
+      {box}
     </div>
   );
 }

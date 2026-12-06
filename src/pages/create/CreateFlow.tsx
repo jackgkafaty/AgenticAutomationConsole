@@ -103,7 +103,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const { ensure: ensureProtection, statuses: protectionStatuses } = protection;
   useEffect(() => {
     if (step !== 2) return undefined;
-    const cancel = ensureProtection(selectedRepos);
+    const cancel = ensureProtection(selectedRepos, { first: true });
     return cancel;
   }, [step, ensureProtection, selectedRepos]);
   const protectionCounts = useMemo(() => {

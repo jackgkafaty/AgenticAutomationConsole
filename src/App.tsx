@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AppHeader } from './pages/AppHeader';
 import { ConnectPage } from './pages/ConnectPage';
+import { DisclaimerFooter } from './pages/DisclaimerFooter';
 import styles from './pages/shell.module.scss';
 import { type Destination, Workspace } from './pages/Workspace';
 import type { Session } from './state/session';
@@ -20,6 +21,8 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [launch, setLaunch] = useState<Destination | null>(launchDestination);
   const [busy, setBusy] = useState(false);
+  // Closing the notice lasts until the next sign-in or sign-out; it always comes back after either.
+  const [noticeOpen, setNoticeOpen] = useState(true);
 
   // Warn before a reload or tab close would abandon a running bulk change (and the in-memory token).
   useEffect(() => {
@@ -29,9 +32,15 @@ export default function App() {
     return () => window.removeEventListener('beforeunload', warn);
   }, [busy]);
 
+  const connect = (next: Session) => {
+    setSession(next);
+    setNoticeOpen(true);
+  };
+
   const signOut = () => {
     setSession(null);
     setLaunch(null);
+    setNoticeOpen(true);
   };
 
   return (
@@ -47,10 +56,11 @@ export default function App() {
         <>
           <AppHeader theme={theme} onToggleTheme={toggle} />
           <main id="main" className={styles.connectMain} tabIndex={-1}>
-            <ConnectPage onConnected={setSession} />
+            <ConnectPage onConnected={connect} />
           </main>
         </>
       )}
+      {noticeOpen ? <DisclaimerFooter onClose={() => setNoticeOpen(false)} /> : null}
     </div>
   );
 }

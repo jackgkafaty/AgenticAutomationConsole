@@ -35,6 +35,7 @@ function PageCheckbox({
     <input
       ref={ref}
       type="checkbox"
+      name="select-page"
       className={styles.rowCheck}
       aria-label="Select the automations on this page"
       checked={checked}
@@ -146,6 +147,7 @@ export function AutomationsPage({
               <SearchInput
                 icon={<SearchIcon size={16} />}
                 type="search"
+                name="automation-search"
                 value={view.query}
                 placeholder="Filter by automation or repository"
                 aria-label="Filter automations by name or repository"
@@ -214,6 +216,8 @@ export function AutomationsPage({
                       <li key={automation.id} className={cx(styles.boxRow, checked && styles.boxRowSelected)}>
                         <input
                           type="checkbox"
+                          name="automation"
+                          value={automation.id}
                           className={styles.rowCheck}
                           aria-label={`Select ${where}`}
                           checked={checked}

@@ -318,9 +318,10 @@
 .segmented {
   display: inline-flex;
   max-width: 100%;
-  overflow-x: auto;
   background: var(--cp-control-track);
   border-radius: var(--cp-radius);
+
+  @include scroll-x;
 }
 
 .segmentedOption {

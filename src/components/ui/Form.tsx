@@ -114,9 +114,10 @@ export function Checkbox({
   disabled?: boolean;
   className?: string;
 }) {
+  const id = useId();
   return (
     <label className={cx(styles.check, disabled && styles.disabled, className)}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
+      <input id={id} type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
       <span className={styles.checkText}>
         <span>{label}</span>
         {description ? <span className={styles.checkDescription}>{description}</span> : null}
@@ -188,6 +189,7 @@ export function Switch({
   return (
     <label className={styles.switchRow}>
       <input
+        id={id}
         type="checkbox"
         role="switch"
         className={styles.switchInput}
