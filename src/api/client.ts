@@ -14,6 +14,8 @@ export interface RequestOptions {
   reserved?: boolean;
   /** An ETag from an earlier answer; GitHub then replies 304 Not Modified, with no body, when nothing changed. */
   ifNoneMatch?: string;
+  /** A POST that only reads, such as a GraphQL query, which GitHub's secondary rate limit counts like a read. */
+  readOnly?: boolean;
 }
 
 export interface ApiResponse<T> {
@@ -216,7 +218,7 @@ export class GitHubClient {
   }
 
   async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
-    if (!options.reserved) await this.#throttle(method, options.waitSignal ?? options.signal);
+    if (!options.reserved) await this.#throttle(options.readOnly ? 'GET' : method, options.waitSignal ?? options.signal);
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${this.#token}`,

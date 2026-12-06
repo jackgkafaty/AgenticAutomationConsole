@@ -9,6 +9,9 @@ export function isAnswered(status: ProtectionStatus | undefined): status is Prot
 interface ProtectionQueueOptions<T> {
   keyOf: (item: T) => number;
   check: (item: T) => Promise<'yes' | 'no'>;
+  /** Answers many items in one request. Items it leaves out are checked one at a time with `check`. */
+  checkBatch?: (items: T[]) => Promise<ReadonlyMap<number, 'yes' | 'no'>>;
+  batchSize?: number;
   /** Called whenever a status changes. */
   onChange: () => void;
   concurrency?: number;
@@ -148,6 +151,7 @@ export class ProtectionQueue<T> {
       const key = this.options.keyOf(item);
       if (!unclaimed.has(key)) return true;
       this.known.delete(key);
+      this.single.delete(key);
       return false;
     });
     if (this.waiting.length !== before) this.options.onChange();
@@ -161,9 +165,15 @@ export class ProtectionQueue<T> {
     }
   }
 
-  // Each worker takes items until none are waiting. Only waiting items can be dropped, so an answer always lands.
+  // Each worker takes items until none are waiting: a batch from the front of the line when it can, otherwise one item.
+  // Only waiting items can be dropped, so an answer always lands.
   private async work() {
     while (this.waiting.length > 0) {
+      const batch = this.takeBatch();
+      if (batch.length > 0) {
+        await this.checkMany(batch);
+        continue;
+      }
       const item = this.waiting.shift() as T;
       const key = this.options.keyOf(item);
       let answer: ProtectionAnswer;
@@ -172,11 +182,61 @@ export class ProtectionQueue<T> {
       } catch {
         answer = 'unknown';
       }
-      this.known.set(key, answer);
-      this.claims.delete(key);
-      for (const listener of this.listeners) listener(key);
-      this.options.onChange();
+      this.answer(key, answer);
     }
     this.active -= 1;
+  }
+
+  /** Items a batch couldn't answer; they're checked one at a time. */
+  private readonly single = new Set<number>();
+
+  private takeBatch(): T[] {
+    const { checkBatch, keyOf, batchSize = 100 } = this.options;
+    if (!checkBatch) return [];
+    const batch: T[] = [];
+    this.waiting = this.waiting.filter((item) => {
+      if (batch.length >= batchSize || this.single.has(keyOf(item))) return true;
+      batch.push(item);
+      return false;
+    });
+    return batch;
+  }
+
+  private async checkMany(batch: T[]) {
+    const { checkBatch, keyOf } = this.options;
+    let answers: ReadonlyMap<number, 'yes' | 'no'>;
+    try {
+      answers = (await checkBatch?.(batch)) ?? new Map();
+    } catch {
+      answers = new Map();
+    }
+    const unanswered: T[] = [];
+    for (const item of batch) {
+      const key = keyOf(item);
+      const answer = answers.get(key);
+      if (answer) {
+        this.answer(key, answer);
+      } else if (this.claims.has(key)) {
+        // Back to the front of the line, to be checked on its own.
+        this.single.add(key);
+        unanswered.push(item);
+      } else {
+        // No one wants it any more.
+        this.known.delete(key);
+      }
+    }
+    if (unanswered.length > 0) {
+      this.waiting = [...unanswered, ...this.waiting];
+      this.startWorkers();
+    }
+    this.options.onChange();
+  }
+
+  private answer(key: number, answer: ProtectionAnswer) {
+    this.known.set(key, answer);
+    this.claims.delete(key);
+    this.single.delete(key);
+    for (const listener of this.listeners) listener(key);
+    this.options.onChange();
   }
 }

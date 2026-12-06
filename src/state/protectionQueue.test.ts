@@ -61,6 +61,32 @@ describe('ProtectionQueue', () => {
     expect(checked).toEqual([1, 4, 3, 2]);
   });
 
+  it('answers many items in one batch, and checks the ones it leaves out one at a time', async () => {
+    const batches: number[][] = [];
+    const singles: number[] = [];
+    const queue = new ProtectionQueue<number>({
+      keyOf: (key) => key,
+      checkBatch: async (keys) => {
+        batches.push(keys);
+        return new Map(keys.filter((key) => key !== 2).map((key) => [key, 'yes' as const]));
+      },
+      batchSize: 3,
+      check: async (key) => {
+        singles.push(key);
+        return 'no';
+      },
+      onChange: () => {},
+      concurrency: 1,
+    });
+    queue.ensure([1, 2, 3, 4]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(batches).toEqual([[1, 2, 3], [4]]);
+    expect(singles).toEqual([2]);
+    expect([1, 2, 3, 4].map((key) => queue.status(key))).toEqual(['yes', 'no', 'yes', 'yes']);
+  });
+
   it('settles from answers already on the way, and gives up its claim when aborted', async () => {
     const { queue, checked, answer } = controlledQueue();
     const releaseBackground = queue.ensure([1, 2, 3]);

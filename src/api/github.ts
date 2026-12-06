@@ -1,5 +1,6 @@
 import { type GitHubClient, type QueryValue, UnexpectedResponseError } from './client';
 import { linkPage, linkQuery, parseLinkHeader } from './link';
+import { BRANCH_PROTECTION_QUERY, MAX_NODE_IDS, NODE_ID } from './queries';
 import { type RetryOptions, withRateLimitRetry } from './retry';
 import { scanWithConcurrency } from '../lib/scan';
 import type {
@@ -58,7 +59,7 @@ function call<T>(
   client: GitHubClient,
   method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE',
   path: string,
-  options: CallOptions & { query?: Record<string, QueryValue>; body?: unknown; ifNoneMatch?: string } = {},
+  options: CallOptions & { query?: Record<string, QueryValue>; body?: unknown; ifNoneMatch?: string; readOnly?: boolean } = {},
 ) {
   const send = () =>
     client.request<T>(method, path, {
@@ -68,6 +69,7 @@ function call<T>(
       waitSignal: options.waitSignal,
       reserved: options.reserved,
       ifNoneMatch: options.ifNoneMatch,
+      readOnly: options.readOnly,
     });
   // A reserved request is one step of a read-then-write; after a rate limit the caller starts over rather than resending.
   if (options.reserved) return send();
@@ -301,6 +303,42 @@ export async function runAutomation(
 export interface ProtectedBranches {
   protected: boolean;
   etag: string | null;
+}
+
+/**
+ * Branch protection for up to 100 repositories in one GraphQL query: **yes** when an active branch ruleset applies,
+ * otherwise, where the token is an admin and so can see them, whether any classic branch protection rule exists. Any
+ * repository it can't answer that way, such as one with only write access, is left out to be checked over REST.
+ */
+export async function queryBranchProtection(
+  client: GitHubClient,
+  repos: readonly Repository[],
+  options: CallOptions = {},
+): Promise<Map<number, 'yes' | 'no'>> {
+  const asked = repos.filter((repo) => repo.node_id && NODE_ID.test(repo.node_id)).slice(0, MAX_NODE_IDS);
+  const answers = new Map<number, 'yes' | 'no'>();
+  if (asked.length === 0) return answers;
+  const response = await call<unknown>(client, 'POST', '/graphql', {
+    ...options,
+    readOnly: true,
+    body: { query: BRANCH_PROTECTION_QUERY, variables: { ids: asked.map((repo) => repo.node_id) } },
+  });
+  const nodes = isRecord(response.data) && isRecord(response.data.data) ? response.data.data.nodes : undefined;
+  if (!Array.isArray(nodes)) throw new UnexpectedResponseError('the branch protection query');
+  nodes.forEach((node, index) => {
+    const repo = asked[index];
+    if (!repo || !isRecord(node) || node.databaseId !== repo.id || !isRecord(node.rulesets)) return;
+    const rulesets = Array.isArray(node.rulesets.nodes) ? node.rulesets.nodes : [];
+    if (rulesets.some((ruleset) => isRecord(ruleset) && ruleset.enforcement === 'ACTIVE')) {
+      answers.set(repo.id, 'yes');
+      return;
+    }
+    const morePages = isRecord(node.rulesets.pageInfo) && node.rulesets.pageInfo.hasNextPage === true;
+    const classic = isRecord(node.branchProtectionRules) ? node.branchProtectionRules.totalCount : undefined;
+    if (morePages || node.viewerPermission !== 'ADMIN' || typeof classic !== 'number') return;
+    answers.set(repo.id, classic > 0 ? 'yes' : 'no');
+  });
+  return answers;
 }
 
 /**

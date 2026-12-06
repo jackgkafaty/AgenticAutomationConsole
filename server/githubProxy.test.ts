@@ -1,7 +1,8 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createGitHubProxy, guardRequest, resolveTarget } from './githubProxy';
+import { BRANCH_PROTECTION_QUERY } from '../src/api/queries.ts';
+import { checkGraphqlBody, createGitHubProxy, guardRequest, resolveTarget } from './githubProxy';
 
 describe('resolveTarget', () => {
   it('allows only the documented routes and methods', () => {
@@ -55,6 +56,19 @@ describe('resolveTarget', () => {
     expect(resolveTarget('GET', '/api/github/orgs/octo%2Forg/repos')).toMatchObject({ ok: false });
     expect(resolveTarget('GET', '/api/github/orgs/octo-org/repos?q=secret')).toMatchObject({ ok: false, status: 400 });
     expect(resolveTarget('POST', '/api/github/agents/repos/o/r/automations?page=2')).toMatchObject({ ok: false, status: 400 });
+  });
+});
+
+describe('checkGraphqlBody', () => {
+  const body = (value: unknown) => JSON.stringify(value);
+
+  it('lets only the branch protection query through, with up to 100 repository IDs', () => {
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'] } }))).toBeNull();
+    expect(checkGraphqlBody(body({ query: 'mutation { deleteRepository }', variables: { ids: ['R_kgDOabc'] } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_kgDOabc'], org: 'x' } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: Array(101).fill('R_a') } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, variables: { ids: ['R_a"}'] } }))).not.toBeNull();
+    expect(checkGraphqlBody(body({ query: BRANCH_PROTECTION_QUERY, operationName: 'x', variables: { ids: ['R_a'] } }))).not.toBeNull();
   });
 });
 

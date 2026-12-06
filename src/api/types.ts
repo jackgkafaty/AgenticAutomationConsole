@@ -27,6 +27,8 @@ export type RepoVisibility = 'public' | 'private' | 'internal';
 
 export interface Repository {
   id: number;
+  /** The global ID GraphQL looks repositories up by. */
+  node_id?: string;
   name: string;
   full_name: string;
   owner: { login: string };
