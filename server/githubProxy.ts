@@ -79,6 +79,19 @@ const ROUTES: readonly Route[] = [
   { methods: ['GET', 'PUT'], segments: ['repos', account, repository, 'rulesets', rulesetId] },
   { methods: ['GET', 'PUT'], segments: ['orgs', account, 'rulesets', rulesetId] },
   { methods: ['GET', 'PUT'], segments: ['enterprises', enterpriseSlug, 'rulesets', rulesetId] },
+  // Ruleset history and versions, to catch a change someone else made between reading and writing a bypass list.
+  { methods: ['GET'], segments: ['repos', account, repository, 'rulesets', rulesetId, 'history'], query: ['per_page', 'page'] },
+  { methods: ['GET'], segments: ['repos', account, repository, 'rulesets', rulesetId, 'history', rulesetId] },
+  { methods: ['GET'], segments: ['orgs', account, 'rulesets', rulesetId, 'history'], query: ['per_page', 'page'] },
+  { methods: ['GET'], segments: ['orgs', account, 'rulesets', rulesetId, 'history', rulesetId] },
+  { methods: ['GET'], segments: ['enterprises', enterpriseSlug, 'rulesets', rulesetId, 'history'], query: ['per_page', 'page'] },
+  { methods: ['GET'], segments: ['enterprises', enterpriseSlug, 'rulesets', rulesetId, 'history', rulesetId] },
+  // An automation's newest revisions, to catch a change someone else saved at the same moment as an edit.
+  {
+    methods: ['GET'],
+    segments: ['agents', 'repos', account, repository, 'automations', automationId, 'revisions'],
+    query: ['per_page'],
+  },
 ];
 
 export type ProxyDecision =

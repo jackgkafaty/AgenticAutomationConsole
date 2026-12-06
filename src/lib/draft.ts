@@ -7,7 +7,15 @@ import type {
   TriggerValue,
 } from '../api/types';
 import { AUTO_MODEL_NAME, findModel, type ModelOption, reasoningLabel } from './models';
-import { cleanTriggers, REPO_LOCAL_FIELD, validateTriggerConfig } from './triggers';
+import {
+  cleanTriggers,
+  COPILOT_EVENTS_FIELD,
+  formatTriggerValue,
+  humanize,
+  REPO_LOCAL_FIELD,
+  validateTriggerConfig,
+  WRITE_SCOPE_FIELD,
+} from './triggers';
 
 export type ActorRequirement = 'default' | 'required' | 'not-required';
 
@@ -129,6 +137,64 @@ export function buildUpdatePayload(original: AutomationDraft, next: AutomationDr
   return payload;
 }
 
+/** The fields that differ between two versions, by the names an update request uses. */
+export function changedFields(before: AutomationDraft, after: AutomationDraft): (keyof AutomationPayload)[] {
+  return Object.keys(buildUpdatePayload(before, after)) as (keyof AutomationPayload)[];
+}
+
+const TRIGGER_SETTING_LABELS: Record<string, string> = {
+  [WRITE_SCOPE_FIELD]: 'Configured tools can change',
+  [COPILOT_EVENTS_FIELD]: 'Include Copilot activity',
+};
+
+function triggerSettingValue(fieldId: string, value: TriggerValue | undefined): string {
+  if (value === undefined) {
+    if (fieldId === WRITE_SCOPE_FIELD) return `${formatTriggerValue(fieldId, 'trigger')} (default)`;
+    if (fieldId === COPILOT_EVENTS_FIELD) return 'No (default)';
+    return 'Not set';
+  }
+  return formatTriggerValue(fieldId, value);
+}
+
+/**
+ * Each trigger added, removed, or changed, setting by setting, so a change to what a trigger's runs may write is
+ * spelled out rather than summed up as "settings updated".
+ */
+function describeTriggerChanges(
+  original: AutomationDraft,
+  next: AutomationDraft,
+  triggerTitle: (id: string) => string,
+): ChangeRow[] {
+  const before = cleanTriggers(original.triggers);
+  const after = cleanTriggers(next.triggers);
+  const rows: ChangeRow[] = [];
+  const setting = (title: string, fieldId: string, from: TriggerValue | undefined, to: TriggerValue | undefined) =>
+    rows.push({
+      field: `${title}: ${TRIGGER_SETTING_LABELS[fieldId] ?? humanize(fieldId)}`,
+      before: triggerSettingValue(fieldId, from),
+      after: triggerSettingValue(fieldId, to),
+    });
+  for (const id of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    const title = triggerTitle(id);
+    const was = before[id];
+    const now = after[id];
+    if (!was || !now) {
+      rows.push({ field: `Trigger: ${title}`, before: was ? 'Used' : 'Not used', after: was ? 'Removed' : 'Added' });
+      // A new trigger's permissions are worth seeing even when nothing else about it is.
+      if (now) {
+        for (const fieldId of [WRITE_SCOPE_FIELD, COPILOT_EVENTS_FIELD]) {
+          if (now[fieldId] !== undefined) setting(title, fieldId, undefined, now[fieldId]);
+        }
+      }
+      continue;
+    }
+    for (const fieldId of new Set([...Object.keys(was), ...Object.keys(now)])) {
+      if (!valuesEqual(was[fieldId], now[fieldId])) setting(title, fieldId, was[fieldId], now[fieldId]);
+    }
+  }
+  return rows;
+}
+
 /** Upstream automation IDs used by `automation_completed`-style triggers. They only exist in one repository. */
 export function referencedAutomationIds(draft: AutomationDraft): string[] {
   const ids = new Set<string>();
@@ -226,17 +292,11 @@ export function describeChanges(
 ): ChangeRow[] {
   const payload = buildUpdatePayload(original, next);
   const rows: ChangeRow[] = [];
-  const triggerList = (draft: AutomationDraft) => {
-    const ids = Object.keys(cleanTriggers(draft.triggers));
-    return ids.length > 0 ? ids.map(context.triggerTitle).join(', ') : 'None';
-  };
   if (payload.name !== undefined) rows.push({ field: 'Name', before: original.name, after: payload.name });
   if (payload.enabled !== undefined) {
     rows.push({ field: 'Status', before: original.enabled ? 'Enabled' : 'Disabled', after: next.enabled ? 'Enabled' : 'Disabled' });
   }
-  if (payload.triggers !== undefined) {
-    rows.push({ field: 'Triggers', before: triggerList(original), after: `${triggerList(next)} (settings updated)` });
-  }
+  if (payload.triggers !== undefined) rows.push(...describeTriggerChanges(original, next, context.triggerTitle));
   if (payload.prompt !== undefined) {
     rows.push({
       field: 'Prompt',

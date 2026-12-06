@@ -1,17 +1,19 @@
 import { ArrowLeftIcon, ArrowRightIcon, CheckIcon, SyncIcon } from '@primer/octicons-react';
 import { useEffect, useMemo, useState } from 'react';
 import { describeError } from '../../api/errors';
-import { getAutomation, updateAutomation } from '../../api/github';
-import type { Automation } from '../../api/types';
+import { getAutomation } from '../../api/github';
+import type { Automation, AutomationPayload } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import { CopilotBypassPanel } from '../../components/automation/CopilotBypassPanel';
 import { useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
 import { Button } from '../../components/ui/Button';
 import { Callout, Skeleton } from '../../components/ui/Feedback';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
+import { type ConcurrentSave, saveAutomationEdit } from '../../lib/automationSave';
 import {
   type AutomationDraft,
   buildUpdatePayload,
+  type ChangeRow,
   describeChanges,
   draftFromAutomation,
   validateDraft,
@@ -24,7 +26,7 @@ import {
   type RulesetBypass,
   setCopilotBypass,
 } from '../../lib/copilotBypass';
-import { plural } from '../../lib/format';
+import { cx, plural } from '../../lib/format';
 import type { ListedAutomation } from '../../lib/inventory';
 import { humanize } from '../../lib/triggers';
 import { useSession } from '../../state/session';
@@ -59,8 +61,50 @@ type SaveState =
   | { status: 'idle' }
   | { status: 'saving' }
   /** `automation` is null when only the Copilot cloud agent bypass changed. */
-  | { status: 'saved'; automation: Automation | null }
+  | { status: 'saved'; automation: Automation | null; concurrent: ConcurrentSave | null }
+  /** Someone else changed fields this edit sends after it opened, so nothing was saved. */
+  | { status: 'stale'; latest: AutomationDraft }
   | { status: 'error'; message: string };
+
+const FIELD_LABELS: Record<keyof AutomationPayload, string> = {
+  name: 'name',
+  prompt: 'prompt',
+  enabled: 'status',
+  type: 'type',
+  triggers: 'triggers',
+  model: 'model',
+  reasoning_effort: 'reasoning effort',
+  tools: 'tools',
+  require_actor_write_permission: 'who can trigger runs',
+  continuous_history: 'continuous history',
+};
+
+const fieldList = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
+
+function ChangeTable({ rows, className }: { rows: readonly ChangeRow[]; className?: string }) {
+  return (
+    <div className={cx(styles.tableBox, className)}>
+      <table className={styles.changeTable}>
+        <thead>
+          <tr>
+            <th scope="col">Field</th>
+            <th scope="col">Before</th>
+            <th scope="col">After</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={row.field}>
+              <td>{row.field}</td>
+              <td>{row.before}</td>
+              <td>{row.after}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 /** Changes one automation, opened from the automations list. Only the changed fields are sent. */
 export function EditFlow({
@@ -169,13 +213,20 @@ export function EditFlow({
 
   /** Saves the changed fields first, then adds Copilot cloud agent to, or removes it from, the rulesets' bypass list. */
   const saveChanges = async () => {
-    if (!canSave) return;
+    if (!canSave || !original) return;
     setSave({ status: 'saving' });
     setBypassResult(null);
     let updated: Automation | null = null;
+    let concurrent: ConcurrentSave | null = null;
     if (changes.length > 0) {
       try {
-        updated = await updateAutomation(client, repo.owner.login, repo.name, automation.id, payload);
+        const result = await saveAutomationEdit(client, repo, automation.id, original, payload, session.user.id);
+        if (result.status === 'stale') {
+          setSave({ status: 'stale', latest: result.latest });
+          return;
+        }
+        updated = result.automation;
+        concurrent = result.concurrent;
         onSaved(updated);
       } catch (error) {
         setSave({ status: 'error', message: describeError(error, 'automations') });
@@ -183,7 +234,11 @@ export function EditFlow({
       }
     }
     if (bypassAction) {
-      const options = newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise });
+      const options = newCopilotBypassOptions({
+        organization: bypassOrganization,
+        enterprise: bypassEnterprise,
+        actorId: session.user.id,
+      });
       try {
         setBypassResult(await setCopilotBypass(client, repo, bypass, options, {}));
       } catch (error) {
@@ -193,8 +248,16 @@ export function EditFlow({
       setBypassRead({ status: 'loading' });
       setBypassReadKey((key) => key + 1);
     }
-    setSave({ status: 'saved', automation: updated });
+    setSave({ status: 'saved', automation: updated, concurrent });
   };
+
+  const startFromLatest = (latest: AutomationDraft) => {
+    setOriginal(latest);
+    setDraft(latest);
+    setSave({ status: 'idle' });
+    setStep(0);
+  };
+  const changeContext = { triggerTitle, models: models.options };
 
   return (
     <>
@@ -283,26 +346,7 @@ export function EditFlow({
                       : 'There’s nothing to save. Go back to make a change.'}
                 </Callout>
               ) : (
-                <div className={styles.tableBox}>
-                  <table className={styles.changeTable}>
-                    <thead>
-                      <tr>
-                        <th scope="col">Field</th>
-                        <th scope="col">Before</th>
-                        <th scope="col">After</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {changes.map((change) => (
-                        <tr key={change.field}>
-                          <td>{change.field}</td>
-                          <td>{change.before}</td>
-                          <td>{change.after}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                <ChangeTable rows={changes} />
               )}
               {changes.length > 0 ? (
                 <Disclosure summary="API request">
@@ -323,6 +367,35 @@ export function EditFlow({
                   title={bypassResult.failed ? `Some bypass lists didn’t change` : `${COPILOT_CLOUD_AGENT} bypass`}
                 >
                   {bypassResult.detail}
+                </Callout>
+              ) : null}
+              {save.status === 'stale' && original ? (
+                <Callout
+                  tone="warning"
+                  live
+                  title="This automation changed since you opened it"
+                  action={
+                    <Button size="sm" icon={<SyncIcon size={16} />} onClick={() => startFromLatest(save.latest)}>
+                      Start from the latest version
+                    </Button>
+                  }
+                >
+                  Someone else changed fields this edit would replace, so nothing was saved. Their changes are below. Start from
+                  the latest version, then make your change again.
+                  <ChangeTable className={styles.calloutTable} rows={describeChanges(original, save.latest, changeContext)} />
+                </Callout>
+              ) : null}
+              {save.status === 'saved' && save.concurrent?.status === 'replaced' && original ? (
+                <Callout tone="warning" live title="Someone else saved a change at the same moment">
+                  This save replaced their {fieldList.format(save.concurrent.fields.map((field) => FIELD_LABELS[field]))}. Their
+                  version is below. Check it, and edit again if their change should stay.
+                  <ChangeTable className={styles.calloutTable} rows={describeChanges(original, save.concurrent.theirs, changeContext)} />
+                </Callout>
+              ) : null}
+              {save.status === 'saved' && save.concurrent?.status === 'unconfirmed' ? (
+                <Callout tone="info" live title="Saved, not confirmed">
+                  The change is saved, but {save.concurrent.why}, so whether anyone else saved at the same moment couldn’t be
+                  confirmed. Check the automation’s history on GitHub.
                 </Callout>
               ) : null}
               {save.status === 'error' ? (

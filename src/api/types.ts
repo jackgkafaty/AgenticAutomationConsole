@@ -158,6 +158,24 @@ export interface Ruleset {
   enforcement?: string;
   /** Only returned when the caller has write access to the ruleset. */
   bypass_actors?: BypassActor[];
+  updated_at?: string;
+}
+
+/** One saved version in a ruleset's history. */
+export interface RulesetVersion {
+  version_id: number;
+  /** Who saved it: a user's or app's ID. */
+  actor_id: number | null;
+  updated_at: string;
+}
+
+/** One saved revision of an automation, with the automation as it was then. */
+export interface AutomationRevision {
+  id: string;
+  revision_number: number;
+  editor_id: number | null;
+  changed_at: string;
+  snapshot?: Automation;
 }
 
 export type ModelPolicyState = 'enabled' | 'disabled' | 'delegate_to_default' | 'unconfigured';

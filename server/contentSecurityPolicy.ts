@@ -1,32 +1,41 @@
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Connect, Plugin } from 'vite';
 
 const INLINE_SCRIPT = /<script\b(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/gi;
 const CHARSET_META = /<meta\s+charset=["']?utf-8["']?\s*\/?>/i;
 
-/** Browsers ignore frame-ancestors in a meta policy, so forbidding framing takes response headers. */
-const FRAME_PROTECTION: Readonly<Record<string, string>> = {
-  'Content-Security-Policy': "frame-ancestors 'none'",
-  'X-Frame-Options': 'DENY',
-};
+const FRAME_ANCESTORS = "frame-ancestors 'none'";
 
 /**
- * Stops other sites from framing the console on the dev and preview servers. A framed console could be dressed up with
- * misleading layers to trick someone signed in into changing automations or bypass lists. Listed before the API
- * companion so its responses carry the headers too.
+ * Sends the security policy as response headers on both servers, for every response, the API companion's included.
+ * Browsers ignore frame-ancestors in a meta policy, so only a header can stop another site from framing the console and
+ * laying misleading controls over it. The preview server sends the production build's whole policy plus
+ * frame-ancestors; the dev server, whose hot reload needs inline scripts, sends the anti-framing part. Listed before the
+ * API companion so it runs first.
  */
-export function frameProtection(): Plugin {
-  const setHeaders: Connect.NextHandleFunction = (_request, response, next) => {
-    for (const [name, value] of Object.entries(FRAME_PROTECTION)) response.setHeader(name, value);
-    next();
-  };
+export function securityHeaders(): Plugin {
+  const send =
+    (headers: Readonly<Record<string, string>>): Connect.NextHandleFunction =>
+    (_request, response, next) => {
+      for (const [name, value] of Object.entries(headers)) response.setHeader(name, value);
+      next();
+    };
   return {
-    name: 'automation-console:frame-protection',
+    name: 'automation-console:security-headers',
     configureServer(server) {
-      server.middlewares.use(setHeaders);
+      server.middlewares.use(send({ 'Content-Security-Policy': FRAME_ANCESTORS, 'X-Frame-Options': 'DENY' }));
     },
     configurePreviewServer(server) {
-      server.middlewares.use(setHeaders);
+      let policy = FRAME_ANCESTORS;
+      try {
+        const html = readFileSync(resolve(server.config.root, server.config.build.outDir, 'index.html'), 'utf8');
+        policy = `${buildContentSecurityPolicy(html)}; ${FRAME_ANCESTORS}`;
+      } catch {
+        // Without a build there's no page to serve, so refusing frames is all that's left to do.
+      }
+      server.middlewares.use(send({ 'Content-Security-Policy': policy, 'X-Frame-Options': 'DENY' }));
     },
   };
 }

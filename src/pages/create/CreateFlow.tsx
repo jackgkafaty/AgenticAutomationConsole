@@ -167,7 +167,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const deploy = () => {
     if (!planReady || deployable === 0) return;
     const options = bypassOn
-      ? newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise })
+      ? newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise, actorId: session.user.id })
       : undefined;
     const tasks = [
       ...creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type, options)),

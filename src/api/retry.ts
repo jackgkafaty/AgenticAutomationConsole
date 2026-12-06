@@ -30,3 +30,24 @@ export async function withRateLimitRetry<T>(operation: () => Promise<T>, options
     }
   }
 }
+
+/**
+ * For a read-then-write that must never resend a request: after a rate limit, waits as long as GitHub asks and says
+ * whether to start the whole sequence over from a fresh read.
+ */
+export async function waitToStartOver(
+  error: unknown,
+  attempt: number,
+  maxAttempts: number,
+  options: Pick<RetryOptions, 'signal' | 'onWait'> & { reason: string },
+): Promise<boolean> {
+  if (!(error instanceof GitHubApiError) || !error.isRateLimited || attempt + 1 >= maxAttempts) return false;
+  const delay = rateLimitDelay(error, attempt);
+  options.onWait?.(Date.now() + delay, options.reason);
+  try {
+    await sleep(delay, options.signal);
+  } finally {
+    options.onWait?.(null, '');
+  }
+  return true;
+}

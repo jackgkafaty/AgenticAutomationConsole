@@ -408,3 +408,8 @@
 .summaryWarning {
   color: var(--cp-warning);
 }
+
+// A change table inside a callout, below its explanation.
+.calloutTable {
+  margin-top: $space-3;
+}

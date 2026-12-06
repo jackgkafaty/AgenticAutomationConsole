@@ -5,6 +5,7 @@ import { scanWithConcurrency } from '../lib/scan';
 import type {
   Automation,
   AutomationPayload,
+  AutomationRevision,
   AutomationRun,
   AutomationType,
   BypassActor,
@@ -14,6 +15,7 @@ import type {
   Repository,
   Ruleset,
   RulesetSummary,
+  RulesetVersion,
   ToolCatalog,
   TriggerDefinition,
   TriggerField,
@@ -346,6 +348,16 @@ export function listRepoRulesets(client: GitHubClient, owner: string, repo: stri
   });
 }
 
+function parseBypassActors(value: unknown): BypassActor[] | undefined {
+  return Array.isArray(value)
+    ? value.filter(isRecord).map((actor) => ({
+        actor_id: typeof actor.actor_id === 'number' ? actor.actor_id : null,
+        actor_type: text(actor.actor_type),
+        bypass_mode: text(actor.bypass_mode) || undefined,
+      }))
+    : undefined;
+}
+
 function assertRuleset(data: unknown): Ruleset {
   if (!isRecord(data) || typeof data.id !== 'number' || typeof data.name !== 'string') {
     throw new UnexpectedResponseError('the ruleset');
@@ -355,13 +367,8 @@ function assertRuleset(data: unknown): Ruleset {
     name: data.name,
     target: text(data.target) || undefined,
     enforcement: text(data.enforcement) || undefined,
-    bypass_actors: Array.isArray(data.bypass_actors)
-      ? data.bypass_actors.filter(isRecord).map((actor) => ({
-          actor_id: typeof actor.actor_id === 'number' ? actor.actor_id : null,
-          actor_type: text(actor.actor_type),
-          bypass_mode: text(actor.bypass_mode) || undefined,
-        }))
-      : undefined,
+    bypass_actors: parseBypassActors(data.bypass_actors),
+    updated_at: text(data.updated_at) || undefined,
   };
 }
 
@@ -392,6 +399,83 @@ export async function setRulesetBypassActors(
 ) {
   const response = await call<unknown>(client, 'PUT', rulesetPath(scope, id), { ...options, body: { bypass_actors: actors } });
   return assertRuleset(response.data);
+}
+
+/** The ruleset's most recent saved versions, newest first. */
+export async function listRulesetHistory(
+  client: GitHubClient,
+  scope: RulesetScope,
+  id: number,
+  options: CallOptions = {},
+): Promise<RulesetVersion[]> {
+  const response = await call<unknown>(client, 'GET', `${rulesetPath(scope, id)}/history`, {
+    ...options,
+    query: { per_page: 30 },
+  });
+  if (!Array.isArray(response.data)) throw new UnexpectedResponseError('the ruleset history');
+  return response.data
+    .filter(isRecord)
+    .flatMap((version) =>
+      typeof version.version_id === 'number'
+        ? [
+            {
+              version_id: version.version_id,
+              actor_id: isRecord(version.actor) && typeof version.actor.id === 'number' ? version.actor.id : null,
+              updated_at: text(version.updated_at),
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => b.version_id - a.version_id);
+}
+
+/** The bypass list as it was at one version, or `undefined` when GitHub doesn't show it to this token. */
+export async function getRulesetVersionBypass(
+  client: GitHubClient,
+  scope: RulesetScope,
+  id: number,
+  versionId: number,
+  options: CallOptions = {},
+): Promise<BypassActor[] | undefined> {
+  const response = await call<unknown>(client, 'GET', `${rulesetPath(scope, id)}/history/${versionId}`, options);
+  if (!isRecord(response.data) || !isRecord(response.data.state)) throw new UnexpectedResponseError('the ruleset version');
+  return parseBypassActors(response.data.state.bypass_actors);
+}
+
+/** The automation's most recent revisions, newest first, each with the automation as it was then. */
+export async function listAutomationRevisions(
+  client: GitHubClient,
+  owner: string,
+  repo: string,
+  id: string,
+  options: CallOptions = {},
+): Promise<AutomationRevision[]> {
+  const response = await call<unknown>(client, 'GET', `${automationsPath(owner, repo)}/${enc(id)}/revisions`, {
+    ...options,
+    query: { per_page: 30 },
+  });
+  if (!isRecord(response.data) || !Array.isArray(response.data.revisions)) {
+    throw new UnexpectedResponseError('the automation revisions');
+  }
+  return response.data.revisions
+    .filter(isRecord)
+    .flatMap((revision) =>
+      typeof revision.id === 'string' && typeof revision.revision_number === 'number'
+        ? [
+            {
+              id: revision.id,
+              revision_number: revision.revision_number,
+              editor_id: isRecord(revision.editor) && typeof revision.editor.id === 'number' ? revision.editor.id : null,
+              changed_at: text(revision.changed_at),
+              snapshot:
+                isRecord(revision.snapshot) && typeof revision.snapshot.name === 'string'
+                  ? (revision.snapshot as unknown as Automation)
+                  : undefined,
+            },
+          ]
+        : [],
+    )
+    .sort((a, b) => b.revision_number - a.revision_number);
 }
 
 function normalizeSchema(schema: Record<string, unknown>): TriggerFieldSchema {

@@ -34,6 +34,16 @@ describe('resolveTarget', () => {
     expect(resolveTarget('DELETE', '/api/github/enterprises/octo-enterprise/rulesets/42')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('DELETE', '/api/github/repos/octo-org/app/rulesets/42')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('PUT', '/api/github/repos/octo-org/app/rulesets/main')).toMatchObject({ ok: false, status: 404 });
+    expect(resolveTarget('GET', '/api/github/repos/octo-org/app/rulesets/42/history?per_page=30')).toMatchObject({ ok: true });
+    expect(resolveTarget('GET', '/api/github/orgs/octo-org/rulesets/42/history/7')).toMatchObject({ ok: true });
+    expect(resolveTarget('GET', '/api/github/enterprises/octo-enterprise/rulesets/42/history/7')).toMatchObject({ ok: true });
+    expect(resolveTarget('PUT', '/api/github/repos/octo-org/app/rulesets/42/history/7')).toMatchObject({ ok: false, status: 405 });
+    expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/automations/abc_123/revisions?per_page=30')).toMatchObject({
+      ok: true,
+    });
+    expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/automations/abc_123/revisions?cursor=x')).toMatchObject({
+      ok: false,
+    });
     expect(resolveTarget('PATCH', '/api/github/agents/repos/octo-org/app/automations/available-tools')).toMatchObject({
       ok: false,
     });
