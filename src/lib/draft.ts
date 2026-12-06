@@ -212,6 +212,7 @@ export const PROMPT_LIMIT = 10_000;
 export interface DraftValidation {
   name?: string;
   prompt?: string;
+  model?: string;
   reasoning?: string;
   triggers: Record<string, Record<string, string>>;
   unavailableTriggers: string[];
@@ -223,6 +224,8 @@ export function validateDraft(
   context: {
     triggerDefinitions: readonly TriggerDefinition[] | null;
     models: readonly ModelOption[];
+    /** Models the organization's policy disables, which this draft may not choose. */
+    disabledModels?: readonly ModelOption[];
     requireKnownTriggers: boolean;
   },
 ): DraftValidation {
@@ -245,6 +248,9 @@ export function validateDraft(
     if (Object.keys(errors).length > 0) result.triggers[id] = errors;
   }
 
+  const disabledModel = context.disabledModels?.find((model) => model.id === draft.model);
+  if (disabledModel) result.model = `${disabledModel.name} is disabled by your organization’s model policy. Choose another model.`;
+
   if (draft.reasoningEffort) {
     const model = draft.model ? findModel(context.models, draft.model) : undefined;
     if (!draft.model) result.reasoning = 'Choose a model before setting reasoning effort.';
@@ -256,6 +262,7 @@ export function validateDraft(
   result.count =
     Number(Boolean(result.name)) +
     Number(Boolean(result.prompt)) +
+    Number(Boolean(result.model)) +
     Number(Boolean(result.reasoning)) +
     result.unavailableTriggers.length +
     Object.values(result.triggers).reduce((total, errors) => total + Object.keys(errors).length, 0);

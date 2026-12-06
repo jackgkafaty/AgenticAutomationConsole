@@ -15,6 +15,8 @@ import styles from './AutomationForm.module.scss';
 import { ProviderLogo } from './ProviderLogo';
 import type { ModelCatalog } from './hooks';
 
+const DISABLED_GROUP = 'Disabled by your organization';
+
 /** What GitHub's model picker shows on hover: the cost per 1M tokens and the largest context window. */
 function ModelDetails({ model }: { model: ModelOption }) {
   const { pricing } = model;
@@ -52,7 +54,9 @@ export function ModelPicker({
   catalog: ModelCatalog;
 }) {
   const model = draft.model ? findModel(catalog.options, draft.model) : undefined;
-  const listed = !draft.model || catalog.options.some((option) => option.id === draft.model);
+  const known = (id: string) =>
+    catalog.options.some((option) => option.id === id) || catalog.disabled.some((option) => option.id === id);
+  const listed = !draft.model || known(draft.model);
   const levels: string[] = [...(model?.reasoning ?? [])];
   if (draft.reasoningEffort && !levels.includes(draft.reasoningEffort)) levels.push(draft.reasoningEffort);
 
@@ -74,6 +78,14 @@ export function ModelPicker({
           icon: <ProviderLogo provider={option.provider} size={18} />,
         })),
     ),
+    // Shown so people can see the policy at work, but they can't be chosen.
+    ...catalog.disabled.map((option) => ({
+      value: option.id,
+      label: option.name,
+      group: DISABLED_GROUP,
+      icon: <ProviderLogo provider={option.provider} size={18} />,
+      disabled: true,
+    })),
     ...(listed
       ? []
       : [
@@ -131,10 +143,17 @@ export function ModelPicker({
   );
 }
 
-/** Explains when the model list comes from GitHub's published list instead of the organization's policy. */
-export function ModelNotices({ catalog }: { catalog: ModelCatalog }) {
+/** Explains models the organization disabled, and when the list comes from GitHub's published list instead of the policy. */
+export function ModelNotices({ catalog, model }: { catalog: ModelCatalog; model: string }) {
+  const disabled = model ? catalog.disabled.find((option) => option.id === model) : undefined;
   return (
     <>
+      {disabled ? (
+        <p className={styles.modelWarning}>
+          {disabled.name} is disabled by your organization’s model policy. Choose an enabled model, or ask an organization
+          owner to enable it.
+        </p>
+      ) : null}
       {catalog.notice ? <p className={styles.modelNotice}>{catalog.notice}</p> : null}
       {catalog.source === 'policy' && catalog.options.length === 0 ? (
         <p className={styles.modelNotice}>

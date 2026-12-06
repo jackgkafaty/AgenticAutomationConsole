@@ -275,6 +275,11 @@
   color: var(--cp-text-muted);
 }
 
+.modelWarning {
+  font-size: $text-sm;
+  color: var(--cp-warning-text);
+}
+
 // Triggers as GitHub shows them: one bordered box, a card per trigger, and a note along the bottom.
 .triggerBox {
   overflow: hidden;

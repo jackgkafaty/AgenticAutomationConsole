@@ -6,8 +6,8 @@ A local web app for viewing, creating, editing, running, and deleting GitHub Cop
 
 - **Overview:** The landing page introduces the app and shows what the token can see: repositories (with loading progress), how many are eligible, and your automations.
 - **View automations:** One list of the organization's agent automations from GitHub's automation API: your own in one request, plus shared ones from others when you check every repository. From any row, edit the automation (only changed fields are sent), run it with optional context, or delete it. Select rows to run or delete many at once after a review grouped by name; deleting needs the organization name typed in.
-- **Create automation:** Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar.
-- **Repositories:** Every repository the token can see, with its visibility, your access, its branch protection (checked for every repository in the background after sign-in), and whether it can hold automations. **Export CSV** downloads the filtered list.
+- **Create automation:** Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar. The model picker offers the Copilot cloud agent models the organization's model policy enables, and grays out the ones it disables.
+- **Repositories:** In the Agent Automation sidebar. Every repository the token can see, with its visibility, your access, its branch protection (checked for every repository in the background after sign-in), and whether it can hold automations. **Export CSV** downloads the filtered list.
 
 The tab bar shows repository loading, branch protection, and repository-check progress from every page, and the sidebar collapses to an icon rail. An educational-content notice stays at the bottom of every page until you close it, and comes back each time you sign in.
 
@@ -60,7 +60,7 @@ Use a token for a user with write access to the target repositories.
 - **Fine-grained token (recommended):** Set the resource owner to the organization, give it access to the repositories you manage, and grant **Agent tasks: Read and write**.
 - **Classic token:** Grant the `repo` scope.
 - If the organization uses SAML single sign-on, authorize the token for it.
-- Organization owners also see the organization's model policy. Everyone else sees GitHub's published list of Copilot cloud agent models.
+- Reading the organization's model policy, which grays out disabled models in the model picker, needs an organization owner's token. Fine-grained tokens also need **Administration: Read and write** under organization permissions; the classic `repo` scope covers it. Otherwise the picker lists every model Copilot cloud agent supports.
 
 Automations work only in private or internal repositories where Copilot cloud agent and automations are enabled.
 

@@ -100,17 +100,38 @@ export const AUTO_MODEL_NAME = 'Copilot Fusion';
 
 const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9.]+/g, '');
 
+// A model that follows default availability takes its state. One with no policy that default availability doesn't
+// cover ("unconfigured") is disabled, as GitHub documents.
 function isAllowed(state: ModelPolicyState, defaultState: string | undefined): boolean {
   return state === 'enabled' || (state === 'delegate_to_default' && defaultState === 'enabled');
 }
 
-/** Cloud agent models that the organization's effective model policy enables. */
-export function modelsAllowedByPolicy(policies: ModelPolicies): ModelOption[] {
+/** The cloud agent models an organization's model policy enables, and the ones it disables. */
+export interface PolicyModels {
+  enabled: ModelOption[];
+  disabled: ModelOption[];
+}
+
+/**
+ * Splits the cloud agent models by the organization's effective model policy. The policy lists every model available to
+ * the organization, so a model it leaves out is in neither list.
+ */
+export function applyModelPolicy(policies: ModelPolicies): PolicyModels {
   const defaultState = policies.default_availability?.policy_state;
-  const allowed = policies.models.filter((model) => isAllowed(model.policy_state, defaultState));
-  const ids = new Set(allowed.map((model) => model.model_name.toLowerCase()));
-  const names = new Set(allowed.map((model) => normalizeName(model.display_name)));
-  return CLOUD_AGENT_MODELS.filter((model) => ids.has(model.id) || names.has(normalizeName(model.name)));
+  const byId = new Map<string, boolean>();
+  const byName = new Map<string, boolean>();
+  for (const model of policies.models) {
+    const allowed = isAllowed(model.policy_state, defaultState);
+    byId.set(model.model_name.toLowerCase(), allowed);
+    byName.set(normalizeName(model.display_name), allowed);
+  }
+  const result: PolicyModels = { enabled: [], disabled: [] };
+  for (const model of CLOUD_AGENT_MODELS) {
+    const allowed = byId.get(model.id) ?? byName.get(normalizeName(model.name));
+    if (allowed === true) result.enabled.push(model);
+    else if (allowed === false) result.disabled.push(model);
+  }
+  return result;
 }
 
 export function findModel(options: readonly ModelOption[], id: string): ModelOption | undefined {

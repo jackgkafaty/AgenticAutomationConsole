@@ -368,8 +368,8 @@
   border-radius: 2em;
 }
 
-// Page layout. Overview and Repositories use one centered column. Automations pins its sidebar to the window's left
-// edge and centers each page in the space to its right, like GitHub's settings pages.
+// Page layout. Overview uses one centered column. Agent Automation pins its sidebar to the window's left edge and
+// centers each page in the space to its right, like GitHub's settings pages.
 .layout {
   display: grid;
   flex: 1;

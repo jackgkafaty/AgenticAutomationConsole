@@ -83,9 +83,10 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
       validateDraft(draft, {
         triggerDefinitions: capabilities.triggers,
         models: models.options,
+        disabledModels: models.disabled,
         requireKnownTriggers: capabilities.triggers !== null,
       }),
-    [draft, capabilities.triggers, models.options],
+    [draft, capabilities.triggers, models.options, models.disabled],
   );
 
   useEffect(() => {

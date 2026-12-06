@@ -28,7 +28,7 @@ import { RunFlow } from './run/RunFlow';
 import { ScanStatus } from './ScanStatus';
 import styles from './shell.module.scss';
 
-/** Pages an install shortcut or the tabs can open directly. */
+/** Pages an install shortcut, the tabs, or the sidebar can open directly. */
 export type Destination = 'overview' | 'automations' | 'create' | 'repositories';
 
 type Route =
@@ -76,7 +76,7 @@ export function Workspace({
   const [view, setView] = useState<InventoryView>(INITIAL_INVENTORY_VIEW);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(savedCollapsed);
-  const area = route.page === 'overview' || route.page === 'repositories' ? route.page : 'automations';
+  const area = route.page === 'overview' ? 'overview' : 'automations';
   const onList = route.page === 'automations' || route.page === 'edit' || route.page === 'run' || route.page === 'delete';
   const missingRepoScope = session.oauthScopes !== null && session.tokenKind === 'classic' && !session.oauthScopes.includes('repo');
 
@@ -144,7 +144,6 @@ export function Workspace({
             <nav className={styles.underlineNav} aria-label="Console">
               {tab('overview', 'Overview', <HomeIcon size={16} />)}
               {tab('automations', 'Agent Automation', <AgentIcon size={16} />, inventory.items.length)}
-              {tab('repositories', 'Repositories', <RepoIcon size={16} />, repos.repos.length)}
             </nav>
             <ScanStatus inventory={inventory} />
           </div>
@@ -163,6 +162,13 @@ export function Workspace({
             <ul className={styles.navList}>
               {navItem('View automations', <ListUnorderedIcon size={16} />, onList, toList, inventory.items.length)}
               {navItem('Create automation', <PlusIcon size={16} />, route.page === 'create', () => go({ page: 'create' }))}
+              {navItem(
+                'Repositories',
+                <RepoIcon size={16} />,
+                route.page === 'repositories',
+                () => go({ page: 'repositories' }),
+                repos.repos.length,
+              )}
             </ul>
             <div className={styles.sidebarFooter}>
               <button

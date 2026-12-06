@@ -167,12 +167,19 @@ export function EditFlow({
 
   const capabilities = useRepoCapabilities(client, repo.full_name);
   const models = useModelCatalog(client, org);
+  // An automation already on a disabled model can still be edited; only switching to one is blocked.
+  const modelChanged = Boolean(draft && original && draft.model !== original.model);
   const validation = useMemo(
     () =>
       draft
-        ? validateDraft(draft, { triggerDefinitions: capabilities.triggers, models: models.options, requireKnownTriggers: false })
+        ? validateDraft(draft, {
+            triggerDefinitions: capabilities.triggers,
+            models: models.options,
+            disabledModels: modelChanged ? models.disabled : [],
+            requireKnownTriggers: false,
+          })
         : null,
-    [draft, capabilities.triggers, models.options],
+    [draft, capabilities.triggers, models.options, models.disabled, modelChanged],
   );
 
   useEffect(() => {

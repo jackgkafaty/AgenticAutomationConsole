@@ -72,7 +72,10 @@ export function AutomationForm({
   // Like GitHub's form, going over a length limit is flagged while typing rather than cut off.
   const nameError = errors?.name ?? (draft.name.trim().length > NAME_LIMIT ? validation.name : undefined);
   const promptError =
-    errors?.prompt ?? (draft.prompt.length > PROMPT_LIMIT ? validation.prompt : undefined) ?? errors?.reasoning;
+    errors?.prompt ??
+    (draft.prompt.length > PROMPT_LIMIT ? validation.prompt : undefined) ??
+    errors?.model ??
+    errors?.reasoning;
 
   const actorOptions: { value: ActorRequirement; label: string }[] = [
     ...(mode === 'create' || draft.actorRequirement === 'default'
@@ -182,7 +185,7 @@ export function AutomationForm({
             </div>
           )}
         </Field>
-        <ModelNotices catalog={models} />
+        <ModelNotices catalog={models} model={draft.model} />
       </div>
 
       <FormSection

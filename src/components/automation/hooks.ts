@@ -3,7 +3,7 @@ import { type GitHubClient, GitHubApiError, isAbortError } from '../../api/clien
 import { describeError } from '../../api/errors';
 import { getModelPolicies, listAvailableTools, listAvailableTriggers, listRepoAutomations } from '../../api/github';
 import type { Automation, ToolCatalog, TriggerDefinition } from '../../api/types';
-import { CLOUD_AGENT_MODELS, type ModelOption, modelsAllowedByPolicy } from '../../lib/models';
+import { applyModelPolicy, CLOUD_AGENT_MODELS, type ModelOption } from '../../lib/models';
 
 export interface RepoCapabilities {
   status: 'idle' | 'loading' | 'ready';
@@ -60,15 +60,19 @@ export function useRepoCapabilities(client: GitHubClient, fullName: string | nul
 export interface ModelCatalog {
   status: 'loading' | 'ready';
   source: 'policy' | 'published';
+  /** Models the picker offers. */
   options: readonly ModelOption[];
+  /** Supported models the organization's model policy disables. The picker shows them grayed out. */
+  disabled: readonly ModelOption[];
   notice?: string;
 }
 
-function policyNotice(error: unknown): string {
+function policyNotice(org: string, error: unknown): string {
+  const listed = `Showing every model Copilot cloud agent supports, because this token can’t read ${org}’s model policy, so models the organization disabled aren’t grayed out.`;
   if (error instanceof GitHubApiError && (error.status === 403 || error.status === 404)) {
-    return 'This token can’t read the organization’s model policy. That requires an organization owner, and classic tokens also need the admin:org or repo scope. The list shows every model GitHub supports for Copilot cloud agent, and GitHub rejects a model your organization has turned off when you deploy.';
+    return `${listed} Only organization owners can read it: fine-grained tokens need the Administration organization permission (read and write), and classic tokens need the admin:org or repo scope. It also can’t be read when the enterprise sets model policy through enterprise teams.`;
   }
-  return `Couldn’t read the organization’s model policy (${describeError(error)}). Showing every model GitHub supports for Copilot cloud agent.`;
+  return `${listed} GitHub answered: ${describeError(error)}`;
 }
 
 /** Uses the organization's model policy when the token can read it, otherwise GitHub's published cloud agent list. */
@@ -77,17 +81,25 @@ export function useModelCatalog(client: GitHubClient, org: string): ModelCatalog
     status: 'loading',
     source: 'published',
     options: CLOUD_AGENT_MODELS,
+    disabled: [],
   });
 
   useEffect(() => {
     const controller = new AbortController();
     getModelPolicies(client, org, { signal: controller.signal })
-      .then((policies) =>
-        setCatalog({ status: 'ready', source: 'policy', options: modelsAllowedByPolicy(policies) }),
-      )
+      .then((policies) => {
+        const { enabled, disabled } = applyModelPolicy(policies);
+        setCatalog({ status: 'ready', source: 'policy', options: enabled, disabled });
+      })
       .catch((error: unknown) => {
         if (isAbortError(error)) return;
-        setCatalog({ status: 'ready', source: 'published', options: CLOUD_AGENT_MODELS, notice: policyNotice(error) });
+        setCatalog({
+          status: 'ready',
+          source: 'published',
+          options: CLOUD_AGENT_MODELS,
+          disabled: [],
+          notice: policyNotice(org, error),
+        });
       });
     return () => controller.abort();
   }, [client, org]);

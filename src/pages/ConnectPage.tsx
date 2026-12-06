@@ -183,7 +183,11 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
                   </a>
                 </li>
                 <li>If {org} uses SAML single sign-on, authorize the token for it.</li>
-                <li>Organization owners also see which models the organization’s policy allows.</li>
+                <li>
+                  To gray out the models {org} disabled, the token must belong to an organization owner. Fine-grained tokens
+                  also need <strong>Administration: Read and write</strong> under organization permissions; the classic{' '}
+                  <code>repo</code> scope already covers it.
+                </li>
               </ul>
             </Disclosure>
 
