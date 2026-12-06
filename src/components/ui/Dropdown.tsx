@@ -353,7 +353,10 @@ export function Dropdown({
       const option = list.querySelector<HTMLElement>(`[data-index="${active}"]`);
       if (!option) return;
       const bounds = popover.getBoundingClientRect();
+      const area = list.getBoundingClientRect();
       const row = option.getBoundingClientRect();
+      // The card sits beside its option, so it hides once the option scrolls out of the list instead of sliding away.
+      card.style.visibility = row.bottom <= area.top || row.top >= area.bottom ? 'hidden' : '';
       const viewportWidth = document.documentElement.clientWidth;
       const viewportHeight = document.documentElement.clientHeight;
       const width = card.offsetWidth;
@@ -365,9 +368,26 @@ export function Dropdown({
       card.style.top = `${top}px`;
     };
     place();
-    list.addEventListener('scroll', place);
-    return () => list.removeEventListener('scroll', place);
+    // Capturing on the window also sees the list's own scrolling, and runs after the list itself has been moved.
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
   });
+
+  // Scrolling hides the card. Moving the pointer over an option, or the arrow keys, show it again.
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const hide = () => setShowDetails(false);
+    window.addEventListener('wheel', hide, { capture: true, passive: true });
+    window.addEventListener('touchmove', hide, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('wheel', hide, true);
+      window.removeEventListener('touchmove', hide, true);
+    };
+  }, [isOpen]);
 
   useLayoutEffect(() => {
     if (!isOpen) return;
