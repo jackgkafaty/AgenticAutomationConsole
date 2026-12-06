@@ -51,8 +51,6 @@ const rulesetId = (value: string) => /^[0-9]{1,12}$/.test(value);
 const enterpriseSlug = (value: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/.test(value);
 
 const LIST_QUERY = ['per_page', 'page', 'before', 'after'];
-/** The one branch name the app asks about: any name under copilot/ shows the rules for the cloud agent's branches. */
-const COPILOT_BRANCH_PROBE = 'copilot%2Fautomation-console-check';
 
 /** Every GitHub API route the app may call. Anything else is rejected before leaving this machine. */
 const ROUTES: readonly Route[] = [
@@ -74,7 +72,7 @@ const ROUTES: readonly Route[] = [
   },
   { methods: ['POST'], segments: ['agents', 'repos', account, repository, 'automations', automationId, 'tasks'] },
   { methods: ['GET'], segments: ['repos', account, repository, 'branches'], query: [...LIST_QUERY, 'protected'] },
-  { methods: ['GET'], segments: ['repos', account, repository, 'rules', 'branches', COPILOT_BRANCH_PROBE], query: LIST_QUERY },
+  { methods: ['GET'], segments: ['repos', account, repository, 'rulesets'], query: [...LIST_QUERY, 'includes_parents', 'targets'] },
   { methods: ['GET', 'PUT'], segments: ['repos', account, repository, 'rulesets', rulesetId] },
   { methods: ['GET', 'PUT'], segments: ['orgs', account, 'rulesets', rulesetId] },
   { methods: ['GET', 'PUT'], segments: ['enterprises', enterpriseSlug, 'rulesets', rulesetId] },

@@ -16,7 +16,14 @@ import {
   draftFromAutomation,
   validateDraft,
 } from '../../lib/draft';
-import { allowCopilotToBypass, type CopilotBypassResult, newCopilotBypassOptions } from '../../lib/copilotBypass';
+import {
+  COPILOT_CLOUD_AGENT,
+  type CopilotBypassResult,
+  newCopilotBypassOptions,
+  readCopilotBypass,
+  type RulesetBypass,
+  setCopilotBypass,
+} from '../../lib/copilotBypass';
 import { plural } from '../../lib/format';
 import type { ListedAutomation } from '../../lib/inventory';
 import { humanize } from '../../lib/triggers';
@@ -27,10 +34,31 @@ const STEPS = ['Edit', 'Review'];
 
 type LoadState = { status: 'loading' } | { status: 'ready' } | { status: 'error'; message: string };
 
+type BypassRead = { status: 'loading' } | { status: 'ready'; rulesets: RulesetBypass[] } | { status: 'error'; message: string };
+
+const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
+const names = (rulesets: readonly RulesetBypass[]) => listFormat.format(rulesets.map((ruleset) => `“${ruleset.name}”`));
+
+/** Where Copilot cloud agent stands on the repository's own rulesets, in a sentence. */
+function bypassStatus(rulesets: readonly RulesetBypass[]): string {
+  const own = rulesets.filter((ruleset) => ruleset.sourceType === 'Repository');
+  const inherited = rulesets.length - own.length;
+  if (own.length === 0) return inherited > 0 ? 'Only organization or enterprise rulesets apply here.' : '';
+  const on = own.filter((ruleset) => ruleset.copilot === true);
+  const off = own.filter((ruleset) => ruleset.copilot === false);
+  const unread = own.length - on.length - off.length;
+  const parts: string[] = [];
+  if (on.length > 0 && off.length > 0) parts.push(`${COPILOT_CLOUD_AGENT} is on the bypass list of ${names(on)}, but not ${names(off)}.`);
+  else if (on.length > 0) parts.push(`${COPILOT_CLOUD_AGENT} is on the bypass list of ${names(on)}.`);
+  else if (off.length > 0) parts.push(`${COPILOT_CLOUD_AGENT} isn’t on the bypass list of ${names(off)}.`);
+  if (unread > 0) parts.push(`${plural(unread, 'ruleset’s bypass list needs', 'rulesets’ bypass lists need')} admin access to read.`);
+  return parts.join(' ');
+}
+
 type SaveState =
   | { status: 'idle' }
   | { status: 'saving' }
-  /** `automation` is null when only the Copilot bypass was applied. */
+  /** `automation` is null when only the Copilot cloud agent bypass changed. */
   | { status: 'saved'; automation: Automation | null }
   | { status: 'error'; message: string };
 
@@ -55,10 +83,31 @@ export function EditFlow({
   const [draft, setDraft] = useState<AutomationDraft | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const [save, setSave] = useState<SaveState>({ status: 'idle' });
+  // The switch starts where Copilot cloud agent stands now: on when it's on every one of the repository's rulesets.
+  const [bypassRead, setBypassRead] = useState<BypassRead>({ status: 'loading' });
+  const [bypassReadKey, setBypassReadKey] = useState(0);
   const [bypass, setBypass] = useState(false);
+  const [bypassBaseline, setBypassBaseline] = useState(false);
   const [bypassOrganization, setBypassOrganization] = useState(false);
   const [bypassEnterprise, setBypassEnterprise] = useState(false);
   const [bypassResult, setBypassResult] = useState<CopilotBypassResult | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    readCopilotBypass(client, repo, { signal: controller.signal }).then(
+      (rulesets) => {
+        const own = rulesets.filter((ruleset) => ruleset.sourceType === 'Repository');
+        const onEvery = own.length > 0 && own.every((ruleset) => ruleset.copilot === true);
+        setBypassRead({ status: 'ready', rulesets });
+        setBypass(onEvery);
+        setBypassBaseline(onEvery);
+      },
+      (error: unknown) => {
+        if (!controller.signal.aborted) setBypassRead({ status: 'error', message: describeError(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [client, repo, bypassReadKey]);
 
   const { ensure: ensureProtection } = protection;
   useEffect(() => {
@@ -66,8 +115,11 @@ export function EditFlow({
     return cancel;
   }, [ensureProtection, repo]);
   const protectionStatus = protection.statuses.get(repo.id);
-  const bypassAvailable = protectionStatus === 'yes' || protectionStatus === 'unknown';
-  const bypassOn = bypass && bypassAvailable;
+  const rulesets = bypassRead.status === 'ready' ? bypassRead.rulesets : [];
+  const ownRulesets = rulesets.filter((ruleset) => ruleset.sourceType === 'Repository');
+  const bypassAvailable = rulesets.length > 0;
+  // Saving changes the bypass when the switch moved, or when it's on and organization or enterprise rulesets are ticked.
+  const bypassAction = bypassAvailable && (bypass !== bypassBaseline || (bypass && (bypassOrganization || bypassEnterprise)));
 
   const capabilities = useRepoCapabilities(client, repo.full_name);
   const models = useModelCatalog(client, org);
@@ -113,9 +165,9 @@ export function EditFlow({
   const changes = original && draft ? describeChanges(original, draft, { triggerTitle, models: models.options }) : [];
   const payload = original && draft ? buildUpdatePayload(original, draft) : {};
 
-  const canSave = changes.length > 0 || bypassOn;
+  const canSave = changes.length > 0 || bypassAction;
 
-  /** Saves the changed fields first, then lets Copilot bypass the repository's rulesets if asked to. */
+  /** Saves the changed fields first, then adds Copilot cloud agent to, or removes it from, the rulesets' bypass list. */
   const saveChanges = async () => {
     if (!canSave) return;
     setSave({ status: 'saving' });
@@ -130,12 +182,16 @@ export function EditFlow({
         return;
       }
     }
-    if (bypassOn) {
+    if (bypassAction) {
+      const options = newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise });
       try {
-        setBypassResult(await allowCopilotToBypass(client, repo, newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise }), {}));
+        setBypassResult(await setCopilotBypass(client, repo, bypass, options, {}));
       } catch (error) {
         setBypassResult({ failed: true, detail: describeError(error) });
       }
+      // Read the lists again, so the switch shows where the agent stands now.
+      setBypassRead({ status: 'loading' });
+      setBypassReadKey((key) => key + 1);
     }
     setSave({ status: 'saved', automation: updated });
   };
@@ -220,9 +276,11 @@ export function EditFlow({
             >
               {changes.length === 0 ? (
                 <Callout tone="info">
-                  {bypassOn
-                    ? 'No automation fields changed. Saving only adds Copilot cloud agent to the bypass list.'
-                    : 'There’s nothing to save. Go back to make a change.'}
+                  {bypassAction
+                    ? `No automation fields changed. Saving only ${bypass ? 'adds' : 'removes'} ${COPILOT_CLOUD_AGENT} ${bypass ? 'to' : 'from'} the bypass list.`
+                    : bypassAvailable
+                      ? `There’s nothing to save yet. Go back to change a field, or change ${COPILOT_CLOUD_AGENT} below.`
+                      : 'There’s nothing to save. Go back to make a change.'}
                 </Callout>
               ) : (
                 <div className={styles.tableBox}>
@@ -262,7 +320,7 @@ export function EditFlow({
                 <Callout
                   tone={bypassResult.failed ? 'warning' : 'success'}
                   live
-                  title={bypassResult.failed ? 'Copilot couldn’t be added to every bypass list' : 'Copilot bypass'}
+                  title={bypassResult.failed ? `Some bypass lists didn’t change` : `${COPILOT_CLOUD_AGENT} bypass`}
                 >
                   {bypassResult.detail}
                 </Callout>
@@ -274,23 +332,28 @@ export function EditFlow({
               ) : null}
             </Panel>
 
-            {bypassAvailable || protectionStatus === 'checking' || protectionStatus === undefined ? (
+            {bypassRead.status !== 'ready' || rulesets.length > 0 || protectionStatus === 'yes' ? (
               <CopilotBypassPanel
                 scope="edit"
+                label={`${COPILOT_CLOUD_AGENT} on the bypass list`}
                 available={bypassAvailable}
                 disabled={save.status === 'saving' || save.status === 'saved'}
                 bypass={bypass}
                 onBypassChange={setBypass}
+                showScopes={bypass || bypassBaseline}
+                status={bypassRead.status === 'ready' ? bypassStatus(rulesets) : undefined}
                 organization={bypassOrganization}
                 onOrganizationChange={setBypassOrganization}
                 enterprise={bypassEnterprise}
                 onEnterpriseChange={setBypassEnterprise}
                 description={
-                  protectionStatus === 'yes'
-                    ? `${repo.full_name} has branch protection.`
-                    : protectionStatus === 'unknown'
-                      ? `Branch protection in ${repo.full_name} couldn’t be checked, so it may have some.`
-                      : `Checking branch protection in ${repo.full_name}…`
+                  bypassRead.status === 'loading'
+                    ? `Checking the rulesets in ${repo.full_name}…`
+                    : bypassRead.status === 'error'
+                      ? `Couldn’t read the rulesets in ${repo.full_name}. ${bypassRead.message}`
+                      : rulesets.length === 0
+                        ? `${repo.full_name} has branch protection but no rulesets, so its protection comes from classic branch protection rules.`
+                        : `${repo.full_name} has ${plural(ownRulesets.length, 'branch ruleset')}${rulesets.length > ownRulesets.length ? `, and ${plural(rulesets.length - ownRulesets.length, 'organization or enterprise ruleset')} also ${rulesets.length - ownRulesets.length === 1 ? 'applies' : 'apply'}` : ''}.`
                 }
               />
             ) : null}
@@ -306,7 +369,7 @@ export function EditFlow({
                   Back
                 </Button>
                 <Button variant="primary" disabled={!canSave} loading={save.status === 'saving'} onClick={() => void saveChanges()}>
-                  {changes.length > 0 ? 'Save changes' : 'Add to the bypass list'}
+                  {changes.length > 0 ? 'Save changes' : bypass ? 'Add to the bypass list' : 'Remove from the bypass list'}
                 </Button>
               </>
             )}

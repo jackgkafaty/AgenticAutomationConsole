@@ -2,7 +2,7 @@ import { GitHubApiError, type GitHubClient, isAbortError, isOutcomeUncertain } f
 import { describeError, isAuthenticationError, isConfigurationError } from '../../api/errors';
 import { type CallOptions, createAutomation, listRepoAutomations, listUserAutomations } from '../../api/github';
 import type { Automation, AutomationPayload, AutomationType, Repository } from '../../api/types';
-import { allowCopilotToBypass, type CopilotBypassOptions } from '../../lib/copilotBypass';
+import { type CopilotBypassOptions, setCopilotBypass } from '../../lib/copilotBypass';
 import { type AutomationDraft, referencedAutomationIds } from '../../lib/draft';
 import { plural } from '../../lib/format';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
@@ -170,10 +170,10 @@ export function createAutomationTask(
     }
   };
 
-  /** Once the automation exists, lets Copilot bypass the rulesets on its branches, if asked to. */
+  /** Once the automation exists, adds Copilot cloud agent to the bypass list of the repository's rulesets, if asked to. */
   const withBypass = async (result: TaskResult, call: CallOptions): Promise<TaskResult> => {
     if (!bypass || result.halt || (result.status !== 'succeeded' && result.status !== 'skipped')) return result;
-    const outcome = await allowCopilotToBypass(client, repo, bypass, call);
+    const outcome = await setCopilotBypass(client, repo, true, bypass, call);
     return { ...result, status: outcome.failed ? 'failed' : result.status, detail: `${result.detail ?? ''} ${outcome.detail}`.trim() };
   };
 
@@ -215,7 +215,7 @@ export function createAutomationTask(
   };
 }
 
-/** For a repository that already has the automation: only lets Copilot bypass the rulesets on its branches. */
+/** For a repository that already has the automation: only adds Copilot cloud agent to the rulesets' bypass list. */
 export function copilotBypassTask(
   client: GitHubClient,
   repo: Repository,
@@ -227,7 +227,7 @@ export function copilotBypassTask(
     label: repo.full_name,
     href: repo.html_url,
     run: async (call) => {
-      const outcome = await allowCopilotToBypass(client, repo, bypass, call);
+      const outcome = await setCopilotBypass(client, repo, true, bypass, call);
       return {
         status: outcome.failed ? 'failed' : 'skipped',
         detail: `The automation already exists here, so nothing was created. ${outcome.detail}`,

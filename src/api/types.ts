@@ -134,12 +134,15 @@ export interface ToolCatalog {
   mcp_servers: McpServer[];
 }
 
-/** One active rule that applies to a branch, and the ruleset it comes from. */
-export interface BranchRule {
-  type: string;
-  ruleset_source_type?: 'Repository' | 'Organization' | 'Enterprise';
-  ruleset_source?: string;
-  ruleset_id?: number;
+/** A ruleset as GitHub lists it for a repository, including the organization and enterprise rulesets that apply. */
+export interface RulesetSummary {
+  id: number;
+  name: string;
+  target?: string;
+  enforcement?: string;
+  source_type?: 'Repository' | 'Organization' | 'Enterprise';
+  /** The repository's full name, the organization's login, or the enterprise's slug. */
+  source?: string;
 }
 
 export interface BypassActor {

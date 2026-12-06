@@ -7,13 +7,13 @@ import type {
   AutomationPayload,
   AutomationRun,
   AutomationType,
-  BranchRule,
   BypassActor,
   GitHubOrg,
   GitHubUser,
   ModelPolicies,
   Repository,
   Ruleset,
+  RulesetSummary,
   ToolCatalog,
   TriggerDefinition,
   TriggerField,
@@ -300,21 +300,26 @@ export async function hasProtectedBranch(client: GitHubClient, owner: string, re
   return response.data.length > 0;
 }
 
-/** The branch the cloud agent's rules are read for. Any name under copilot/ matches the agent's branches. */
-export const COPILOT_BRANCH_PROBE = 'copilot/automation-console-check';
-
-/** Every active rule that would apply to a branch, from repository, organization, and enterprise rulesets. */
-export function listBranchRules(client: GitHubClient, owner: string, repo: string, branch: string, options: CallOptions = {}) {
-  return paginate<BranchRule>(client, `/repos/${enc(owner)}/${enc(repo)}/rules/branches/${enc(branch)}`, {
+/** Every branch ruleset that applies to a repository: its own, and the organization's and enterprise's. */
+export function listRepoRulesets(client: GitHubClient, owner: string, repo: string, options: CallOptions = {}) {
+  return paginate<RulesetSummary>(client, `/repos/${enc(owner)}/${enc(repo)}/rulesets`, {
     ...options,
+    query: { includes_parents: true, targets: 'branch' },
     extract: (data) => {
-      if (!Array.isArray(data)) throw new UnexpectedResponseError('the branch rules');
-      return data.filter(isRecord).map((rule) => ({
-        type: text(rule.type),
-        ruleset_source_type: text(rule.ruleset_source_type) as BranchRule['ruleset_source_type'],
-        ruleset_source: text(rule.ruleset_source),
-        ruleset_id: optionalNumber(rule.ruleset_id),
-      }));
+      if (!Array.isArray(data)) throw new UnexpectedResponseError('the repository rulesets');
+      return data.filter(isRecord).flatMap((ruleset) => {
+        if (typeof ruleset.id !== 'number') return [];
+        return [
+          {
+            id: ruleset.id,
+            name: text(ruleset.name),
+            target: text(ruleset.target) || undefined,
+            enforcement: text(ruleset.enforcement) || undefined,
+            source_type: (text(ruleset.source_type) || undefined) as RulesetSummary['source_type'],
+            source: text(ruleset.source) || undefined,
+          },
+        ];
+      });
     },
   });
 }
