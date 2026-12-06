@@ -66,6 +66,17 @@
   }
 }
 
+// A heading such as "Models", as GitHub's menus show above their options.
+.title {
+  flex: none;
+  padding: $space-2 $space-4;
+  font-size: $text-xs;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--cp-text-muted);
+  border-bottom: 1px solid var(--cp-border-muted);
+}
+
 .search {
   position: relative;
   flex: none;
@@ -97,7 +108,7 @@
   position: relative;
   flex: 1 1 auto;
   min-height: 0;
-  padding: $space-1;
+  padding: $space-2 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -105,13 +116,13 @@
 .group + .group,
 .group + .option,
 .option + .group {
-  margin-top: $space-1;
-  padding-top: $space-1;
-  border-top: 1px solid var(--cp-border);
+  margin-top: $space-2;
+  padding-top: $space-2;
+  border-top: 1px solid var(--cp-border-muted);
 }
 
 .groupLabel {
-  padding: $space-1 $space-2;
+  padding: 0.375rem $space-4;
   font-size: $text-xs;
   font-weight: 600;
   color: var(--cp-text-muted);
@@ -122,16 +133,13 @@
   grid-template-columns: 1rem minmax(0, 1fr) auto;
   align-items: start;
   gap: $space-2;
+  margin: 0 $space-2;
   padding: 0.375rem $space-2;
-  border-radius: calc(var(--cp-radius) - 0.25rem);
+  border-radius: 0.375rem;
   cursor: pointer;
 
   &[data-active] {
     background: var(--cp-hover);
-  }
-
-  &[aria-selected='true'] .optionLabel {
-    font-weight: 600;
   }
 
   &[aria-disabled='true'] {
@@ -144,7 +152,7 @@
   display: grid;
   place-items: center;
   height: 1.3125rem;
-  color: var(--cp-accent);
+  color: var(--cp-text);
 }
 
 .optionText {
@@ -243,4 +251,20 @@
   margin-right: $space-2;
   vertical-align: -0.1875em;
   color: var(--cp-text-muted);
+}
+
+// Detail about the highlighted option, such as a model's cost, beside the open list.
+.details {
+  position: fixed;
+  z-index: 51;
+  width: max-content;
+  min-width: 12rem;
+  max-width: 18rem;
+  padding: $space-3 $space-4;
+  color: var(--cp-text);
+  background: var(--cp-surface);
+  border-radius: var(--cp-radius-large);
+  box-shadow: var(--cp-popover-shadow);
+  pointer-events: none;
+  animation: dropdown-in 120ms $ease-out;
 }

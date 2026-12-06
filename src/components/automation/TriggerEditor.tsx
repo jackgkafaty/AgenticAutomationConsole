@@ -1,19 +1,4 @@
-import {
-  AlertIcon,
-  ChevronDownIcon,
-  ChevronUpIcon,
-  ClockIcon,
-  CommentDiscussionIcon,
-  GitPullRequestIcon,
-  InfoIcon,
-  IssueOpenedIcon,
-  PlayIcon,
-  PlusIcon,
-  ShieldIcon,
-  SyncIcon,
-  TrashIcon,
-  ZapIcon,
-} from '@primer/octicons-react';
+import { AlertIcon, ChevronDownIcon, ChevronUpIcon, InfoIcon, PlusIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
 import { useId, useState } from 'react';
 import type { Automation, TriggerConfig, TriggerDefinition, TriggerField, TriggerValue } from '../../api/types';
 import { cx, localTimeFromUtc } from '../../lib/format';
@@ -33,11 +18,13 @@ import {
   triggerCategory,
   WRITE_SCOPE_FIELD,
 } from '../../lib/triggers';
+import { ActionMenu, type ActionMenuEntry } from '../ui/ActionMenu';
 import { Button } from '../ui/Button';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import { Callout, Skeleton } from '../ui/Feedback';
 import { Checkbox, ChipInput, Field, Fieldset, TextInput } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
+import { CategoryIcon, TriggerGlyph, TriggerIcon } from './TriggerVisual';
 
 // Describe the expected value rather than showing a made-up one.
 const PLACEHOLDERS: Record<string, string> = {
@@ -245,30 +232,31 @@ function TriggerFieldControl({
   );
 }
 
-function TriggerIcon({ id }: { id: string }) {
-  const category = triggerCategory(id);
-  const open = category === 'Issues' || category === 'Pull requests' || category === 'Discussions';
-  const icon =
-    category === 'Schedule' ? (
-      <ClockIcon size={16} />
-    ) : category === 'Issues' ? (
-      <IssueOpenedIcon size={16} />
-    ) : category === 'Pull requests' ? (
-      <GitPullRequestIcon size={16} />
-    ) : category === 'Discussions' ? (
-      <CommentDiscussionIcon size={16} />
-    ) : category === 'GitHub Actions' ? (
-      <PlayIcon size={16} />
-    ) : category === 'Security alerts' ? (
-      <ShieldIcon size={16} />
-    ) : (
-      <ZapIcon size={16} />
-    );
-  return (
-    <span className={cx(styles.triggerIcon, open && styles.triggerIconOpen)} aria-hidden="true">
-      {icon}
-    </span>
+/**
+ * GitHub's "Choose a trigger" menu: a submenu per kind of event, each sorted by name, with Schedule on its own below.
+ * Triggers already added drop out, and so does a submenu once all of its triggers are.
+ */
+function triggerMenu(definitions: readonly TriggerDefinition[], added: Record<string, TriggerConfig>): ActionMenuEntry[] {
+  const available = definitions.filter((definition) => !(definition.id in added));
+  const inCategory = (category: string) =>
+    available
+      .filter((definition) => triggerCategory(definition.id) === category)
+      .sort((a, b) => a.title.localeCompare(b.title));
+  const item = (definition: TriggerDefinition) => ({
+    id: definition.id,
+    label: definition.title,
+    icon: <TriggerGlyph id={definition.id} />,
+  });
+  const events: ActionMenuEntry[] = TRIGGER_CATEGORIES.filter((category) => category !== 'Schedule').flatMap(
+    (category) => {
+      const items = inCategory(category);
+      return items.length > 0
+        ? [{ type: 'submenu' as const, id: category, label: category, icon: <CategoryIcon category={category} />, items: items.map(item) }]
+        : [];
+    },
   );
+  const schedules: ActionMenuEntry[] = inCategory('Schedule').map((definition) => ({ type: 'item' as const, ...item(definition) }));
+  return events.length > 0 && schedules.length > 0 ? [...events, { type: 'divider', id: 'divider' }, ...schedules] : [...events, ...schedules];
 }
 
 /** What a run's GitHub tools may change when limited to the trigger, in GitHub's wording. */
@@ -465,17 +453,6 @@ export function TriggerEditor({
   const headingId = useId();
   const ready = status === 'ready';
   const selectedIds = Object.keys(triggers);
-  const triggerOptions: DropdownOption[] = TRIGGER_CATEGORIES.flatMap((category) =>
-    (definitions ?? [])
-      .filter((definition) => triggerCategory(definition.id) === category)
-      .map((definition) => ({
-        value: definition.id,
-        label: definition.title,
-        group: category,
-        disabled: definition.id in triggers,
-        hint: definition.id in triggers ? 'Added' : undefined,
-      })),
-  );
 
   const add = (id: string) => {
     const definition = definitions?.find((candidate) => candidate.id === id);
@@ -494,17 +471,11 @@ export function TriggerEditor({
           <p className={styles.sectionDescription}>Select which events cause this automation to run.</p>
         </div>
         {ready && definitions ? (
-          <Dropdown
-            variant="button"
+          <ActionMenu
+            label="Choose a trigger"
             icon={<PlusIcon size={16} />}
-            aria-label="Choose a trigger"
-            options={triggerOptions}
-            value=""
-            placeholder="Choose a trigger"
-            searchLabel="Find a trigger"
-            menuWidth={320}
-            align="end"
-            onChange={add}
+            entries={triggerMenu(definitions, triggers)}
+            onSelect={add}
           />
         ) : null}
       </div>

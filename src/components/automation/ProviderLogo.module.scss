@@ -1,0 +1,7 @@
+// GitHub shows each logo as a small tile with a hairline ring.
+.logo {
+  display: block;
+  flex: none;
+  border-radius: 0.25rem;
+  box-shadow: 0 0 0 1px var(--cp-border-muted);
+}

@@ -6,7 +6,7 @@ import type {
   TriggerDefinition,
   TriggerValue,
 } from '../api/types';
-import { findModel, type ModelOption, reasoningLabel } from './models';
+import { AUTO_MODEL_NAME, findModel, type ModelOption, reasoningLabel } from './models';
 import { cleanTriggers, REPO_LOCAL_FIELD, validateTriggerConfig } from './triggers';
 
 export type ActorRequirement = 'default' | 'required' | 'not-required';
@@ -139,6 +139,10 @@ export function referencedAutomationIds(draft: AutomationDraft): string[] {
   return [...ids];
 }
 
+/** The limits GitHub's own automation form enforces. */
+export const NAME_LIMIT = 70;
+export const PROMPT_LIMIT = 10_000;
+
 export interface DraftValidation {
   name?: string;
   prompt?: string;
@@ -157,8 +161,13 @@ export function validateDraft(
   },
 ): DraftValidation {
   const result: DraftValidation = { triggers: {}, unavailableTriggers: [], count: 0 };
-  if (!draft.name.trim()) result.name = 'Enter a name.';
+  const name = draft.name.trim();
+  if (!name) result.name = 'Enter a name.';
+  else if (name.length > NAME_LIMIT) result.name = `Name is too long (maximum is ${NAME_LIMIT} characters).`;
   if (!draft.prompt.trim()) result.prompt = 'Write the instructions Copilot should follow.';
+  else if (draft.prompt.length > PROMPT_LIMIT) {
+    result.prompt = `Prompt must be ${PROMPT_LIMIT.toLocaleString('en-US')} characters or fewer.`;
+  }
 
   for (const [id, config] of Object.entries(draft.triggers)) {
     const definition = context.triggerDefinitions?.find((trigger) => trigger.id === id);
@@ -194,12 +203,12 @@ export function actorRequirementLabel(value: ActorRequirement): string {
 }
 
 export function modelLabel(id: string, options: readonly ModelOption[]): string {
-  if (!id) return 'Auto';
+  if (!id || id === 'auto') return AUTO_MODEL_NAME;
   return findModel(options, id)?.name ?? id;
 }
 
 export function effortLabel(draft: Pick<AutomationDraft, 'model' | 'reasoningEffort'>): string {
-  if (!draft.model) return 'Chosen by Auto';
+  if (!draft.model) return `Chosen by ${AUTO_MODEL_NAME}`;
   return draft.reasoningEffort ? reasoningLabel(draft.reasoningEffort) : 'Model default';
 }
 

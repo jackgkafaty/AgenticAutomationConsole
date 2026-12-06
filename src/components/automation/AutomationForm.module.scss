@@ -305,14 +305,31 @@
   gap: $space-3;
 }
 
+// GitHub colors each trigger by the state it reacts to.
 .triggerIcon {
   display: inline-flex;
   margin-top: 0.125rem;
   color: var(--cp-text-muted);
-}
 
-.triggerIconOpen {
-  color: var(--cp-success);
+  &[data-tone='open'] {
+    color: var(--cp-success);
+  }
+
+  &[data-tone='done'] {
+    color: var(--cp-done);
+  }
+
+  &[data-tone='closed'] {
+    color: var(--cp-danger);
+  }
+
+  &[data-tone='attention'] {
+    color: var(--cp-warning);
+  }
+
+  &[data-tone='accent'] {
+    color: var(--cp-accent);
+  }
 }
 
 .triggerHeading {
@@ -366,4 +383,45 @@
   svg {
     flex: none;
   }
+}
+
+// The cost card GitHub's model picker shows beside a hovered model.
+.modelCard {
+  display: grid;
+  gap: $space-1;
+  font-size: $text-base;
+  line-height: 1.5;
+}
+
+.modelCardTitle {
+  padding-bottom: $space-2;
+  margin-bottom: $space-1;
+  font-weight: 600;
+  border-bottom: 1px solid var(--cp-border-muted);
+}
+
+.modelCardHeading {
+  margin-top: $space-1;
+  font-weight: 600;
+}
+
+.modelCardRows {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  column-gap: $space-3;
+
+  dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.modelCardNote {
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+}
+
+.modelCardValue {
+  font-variant-numeric: tabular-nums;
 }

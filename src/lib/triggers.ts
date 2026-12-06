@@ -10,25 +10,27 @@ export const REPO_LOCAL_FIELD = 'automation_ids';
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
+/** The submenus of GitHub's "Choose a trigger" menu, in its order. Schedule sits on its own below them. */
 export const TRIGGER_CATEGORIES = [
-  'Schedule',
   'Issues',
   'Pull requests',
   'Discussions',
-  'GitHub Actions',
-  'Security alerts',
-  'Other automations',
+  'Security',
+  'Automations',
   'Other',
+  'Schedule',
 ] as const;
 
-export function triggerCategory(id: string): (typeof TRIGGER_CATEGORIES)[number] {
+export type TriggerCategory = (typeof TRIGGER_CATEGORIES)[number];
+
+export function triggerCategory(id: string): TriggerCategory {
   if (id === SCHEDULE_TRIGGER) return 'Schedule';
-  if (id.startsWith('pull_request')) return 'Pull requests';
+  // GitHub lists "Workflow failed" with the pull request events.
+  if (id.startsWith('pull_request') || id === 'workflow_run') return 'Pull requests';
   if (id.startsWith('issue') || id.startsWith('sub_issue')) return 'Issues';
   if (id.startsWith('discussion')) return 'Discussions';
-  if (id.startsWith('workflow')) return 'GitHub Actions';
-  if (id.endsWith('_alert')) return 'Security alerts';
-  if (id.startsWith('automation_')) return 'Other automations';
+  if (id.endsWith('_alert')) return 'Security';
+  if (id.startsWith('automation_')) return 'Automations';
   return 'Other';
 }
 

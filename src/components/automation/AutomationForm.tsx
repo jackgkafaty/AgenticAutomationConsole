@@ -1,5 +1,5 @@
 import { type ReactNode, useId } from 'react';
-import type { ActorRequirement, AutomationDraft, DraftValidation } from '../../lib/draft';
+import { type ActorRequirement, type AutomationDraft, type DraftValidation, NAME_LIMIT, PROMPT_LIMIT } from '../../lib/draft';
 import { cx } from '../../lib/format';
 import { Dropdown } from '../ui/Dropdown';
 import { Field, RadioList, Switch, TextInput } from '../ui/Form';
@@ -8,10 +8,6 @@ import type { ModelCatalog, RepoCapabilities } from './hooks';
 import { ModelNotices, ModelPicker } from './ModelFields';
 import { ToolPicker } from './ToolPicker';
 import { TriggerEditor } from './TriggerEditor';
-
-// The limits GitHub's own automation form shows.
-const NAME_LIMIT = 70;
-const PROMPT_LIMIT = 10_000;
 
 function Required() {
   return (
@@ -73,6 +69,10 @@ export function AutomationForm({
 }) {
   const update = (patch: Partial<AutomationDraft>) => onChange({ ...draft, ...patch });
   const errors = showErrors ? validation : undefined;
+  // Like GitHub's form, going over a length limit is flagged while typing rather than cut off.
+  const nameError = errors?.name ?? (draft.name.trim().length > NAME_LIMIT ? validation.name : undefined);
+  const promptError =
+    errors?.prompt ?? (draft.prompt.length > PROMPT_LIMIT ? validation.prompt : undefined) ?? errors?.reasoning;
 
   const actorOptions: { value: ActorRequirement; label: string }[] = [
     ...(mode === 'create' || draft.actorRequirement === 'default'
@@ -92,14 +92,13 @@ export function AutomationForm({
               <Required />
             </>
           }
-          error={errors?.name}
+          error={nameError}
           hint={`${Math.max(0, NAME_LIMIT - draft.name.length)} characters remaining`}
         >
           {(control) => (
             <TextInput
               {...control}
               value={draft.name}
-              maxLength={NAME_LIMIT}
               required
               autoComplete="off"
               placeholder="Enter a short name"
@@ -163,17 +162,16 @@ export function AutomationForm({
               <Required />
             </>
           }
-          error={errors?.prompt ?? errors?.reasoning}
+          error={promptError}
           hint={`${Math.max(0, PROMPT_LIMIT - draft.prompt.length).toLocaleString()} characters remaining`}
         >
           {(control) => (
-            <div className={cx(styles.promptBox, (errors?.prompt || errors?.reasoning) && styles.promptInvalid)}>
+            <div className={cx(styles.promptBox, promptError && styles.promptInvalid)}>
               <textarea
                 {...control}
                 className={styles.promptInput}
                 value={draft.prompt}
                 rows={8}
-                maxLength={PROMPT_LIMIT}
                 required
                 placeholder="Describe what the agent should do"
                 onChange={(event) => update({ prompt: event.target.value })}

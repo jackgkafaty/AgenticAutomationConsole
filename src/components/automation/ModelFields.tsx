@@ -1,9 +1,45 @@
 import type { AutomationDraft } from '../../lib/draft';
-import { findModel, REASONING_LABELS, type ReasoningLevel, reasoningLabel } from '../../lib/models';
+import {
+  AUTO_MODEL_NAME,
+  findModel,
+  formatCredits,
+  formatTokenCount,
+  MODEL_CATEGORIES,
+  type ModelOption,
+  REASONING_DESCRIPTIONS,
+  REASONING_LABELS,
+  type ReasoningLevel,
+} from '../../lib/models';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import styles from './AutomationForm.module.scss';
 import { ProviderLogo } from './ProviderLogo';
 import type { ModelCatalog } from './hooks';
+
+/** What GitHub's model picker shows on hover: the cost per 1M tokens and the largest context window. */
+function ModelDetails({ model }: { model: ModelOption }) {
+  const { pricing } = model;
+  return (
+    <div className={styles.modelCard}>
+      <p className={styles.modelCardTitle}>{model.name}</p>
+      <p className={styles.modelCardHeading}>Cost / 1M tokens</p>
+      <dl className={styles.modelCardRows}>
+        <dt>Input:</dt>
+        <dd>{formatCredits(pricing.input)}</dd>
+        <dt>Cached input:</dt>
+        <dd>{formatCredits(pricing.cachedInput)}</dd>
+        <dt>Output:</dt>
+        <dd>{formatCredits(pricing.output)}</dd>
+      </dl>
+      {model.promotion ? <p className={styles.modelCardNote}>Promotional price {model.promotion}.</p> : null}
+      {model.maxContext ? (
+        <>
+          <p className={styles.modelCardHeading}>Max context</p>
+          <p className={styles.modelCardValue}>{formatTokenCount(model.maxContext)}</p>
+        </>
+      ) : null}
+    </div>
+  );
+}
 
 /** The model and reasoning effort as compact pickers along the bottom of the prompt box, as GitHub shows them. */
 export function ModelPicker({
@@ -26,26 +62,39 @@ export function ModelPicker({
     onChange({ ...draft, model: id, reasoningEffort: keep ? draft.reasoningEffort : '' });
   };
 
-  // Grouping by provider keeps each provider's models together even if the catalog interleaves them.
-  const providers = [...new Set(catalog.options.map((option) => option.provider))];
   const modelOptions: DropdownOption[] = [
-    { value: '', label: 'Auto', description: 'GitHub picks the model for each run', icon: <ProviderLogo /> },
-    ...providers.flatMap((provider) =>
+    { value: '', label: AUTO_MODEL_NAME, description: 'GitHub picks the model for each run', icon: <ProviderLogo size={18} /> },
+    ...MODEL_CATEGORIES.flatMap((category) =>
       catalog.options
-        .filter((option) => option.provider === provider)
+        .filter((option) => option.category === category.id)
         .map((option) => ({
           value: option.id,
           label: option.name,
-          group: provider,
-          icon: <ProviderLogo provider={option.provider} />,
+          group: category.label,
+          icon: <ProviderLogo provider={option.provider} size={18} />,
         })),
     ),
-    ...(listed ? [] : [{ value: draft.model, label: draft.model, hint: 'Current', icon: <ProviderLogo provider="" /> }]),
+    ...(listed
+      ? []
+      : [
+          {
+            value: draft.model,
+            label: draft.model === 'auto' ? AUTO_MODEL_NAME : draft.model,
+            hint: 'Current',
+            icon: draft.model === 'auto' ? <ProviderLogo size={18} /> : <ProviderLogo provider="" size={18} />,
+          },
+        ]),
   ];
   const reasoningOptions: DropdownOption[] = [
-    { value: '', label: 'Default', description: 'The model’s default reasoning effort' },
+    { value: '', label: 'Default', description: 'Let the model pick its default reasoning effort' },
     ...levels.map((level) =>
-      level in REASONING_LABELS ? { value: level, label: reasoningLabel(level) } : { value: level, label: level, hint: 'Current' },
+      level in REASONING_LABELS
+        ? {
+            value: level,
+            label: REASONING_LABELS[level as ReasoningLevel],
+            description: REASONING_DESCRIPTIONS[level as ReasoningLevel],
+          }
+        : { value: level, label: level, hint: 'Current' },
     ),
   ];
 
@@ -54,21 +103,28 @@ export function ModelPicker({
       <Dropdown
         variant="inline"
         aria-label="Model"
-        icon={<ProviderLogo provider={draft.model ? (model?.provider ?? '') : undefined} />}
+        title="Models"
+        icon={<ProviderLogo provider={draft.model && draft.model !== 'auto' ? (model?.provider ?? '') : undefined} />}
         options={modelOptions}
         value={draft.model}
         onChange={setModel}
-        searchLabel="Find a model"
-        menuWidth={288}
+        searchable={false}
+        menuWidth={320}
+        renderDetails={(option) => {
+          const details = option.value ? catalog.options.find((entry) => entry.id === option.value) : undefined;
+          return details ? <ModelDetails model={details} /> : null;
+        }}
       />
       {draft.model && levels.length > 0 ? (
         <Dropdown
           variant="inline"
           aria-label="Reasoning effort"
+          title="Reasoning effort"
           options={reasoningOptions}
           value={draft.reasoningEffort}
           onChange={(reasoningEffort) => onChange({ ...draft, reasoningEffort })}
-          menuWidth={224}
+          searchable={false}
+          menuWidth={288}
         />
       ) : null}
     </>
@@ -82,7 +138,8 @@ export function ModelNotices({ catalog }: { catalog: ModelCatalog }) {
       {catalog.notice ? <p className={styles.modelNotice}>{catalog.notice}</p> : null}
       {catalog.source === 'policy' && catalog.options.length === 0 ? (
         <p className={styles.modelNotice}>
-          Your organization’s model policy doesn’t enable any model Copilot cloud agent supports, so runs will use Auto.
+          Your organization’s model policy doesn’t enable any model Copilot cloud agent supports, so runs will use{' '}
+          {AUTO_MODEL_NAME}.
         </p>
       ) : null}
     </>

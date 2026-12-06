@@ -89,6 +89,8 @@ export function Dropdown({
   icon,
   menuWidth = MIN_WIDTH,
   align = 'start',
+  title,
+  renderDetails,
 }: {
   id?: string;
   'aria-describedby'?: string;
@@ -110,6 +112,10 @@ export function Dropdown({
   menuWidth?: number;
   /** Which edge of the control the open list lines up with. */
   align?: 'start' | 'end';
+  /** A heading at the top of the open list, such as "Models". */
+  title?: string;
+  /** Extra detail about an option, shown in a card beside the list while it's hovered or highlighted. */
+  renderDetails?: (option: ListOption) => ReactNode;
 }) {
   const baseId = useId();
   const controlId = id ?? `${baseId}-control`;
@@ -119,9 +125,11 @@ export function Dropdown({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(-1);
+  const [showDetails, setShowDetails] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const detailsRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const typeahead = useRef({ text: '', timer: 0 });
   const pendingReveal = useRef(-1);
@@ -153,6 +161,7 @@ export function Dropdown({
     pendingReveal.current = index;
     setQuery(seed);
     setActive(index);
+    setShowDetails(false);
     setOpen(true);
   };
 
@@ -173,6 +182,7 @@ export function Dropdown({
   const move = (index: number) => {
     if (index < 0) return;
     setActive(index);
+    setShowDetails(true);
     reveal(listRef.current, index);
   };
 
@@ -327,6 +337,35 @@ export function Dropdown({
     };
   }, [isOpen, menuWidth, align]);
 
+  const activeOption = isOpen ? visible[active] : undefined;
+  const details = showDetails && activeOption && renderDetails ? renderDetails(activeOption) : null;
+  const detailsId = `${baseId}-details`;
+
+  useLayoutEffect(() => {
+    const card = detailsRef.current;
+    const popover = popoverRef.current;
+    const list = listRef.current;
+    if (!details || !card || !popover || !list) return undefined;
+    const place = () => {
+      const option = list.querySelector<HTMLElement>(`[data-index="${active}"]`);
+      if (!option) return;
+      const bounds = popover.getBoundingClientRect();
+      const row = option.getBoundingClientRect();
+      const viewportWidth = document.documentElement.clientWidth;
+      const viewportHeight = document.documentElement.clientHeight;
+      const width = card.offsetWidth;
+      const height = card.offsetHeight;
+      const right = bounds.right + GAP;
+      const left = right + width <= viewportWidth - VIEWPORT_MARGIN ? right : Math.max(VIEWPORT_MARGIN, bounds.left - GAP - width);
+      const top = Math.min(Math.max(row.top, VIEWPORT_MARGIN), viewportHeight - VIEWPORT_MARGIN - height);
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+    };
+    place();
+    list.addEventListener('scroll', place);
+    return () => list.removeEventListener('scroll', place);
+  });
+
   useLayoutEffect(() => {
     if (!isOpen) return;
     if (pendingReveal.current >= 0) reveal(listRef.current, pendingReveal.current, true);
@@ -352,11 +391,15 @@ export function Dropdown({
         role="option"
         aria-selected={isSelected}
         aria-disabled={option.disabled || undefined}
+        aria-describedby={details && index === active ? detailsId : undefined}
         data-index={index}
         data-active={index === active || undefined}
         className={styles.option}
         onMouseMove={() => {
-          if (index !== active && !option.disabled) setActive(index);
+          if (!option.disabled && (index !== active || !showDetails)) {
+            setActive(index);
+            setShowDetails(true);
+          }
         }}
         onClick={() => commit(index)}
       >
@@ -427,7 +470,15 @@ export function Dropdown({
       </button>
       {isOpen
         ? createPortal(
-            <div ref={popoverRef} className={styles.popover} data-placement="below" onMouseDown={keepFocus}>
+            <>
+            <div
+              ref={popoverRef}
+              className={styles.popover}
+              data-placement="below"
+              onMouseDown={keepFocus}
+              onMouseLeave={() => setShowDetails(false)}
+            >
+              {title ? <div className={styles.title}>{title}</div> : null}
               {isSearchable ? (
                 <div className={styles.search}>
                   <SearchIcon size={16} className={styles.searchIcon} aria-hidden="true" />
@@ -493,7 +544,13 @@ export function Dropdown({
                   narrow the list.
                 </p>
               ) : null}
-            </div>,
+            </div>
+            {details ? (
+              <div ref={detailsRef} id={detailsId} role="tooltip" className={styles.details}>
+                {details}
+              </div>
+            ) : null}
+            </>,
             document.body,
           )
         : null}
