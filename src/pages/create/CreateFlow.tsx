@@ -159,8 +159,8 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   return (
     <>
       <PageHeader
-        title="Create automation"
-        description="Configure the automation once, choose repositories, review the plan, then deploy."
+        title="New automation"
+        description="Create an automation to run on a schedule or in response to events like new issues or updated pull requests, then deploy it to the repositories you choose."
         onBack={exit}
         backLabel="Automations"
         backDisabled={runner.isActive}

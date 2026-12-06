@@ -160,22 +160,21 @@ export function Workspace({
       >
         {area === 'automations' ? (
           <nav className={cx(styles.sidebar, collapsed && styles.sidebarCollapsed)} aria-label="Automations">
-            <div className={styles.sidebarInner}>
-              <div className={styles.sidebarHeader}>
-                <Button
-                  variant="ghost"
-                  iconOnly
-                  aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                  aria-expanded={!collapsed}
-                  title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-                  icon={collapsed ? <SidebarExpandIcon size={16} /> : <SidebarCollapseIcon size={16} />}
-                  onClick={toggleSidebar}
-                />
-              </div>
-              <ul className={styles.navList}>
-                {navItem('View automations', <ListUnorderedIcon size={16} />, onList, toList, inventory.items.length)}
-                {navItem('Create automation', <PlusIcon size={16} />, route.page === 'create', () => go({ page: 'create' }))}
-              </ul>
+            <ul className={styles.navList}>
+              {navItem('View automations', <ListUnorderedIcon size={16} />, onList, toList, inventory.items.length)}
+              {navItem('Create automation', <PlusIcon size={16} />, route.page === 'create', () => go({ page: 'create' }))}
+            </ul>
+            <div className={styles.sidebarFooter}>
+              <button
+                type="button"
+                className={styles.navItem}
+                aria-expanded={!collapsed}
+                title={collapsed ? 'Expand sidebar' : undefined}
+                onClick={toggleSidebar}
+              >
+                {collapsed ? <SidebarExpandIcon size={16} /> : <SidebarCollapseIcon size={16} />}
+                <span className={styles.navLabel}>{collapsed ? 'Expand sidebar' : 'Collapse sidebar'}</span>
+              </button>
             </div>
           </nav>
         ) : null}

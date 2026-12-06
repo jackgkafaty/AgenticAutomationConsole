@@ -1,0 +1,84 @@
+@use '../../styles/mixins' as *;
+
+// Rendered Markdown, used by review summaries.
+.markdown {
+  max-width: 75ch;
+  overflow-wrap: anywhere;
+
+  > :first-child {
+    margin-top: 0;
+  }
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+
+  p,
+  ul,
+  ol,
+  blockquote,
+  pre,
+  table {
+    margin: 0 0 $space-3;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    margin: $space-5 0 $space-2;
+  }
+
+  h1 {
+    font-size: $text-xl;
+  }
+
+  h2 {
+    font-size: $text-lg;
+  }
+
+  h3,
+  h4 {
+    font-size: $text-md;
+  }
+
+  ul,
+  ol {
+    padding-left: $space-6;
+  }
+
+  li + li {
+    margin-top: $space-1;
+  }
+
+  blockquote {
+    padding: $space-2 $space-4;
+    color: var(--cp-text-muted);
+    background: var(--cp-surface-soft);
+    border-radius: var(--cp-radius);
+  }
+
+  pre {
+    padding: $space-3 $space-4;
+    overflow: auto;
+    background: var(--cp-surface-soft);
+    border: 1px solid var(--cp-border);
+    border-radius: var(--cp-radius);
+  }
+
+  table {
+    border-collapse: collapse;
+  }
+
+  th,
+  td {
+    padding: $space-1 $space-3;
+    border: 1px solid var(--cp-border);
+  }
+
+  input[type='checkbox'] {
+    margin-right: $space-2;
+    accent-color: var(--cp-accent);
+  }
+}
+

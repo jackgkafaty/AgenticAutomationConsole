@@ -1,9 +1,10 @@
-import { CheckIcon, ChevronDownIcon, SearchIcon } from '@primer/octicons-react';
+import { CheckIcon, ChevronDownIcon, SearchIcon, TriangleDownIcon } from '@primer/octicons-react';
 import {
   type FocusEvent,
   Fragment,
   type KeyboardEvent,
   type MouseEvent,
+  type ReactNode,
   useEffect,
   useId,
   useLayoutEffect,
@@ -84,6 +85,10 @@ export function Dropdown({
   searchable,
   searchLabel = 'Filter options',
   className,
+  variant = 'field',
+  icon,
+  menuWidth = MIN_WIDTH,
+  align = 'start',
 }: {
   id?: string;
   'aria-describedby'?: string;
@@ -98,6 +103,13 @@ export function Dropdown({
   searchable?: boolean;
   searchLabel?: string;
   className?: string;
+  /** `button` looks like a Primer button with a fixed label; `inline` is a borderless picker inside another control. */
+  variant?: 'field' | 'button' | 'inline';
+  icon?: ReactNode;
+  /** Minimum width of the open list, in pixels. */
+  menuWidth?: number;
+  /** Which edge of the control the open list lines up with. */
+  align?: 'start' | 'end';
 }) {
   const baseId = useId();
   const controlId = id ?? `${baseId}-control`;
@@ -293,8 +305,9 @@ export function Dropdown({
       const rect = trigger.getBoundingClientRect();
       const viewportWidth = document.documentElement.clientWidth;
       const viewportHeight = document.documentElement.clientHeight;
-      const width = Math.min(Math.max(rect.width, MIN_WIDTH), viewportWidth - VIEWPORT_MARGIN * 2);
-      const left = Math.min(Math.max(rect.left, VIEWPORT_MARGIN), viewportWidth - VIEWPORT_MARGIN - width);
+      const width = Math.min(Math.max(rect.width, menuWidth), viewportWidth - VIEWPORT_MARGIN * 2);
+      const anchor = align === 'end' ? rect.right - width : rect.left;
+      const left = Math.min(Math.max(anchor, VIEWPORT_MARGIN), viewportWidth - VIEWPORT_MARGIN - width);
       const below = viewportHeight - rect.bottom - GAP - VIEWPORT_MARGIN;
       const above = rect.top - GAP - VIEWPORT_MARGIN;
       const placeBelow = below >= Math.min(PREFERRED_HEIGHT, 240) || below >= above;
@@ -312,7 +325,7 @@ export function Dropdown({
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [isOpen]);
+  }, [isOpen, menuWidth, align]);
 
   useLayoutEffect(() => {
     if (!isOpen) return;
@@ -375,7 +388,7 @@ export function Dropdown({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabel ? undefined : `${controlId}-label`}
         disabled={disabled}
-        className={cx(styles.trigger, className)}
+        className={cx(styles.trigger, variant !== 'field' && styles[variant], className)}
         onClick={() => {
           if (isOpen) {
             close(true);
@@ -391,10 +404,19 @@ export function Dropdown({
         }}
         onBlur={handleBlur}
       >
-        <span className={cx(styles.value, !selected && !value && styles.placeholder)}>
+        {icon ? (
+          <span className={styles.icon} aria-hidden="true">
+            {icon}
+          </span>
+        ) : null}
+        <span className={cx(styles.value, !selected && !value && variant === 'field' && styles.placeholder)}>
           {selected?.label ?? (value || placeholder)}
         </span>
-        <ChevronDownIcon size={16} className={styles.chevron} aria-hidden="true" />
+        {variant === 'field' ? (
+          <ChevronDownIcon size={16} className={styles.chevron} aria-hidden="true" />
+        ) : (
+          <TriangleDownIcon size={16} className={styles.caret} aria-hidden="true" />
+        )}
       </button>
       {isOpen
         ? createPortal(

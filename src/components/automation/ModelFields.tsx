@@ -1,21 +1,18 @@
 import type { AutomationDraft } from '../../lib/draft';
 import { findModel, REASONING_LABELS, type ReasoningLevel, reasoningLabel } from '../../lib/models';
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
-import { Callout } from '../ui/Feedback';
-import { Field } from '../ui/Form';
-import type { ModelCatalog } from './hooks';
 import styles from './AutomationForm.module.scss';
+import type { ModelCatalog } from './hooks';
 
-export function ModelFields({
+/** The model and reasoning effort as compact pickers along the bottom of the prompt box, as GitHub shows them. */
+export function ModelPicker({
   draft,
   onChange,
   catalog,
-  error,
 }: {
   draft: AutomationDraft;
   onChange: (draft: AutomationDraft) => void;
   catalog: ModelCatalog;
-  error?: string;
 }) {
   const model = draft.model ? findModel(catalog.options, draft.model) : undefined;
   const listed = !draft.model || catalog.options.some((option) => option.id === draft.model);
@@ -27,12 +24,6 @@ export function ModelFields({
     const keep = Boolean(next?.reasoning.includes(draft.reasoningEffort as ReasoningLevel));
     onChange({ ...draft, model: id, reasoningEffort: keep ? draft.reasoningEffort : '' });
   };
-
-  const reasoningHint = !draft.model
-    ? 'Auto picks the reasoning level along with the model.'
-    : model && model.reasoning.length === 0
-      ? `${model.name} doesn’t support configurable reasoning.`
-      : 'Higher levels can improve complex work but take longer and use more AI credits.';
 
   // Grouping by provider keeps each provider's models together even if the catalog interleaves them.
   const providers = [...new Set(catalog.options.map((option) => option.provider))];
@@ -46,7 +37,7 @@ export function ModelFields({
     ...(listed ? [] : [{ value: draft.model, label: draft.model, hint: 'Current' }]),
   ];
   const reasoningOptions: DropdownOption[] = [
-    { value: '', label: draft.model ? 'Model default' : 'Chosen by Auto' },
+    { value: '', label: 'Default', description: 'The model’s default reasoning effort' },
     ...levels.map((level) =>
       level in REASONING_LABELS ? { value: level, label: reasoningLabel(level) } : { value: level, label: level, hint: 'Current' },
     ),
@@ -54,36 +45,38 @@ export function ModelFields({
 
   return (
     <>
-      <div className={styles.twoColumn}>
-        <Field
-          label="Model"
-          hint={
-            catalog.source === 'policy'
-              ? 'Models your organization’s policy enables for Copilot cloud agent.'
-              : 'Models GitHub supports for Copilot cloud agent.'
-          }
-        >
-          {(control) => (
-            <Dropdown {...control} options={modelOptions} value={draft.model} onChange={setModel} searchLabel="Find a model" />
-          )}
-        </Field>
-        <Field label="Reasoning effort" hint={reasoningHint} error={error}>
-          {(control) => (
-            <Dropdown
-              {...control}
-              options={reasoningOptions}
-              value={draft.model ? draft.reasoningEffort : ''}
-              disabled={!draft.model || levels.length === 0}
-              onChange={(reasoningEffort) => onChange({ ...draft, reasoningEffort })}
-            />
-          )}
-        </Field>
-      </div>
-      {catalog.notice ? <Callout tone="info">{catalog.notice}</Callout> : null}
+      <Dropdown
+        variant="inline"
+        aria-label="Model"
+        options={modelOptions}
+        value={draft.model}
+        onChange={setModel}
+        searchLabel="Find a model"
+        menuWidth={288}
+      />
+      {draft.model && levels.length > 0 ? (
+        <Dropdown
+          variant="inline"
+          aria-label="Reasoning effort"
+          options={reasoningOptions}
+          value={draft.reasoningEffort}
+          onChange={(reasoningEffort) => onChange({ ...draft, reasoningEffort })}
+          menuWidth={224}
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** Explains when the model list comes from GitHub's published list instead of the organization's policy. */
+export function ModelNotices({ catalog }: { catalog: ModelCatalog }) {
+  return (
+    <>
+      {catalog.notice ? <p className={styles.modelNotice}>{catalog.notice}</p> : null}
       {catalog.source === 'policy' && catalog.options.length === 0 ? (
-        <Callout tone="warning">
+        <p className={styles.modelNotice}>
           Your organization’s model policy doesn’t enable any model Copilot cloud agent supports, so runs will use Auto.
-        </Callout>
+        </p>
       ) : null}
     </>
   );

@@ -1,6 +1,6 @@
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import styles from './MarkdownEditor.module.scss';
+import styles from './MarkdownPreview.module.scss';
 
 // Raw HTML is skipped, links open safely, and images render as text so previews never fetch remote content.
 const COMPONENTS: Components = {

@@ -132,3 +132,8 @@ html[data-theme='dark'] {
 html[data-theme='dark'] {
   --cp-popover-shadow: 0 0 0 1px #3d444d, 0 6px 12px -3px #01040966, 0 6px 18px 0 #01040966;
 }
+
+// Height of the signed-in header (context row, tab row, and its border). The header and sidebar stay put while pages scroll.
+:root {
+  --cp-header-height: calc(7rem + 1px);
+}

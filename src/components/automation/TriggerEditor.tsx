@@ -1,4 +1,4 @@
-import { AlertIcon, PlusIcon, SyncIcon, XIcon } from '@primer/octicons-react';
+import { AlertIcon, InfoIcon, PlusIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
 import { useId } from 'react';
 import type { Automation, TriggerConfig, TriggerDefinition, TriggerField, TriggerValue } from '../../api/types';
 import { cx, localTimeFromUtc } from '../../lib/format';
@@ -279,7 +279,7 @@ function TriggerBlock({
           size="sm"
           iconOnly
           aria-label={`Remove the ${definition.title} trigger`}
-          icon={<XIcon size={16} />}
+          icon={<TrashIcon size={16} />}
           onClick={onRemove}
         />
       </header>
@@ -357,7 +357,7 @@ function UnavailableTriggerBlock({
             edited here.
           </p>
         </div>
-        <Button variant="ghost" size="sm" iconOnly aria-label={`Remove the ${humanize(id)} trigger`} icon={<XIcon size={16} />} onClick={onRemove} />
+        <Button variant="ghost" size="sm" iconOnly aria-label={`Remove the ${humanize(id)} trigger`} icon={<TrashIcon size={16} />} onClick={onRemove} />
       </header>
       {entries.length > 0 ? (
         <p className={styles.rawConfig}>
@@ -389,16 +389,8 @@ export function TriggerEditor({
   automations: Automation[] | null;
   onRetry: () => void;
 }) {
-  if (status !== 'ready') {
-    return (
-      <div className={styles.loadingRows} aria-busy="true" aria-label="Loading triggers">
-        <Skeleton width="40%" />
-        <Skeleton width="85%" />
-        <Skeleton width="65%" />
-      </div>
-    );
-  }
-
+  const headingId = useId();
+  const ready = status === 'ready';
   const selectedIds = Object.keys(triggers);
   const triggerOptions: DropdownOption[] = TRIGGER_CATEGORIES.flatMap((category) =>
     (definitions ?? [])
@@ -420,25 +412,38 @@ export function TriggerEditor({
   const remove = (id: string) => onChange(Object.fromEntries(Object.entries(triggers).filter(([key]) => key !== id)));
 
   return (
-    <div className={styles.triggers}>
-      {definitions ? (
-        <Field
-          label="Add a trigger"
-          hint={`GitHub offers ${definitions.length} triggers. Add one or more.`}
-          className={styles.addTrigger}
-        >
-          {(control) => (
-            <Dropdown
-              {...control}
-              options={triggerOptions}
-              value=""
-              placeholder="Choose a trigger…"
-              searchLabel="Find a trigger"
-              onChange={add}
-            />
-          )}
-        </Field>
-      ) : (
+    <section id="automation-triggers" className={styles.section} aria-labelledby={headingId}>
+      <div className={styles.sectionHeader}>
+        <div className={styles.sectionHeading}>
+          <h2 id={headingId} className={styles.sectionTitle}>
+            Triggers
+          </h2>
+          <p className={styles.sectionDescription}>Select which events cause this automation to run.</p>
+        </div>
+        {ready && definitions ? (
+          <Dropdown
+            variant="button"
+            icon={<PlusIcon size={16} />}
+            aria-label="Choose a trigger"
+            options={triggerOptions}
+            value=""
+            placeholder="Choose a trigger"
+            searchLabel="Find a trigger"
+            menuWidth={320}
+            align="end"
+            onChange={add}
+          />
+        ) : null}
+      </div>
+
+      {!ready ? (
+        <div className={styles.loadingRows} aria-busy="true" aria-label="Loading triggers">
+          <Skeleton width="40%" />
+          <Skeleton width="85%" />
+          <Skeleton width="65%" />
+        </div>
+      ) : null}
+      {ready && !definitions ? (
         <Callout
           tone="danger"
           title="Couldn’t load triggers"
@@ -450,13 +455,18 @@ export function TriggerEditor({
         >
           {error}
         </Callout>
-      )}
+      ) : null}
 
-      {selectedIds.length === 0 ? (
-        <p className={styles.triggersEmpty}>
-          No triggers yet. Without one, the automation only runs when someone starts it manually or through the API.
-        </p>
-      ) : (
+      {ready && selectedIds.length === 0 ? (
+        <div className={styles.emptyBox}>
+          <p className={styles.emptyText}>No triggers yet</p>
+          <p className={styles.emptyNote}>
+            <InfoIcon size={16} aria-hidden="true" />
+            Every automation can also be run manually from this console or through the API.
+          </p>
+        </div>
+      ) : null}
+      {ready && selectedIds.length > 0 ? (
         <ul className={styles.triggerList}>
           {selectedIds.map((id) => {
             const definition = definitions?.find((candidate) => candidate.id === id);
@@ -484,7 +494,7 @@ export function TriggerEditor({
             );
           })}
         </ul>
-      )}
-    </div>
+      ) : null}
+    </section>
   );
 }

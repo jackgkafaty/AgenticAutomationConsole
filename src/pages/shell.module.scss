@@ -28,6 +28,9 @@
 
 // GitHub's global header: one row for context and account, then the underline tabs, on the inset ground.
 .header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
   background: var(--cp-header-bg);
   border-bottom: 1px solid var(--cp-border);
 }
@@ -36,8 +39,8 @@
   display: flex;
   align-items: center;
   gap: $space-2;
-  min-height: 4rem;
-  padding: $space-4 $space-4 $space-2;
+  height: 4rem;
+  padding: 0 $space-4;
 
   @include from($bp-md) {
     padding-inline: $space-6;
@@ -235,7 +238,8 @@
 // Tab row: the underline tabs, with repository loading and scan progress at the right.
 .tabRow {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
+  height: 3rem;
   gap: $space-4;
   padding: 0 $space-4;
 
@@ -260,7 +264,7 @@
   flex: none;
   align-items: center;
   gap: $space-3;
-  padding-bottom: $space-1;
+  padding-bottom: $space-3;
   font-size: $text-sm;
   font-variant-numeric: tabular-nums;
   color: var(--cp-text-muted);
@@ -416,26 +420,27 @@
   border-bottom: 1px solid var(--cp-border);
 
   @include from($bp-md) {
-    padding: $space-4 $space-3;
+    position: sticky;
+    top: var(--cp-header-height);
+    display: flex;
+    flex-direction: column;
+    align-self: start;
+    height: calc(100vh - var(--cp-header-height));
+    padding: $space-4 $space-3 $space-3;
+    overflow-y: auto;
     border-right: 1px solid var(--cp-border);
     border-bottom: 0;
   }
 }
 
-.sidebarInner {
-  @include from($bp-md) {
-    position: sticky;
-    top: $space-4;
-  }
-}
-
-.sidebarHeader {
+.sidebarFooter {
   display: none;
 
   @include from($bp-md) {
-    display: flex;
-    justify-content: flex-end;
-    margin-bottom: $space-2;
+    display: grid;
+    margin-top: auto;
+    padding-top: $space-2;
+    border-top: 1px solid var(--cp-border);
   }
 }
 
@@ -455,10 +460,6 @@
 .sidebarCollapsed {
   @include from($bp-md) {
     padding-inline: $space-2;
-
-    .sidebarHeader {
-      justify-content: center;
-    }
 
     .navLabel {
       @include visually-hidden;

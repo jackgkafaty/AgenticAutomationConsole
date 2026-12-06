@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { markdownEdit } from './markdown';
 import { parseOrgInput } from './org';
 
 describe('parseOrgInput', () => {
@@ -19,17 +18,4 @@ describe('parseOrgInput', () => {
       expect(parseOrgInput(input).ok).toBe(false);
     },
   );
-});
-
-describe('markdownEdit', () => {
-  it('wraps the selection for inline formats', () => {
-    expect(markdownEdit('fix bugs', 4, 8, 'bold')).toMatchObject({ from: 4, to: 8, insert: '**bugs**' });
-  });
-
-  it('toggles list prefixes on every selected line', () => {
-    const added = markdownEdit('one\ntwo', 0, 7, 'bullet');
-    expect(added.insert).toBe('- one\n- two');
-    expect(markdownEdit(added.insert, 0, added.insert.length, 'bullet').insert).toBe('one\ntwo');
-    expect(markdownEdit('a\nb', 0, 3, 'numbered').insert).toBe('1. a\n2. b');
-  });
 });

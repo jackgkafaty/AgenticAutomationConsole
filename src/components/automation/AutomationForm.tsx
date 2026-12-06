@@ -1,23 +1,59 @@
-import { OrganizationIcon, PersonIcon } from '@primer/octicons-react';
+import { type ReactNode, useId } from 'react';
 import type { ActorRequirement, AutomationDraft, DraftValidation } from '../../lib/draft';
+import { cx } from '../../lib/format';
 import { Dropdown } from '../ui/Dropdown';
-import { Panel } from '../ui/Layout';
-import { ChoiceCards, Field, Switch, TextInput } from '../ui/Form';
+import { Checkbox, Field, RadioList, Switch, TextInput } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
 import type { ModelCatalog, RepoCapabilities } from './hooks';
-import { MarkdownEditor } from './MarkdownEditor';
-import { ModelFields } from './ModelFields';
+import { ModelNotices, ModelPicker } from './ModelFields';
 import { ToolPicker } from './ToolPicker';
 import { TriggerEditor } from './TriggerEditor';
 
-const SECTIONS = [
-  { id: 'automation-basics', label: 'Basics' },
-  { id: 'automation-triggers', label: 'Triggers' },
-  { id: 'automation-prompt', label: 'Prompt' },
-  { id: 'automation-model', label: 'Model' },
-  { id: 'automation-permissions', label: 'Permissions' },
-] as const;
+// The limits GitHub's own automation form shows.
+const NAME_LIMIT = 70;
+const PROMPT_LIMIT = 10_000;
 
+function Required() {
+  return (
+    <span className={styles.required} aria-hidden="true">
+      {' '}
+      *
+    </span>
+  );
+}
+
+/** A section heading with its description, and optional actions at the right, as on GitHub's forms. */
+function FormSection({
+  id,
+  title,
+  description,
+  actions,
+  children,
+}: {
+  id?: string;
+  title: ReactNode;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const headingId = useId();
+  return (
+    <section id={id} className={styles.section} aria-labelledby={headingId}>
+      <div className={styles.sectionHeader}>
+        <div className={styles.sectionHeading}>
+          <h2 id={headingId} className={styles.sectionTitle}>
+            {title}
+          </h2>
+          {description ? <p className={styles.sectionDescription}>{description}</p> : null}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+/** One column, like GitHub's new automation form: name, type, triggers, the prompt with its model, then permissions. */
 export function AutomationForm({
   mode,
   draft,
@@ -37,16 +73,6 @@ export function AutomationForm({
 }) {
   const update = (patch: Partial<AutomationDraft>) => onChange({ ...draft, ...patch });
   const errors = showErrors ? validation : undefined;
-  const sectionErrors: Record<(typeof SECTIONS)[number]['id'], number> = {
-    'automation-basics': Number(Boolean(errors?.name)),
-    'automation-triggers': errors
-      ? errors.unavailableTriggers.length +
-        Object.values(errors.triggers).reduce((total, fields) => total + Object.keys(fields).length, 0)
-      : 0,
-    'automation-prompt': Number(Boolean(errors?.prompt)),
-    'automation-model': Number(Boolean(errors?.reasoning)),
-    'automation-permissions': 0,
-  };
 
   const actorOptions: { value: ActorRequirement; label: string }[] = [
     ...(mode === 'create' || draft.actorRequirement === 'default'
@@ -57,150 +83,145 @@ export function AutomationForm({
   ];
 
   return (
-    <div className={styles.layout}>
-      <nav className={styles.nav} aria-label="Automation sections">
-        {SECTIONS.map((section) => (
-          <button
-            key={section.id}
-            type="button"
-            className={styles.navButton}
-            onClick={() => document.getElementById(section.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-          >
-            {section.label}
-            {sectionErrors[section.id] > 0 ? (
-              <span className={styles.navErrors} aria-label={`${sectionErrors[section.id]} issues`}>
-                {sectionErrors[section.id]}
-              </span>
-            ) : null}
-          </button>
-        ))}
-      </nav>
-
-      <div className={styles.sections}>
-
-        <Panel id="automation-basics" title="Basics">
-          <Field label="Name" error={errors?.name} hint="Shown in the Agents tab of each repository.">
-            {(control) => (
-              <TextInput
-                {...control}
-                value={draft.name}
-                autoComplete="off"
-                onChange={(event) => update({ name: event.target.value })}
-              />
-            )}
-          </Field>
-          <ChoiceCards
-            legend="Type"
-            hint={mode === 'edit' ? 'The type is fixed when an automation is created.' : undefined}
-            value={draft.type}
-            disabled={mode === 'edit'}
-            onChange={(type) => update({ type })}
-            options={[
-              {
-                value: 'shared',
-                title: 'Shared',
-                icon: <OrganizationIcon size={16} />,
-                description:
-                  'Belongs to the repository. Anyone with read access sees it and anyone with write access manages it. Runs act as Copilot, and the organization pays for AI credits.',
-              },
-              {
-                value: 'personal',
-                title: 'Personal',
-                icon: <PersonIcon size={16} />,
-                description: 'Only you can see it. Runs act as you, and AI credits are charged to you.',
-              },
-            ]}
-          />
-          <Switch
-            checked={draft.enabled}
-            onChange={(enabled) => update({ enabled })}
-            label="Enabled"
-            description={
-              draft.enabled
-                ? 'Triggers start runs as soon as the automation is saved.'
-                : 'Saved turned off. Nothing runs until it’s enabled.'
-            }
-          />
-        </Panel>
-
-        <Panel
-          id="automation-triggers"
-          title="Triggers"
-          description="Choose the events or schedule that start a run. Filters narrow which events count."
+    <div className={styles.form}>
+      <div id="automation-basics" className={styles.basics}>
+        <Field
+          label={
+            <>
+              Name
+              <Required />
+            </>
+          }
+          error={errors?.name}
+          hint={`${Math.max(0, NAME_LIMIT - draft.name.length)} characters remaining`}
         >
-          <TriggerEditor
-            status={capabilities.status}
-            definitions={capabilities.triggers}
-            error={capabilities.triggersError}
-            triggers={draft.triggers}
-            onChange={(triggers) => update({ triggers })}
-            errors={errors?.triggers ?? {}}
-            unavailable={errors?.unavailableTriggers ?? []}
-            automations={capabilities.automations}
-            onRetry={capabilities.retry}
-          />
-        </Panel>
-
-        <Panel
-          id="automation-prompt"
-          title="Prompt"
-          description="Tell Copilot what to do on each run. Sessions are visible to people with access to the repository, so don’t include secrets."
-        >
-          <Field label="Instructions" error={errors?.prompt}>
-            {(control) => (
-              <MarkdownEditor
-                id={control.id}
-                describedBy={control['aria-describedby']}
-                invalid={Boolean(errors?.prompt)}
-                value={draft.prompt}
-                onChange={(prompt) => update({ prompt })}
-                placeholder="Describe what Copilot should do on each run."
-              />
-            )}
-          </Field>
-        </Panel>
-
-        <Panel id="automation-model" title="Model" description="Choose the model and reasoning effort for each run.">
-          <ModelFields draft={draft} onChange={onChange} catalog={models} error={errors?.reasoning} />
-        </Panel>
-
-        <Panel
-          id="automation-permissions"
-          title="Permissions"
-          description="Choose the tools Copilot can use and who can start event-triggered runs."
-        >
-          <ToolPicker
-            status={capabilities.status}
-            catalog={capabilities.tools}
-            error={capabilities.toolsError}
-            selected={draft.tools}
-            onChange={(tools) => update({ tools })}
-            onRetry={capabilities.retry}
-          />
-          <div className={styles.permissionRows}>
-            <Field
-              label="Who can start runs from events"
-              hint="Scheduled runs always act as the automation owner."
-              className={styles.narrowField}
-            >
-              {(control) => (
-                <Dropdown
-                  {...control}
-                  options={actorOptions}
-                  value={draft.actorRequirement}
-                  onChange={(next) => update({ actorRequirement: next as ActorRequirement })}
-                />
-              )}
-            </Field>
-            <Switch
-              checked={draft.continuousHistory}
-              onChange={(continuousHistory) => update({ continuousHistory })}
-              label="Continuous history"
-              description="Each run builds on earlier runs’ session history, and runs never overlap."
+          {(control) => (
+            <TextInput
+              {...control}
+              value={draft.name}
+              maxLength={NAME_LIMIT}
+              required
+              autoComplete="off"
+              placeholder="Enter a short name"
+              onChange={(event) => update({ name: event.target.value })}
             />
-          </div>
-        </Panel>
+          )}
+        </Field>
+
+        <RadioList
+          legend="Type"
+          hint={mode === 'edit' ? 'The type is fixed when an automation is created.' : undefined}
+          value={draft.type}
+          disabled={mode === 'edit'}
+          onChange={(type) => update({ type })}
+          options={[
+            {
+              value: 'personal',
+              title: 'Personal',
+              description:
+                'Only you can see this automation. AI credits are charged to your user. Actions taken on GitHub use your identity.',
+            },
+            {
+              value: 'shared',
+              title: 'Shared',
+              description:
+                'Visible to everyone with access to the repository. AI credits are charged to the repository owner. Actions taken on GitHub use Copilot’s identity.',
+            },
+          ]}
+        />
+
+        <Checkbox
+          checked={draft.enabled}
+          onChange={(enabled) => update({ enabled })}
+          label="Enabled"
+          description={
+            draft.enabled
+              ? 'Triggers start runs as soon as the automation is saved.'
+              : 'Saved turned off. Nothing runs until it’s enabled.'
+          }
+        />
       </div>
+
+      <TriggerEditor
+        status={capabilities.status}
+        definitions={capabilities.triggers}
+        error={capabilities.triggersError}
+        triggers={draft.triggers}
+        onChange={(triggers) => update({ triggers })}
+        errors={errors?.triggers ?? {}}
+        unavailable={errors?.unavailableTriggers ?? []}
+        automations={capabilities.automations}
+        onRetry={capabilities.retry}
+      />
+
+      <div id="automation-prompt" className={styles.prompt}>
+        <Field
+          label={
+            <>
+              Prompt
+              <Required />
+            </>
+          }
+          error={errors?.prompt ?? errors?.reasoning}
+          hint={`${Math.max(0, PROMPT_LIMIT - draft.prompt.length).toLocaleString()} characters remaining`}
+        >
+          {(control) => (
+            <div className={cx(styles.promptBox, (errors?.prompt || errors?.reasoning) && styles.promptInvalid)}>
+              <textarea
+                {...control}
+                className={styles.promptInput}
+                value={draft.prompt}
+                rows={8}
+                maxLength={PROMPT_LIMIT}
+                required
+                placeholder="Describe what the agent should do"
+                onChange={(event) => update({ prompt: event.target.value })}
+              />
+              <div className={styles.promptFooter}>
+                <ModelPicker draft={draft} onChange={onChange} catalog={models} />
+              </div>
+            </div>
+          )}
+        </Field>
+        <ModelNotices catalog={models} />
+      </div>
+
+      <FormSection
+        id="automation-permissions"
+        title="Permissions"
+        description="Choose the tools Copilot can use and who can start event-triggered runs."
+      >
+        <ToolPicker
+          status={capabilities.status}
+          catalog={capabilities.tools}
+          error={capabilities.toolsError}
+          selected={draft.tools}
+          onChange={(tools) => update({ tools })}
+          onRetry={capabilities.retry}
+        />
+        <div className={styles.permissionRows}>
+          <Field
+            label="Who can start runs from events"
+            hint="Scheduled runs always act as the automation owner."
+            className={styles.narrowField}
+          >
+            {(control) => (
+              <Dropdown
+                {...control}
+                options={actorOptions}
+                value={draft.actorRequirement}
+                onChange={(next) => update({ actorRequirement: next as ActorRequirement })}
+              />
+            )}
+          </Field>
+          <Switch
+            checked={draft.continuousHistory}
+            onChange={(continuousHistory) => update({ continuousHistory })}
+            label="Continuous history"
+            description="Each run builds on earlier runs’ session history, and runs never overlap."
+          />
+        </div>
+      </FormSection>
     </div>
   );
 }

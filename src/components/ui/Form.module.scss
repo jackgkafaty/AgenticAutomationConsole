@@ -361,3 +361,9 @@
   background: var(--cp-counter-bg);
   border-radius: 2em;
 }
+
+.radioList {
+  display: grid;
+  gap: $space-3;
+  margin-top: $space-1;
+}

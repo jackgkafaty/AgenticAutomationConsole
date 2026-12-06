@@ -125,6 +125,49 @@ export function Checkbox({
   );
 }
 
+/** A Primer radio group: one option per line, each with a title and an optional description. */
+export function RadioList<T extends string>({
+  legend,
+  hint,
+  value,
+  options,
+  onChange,
+  disabled = false,
+}: {
+  legend: ReactNode;
+  hint?: ReactNode;
+  value: T;
+  options: { value: T; title: ReactNode; description?: ReactNode }[];
+  onChange: (value: T) => void;
+  disabled?: boolean;
+}) {
+  const name = useId();
+  return (
+    <fieldset className={styles.field}>
+      <legend className={styles.label}>{legend}</legend>
+      {hint ? <p className={styles.hint}>{hint}</p> : null}
+      <div className={styles.radioList}>
+        {options.map((option) => (
+          <label key={option.value} className={cx(styles.check, disabled && styles.disabled)}>
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={option.value === value}
+              disabled={disabled}
+              onChange={() => onChange(option.value)}
+            />
+            <span className={styles.checkText}>
+              <span>{option.title}</span>
+              {option.description ? <span className={styles.checkDescription}>{option.description}</span> : null}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function Switch({
   checked,
   onChange,

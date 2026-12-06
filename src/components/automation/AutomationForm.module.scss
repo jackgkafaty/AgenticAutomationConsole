@@ -1,74 +1,5 @@
 @use '../../styles/mixins' as *;
 
-// The section index only appears when there's room beside the app's own sidebar.
-.layout {
-  display: grid;
-  gap: $space-6;
-
-  @media (min-width: 1280px) {
-    grid-template-columns: 10rem minmax(0, 1fr);
-    align-items: start;
-  }
-}
-
-.nav {
-  display: none;
-
-  @media (min-width: 1280px) {
-    position: sticky;
-    top: $space-6;
-    display: grid;
-    gap: 0.125rem;
-  }
-}
-
-.navButton {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: $space-2;
-  min-height: 2.125rem;
-  padding: 0 $space-3;
-  font-weight: 600;
-  text-align: left;
-  color: var(--cp-text-muted);
-  background: transparent;
-  border: 0;
-  border-radius: var(--cp-radius);
-
-  &:hover {
-    color: var(--cp-text);
-    background: var(--cp-hover);
-  }
-}
-
-.navErrors {
-  display: inline-grid;
-  place-items: center;
-  min-width: 1.25rem;
-  height: 1.25rem;
-  padding: 0 0.3rem;
-  font-size: $text-xs;
-  color: #ffffff;
-  background: var(--cp-danger-emphasis);
-  border-radius: 2em;
-}
-
-.sections {
-  display: grid;
-  gap: $space-10;
-  min-width: 0;
-}
-
-.twoColumn {
-  display: grid;
-  gap: $space-4;
-
-  @include from($bp-md) {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 .muted {
   color: var(--cp-text-muted);
 }
@@ -82,25 +13,6 @@
   display: grid;
   gap: $space-3;
   padding: $space-2 0;
-}
-
-// Triggers
-.triggers {
-  display: grid;
-  gap: $space-4;
-}
-
-.addTrigger {
-  max-width: 28rem;
-}
-
-.triggersEmpty {
-  padding: $space-5;
-  color: var(--cp-text-muted);
-  text-align: center;
-  background: var(--cp-surface-soft);
-  border: 1px dashed var(--cp-border-strong);
-  border-radius: var(--cp-radius);
 }
 
 .triggerList {
@@ -286,4 +198,140 @@
   gap: $space-1;
   margin: 0;
   padding-left: $space-5;
+}
+
+// One column, like GitHub's new automation form.
+.form {
+  display: grid;
+  gap: $space-6;
+}
+
+.basics {
+  display: grid;
+  gap: $space-5;
+  scroll-margin-top: calc(var(--cp-header-height) + #{$space-4});
+}
+
+.required {
+  color: var(--cp-danger-text);
+}
+
+.section {
+  display: grid;
+  gap: $space-3;
+  min-width: 0;
+  scroll-margin-top: calc(var(--cp-header-height) + #{$space-4});
+}
+
+.sectionHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $space-2 $space-4;
+}
+
+.sectionHeading {
+  display: grid;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.sectionTitle {
+  font-size: $text-base;
+  font-weight: 600;
+}
+
+.sectionDescription {
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+}
+
+// The dashed empty state with a note along its bottom, as GitHub shows before any trigger is added.
+.emptyBox {
+  overflow: hidden;
+  border: 1px dashed var(--cp-border);
+  border-radius: var(--cp-radius);
+}
+
+.emptyText {
+  padding: $space-5 $space-4;
+  text-align: center;
+  color: var(--cp-text-muted);
+}
+
+.emptyNote {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-3 $space-4;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  background: var(--cp-surface-soft);
+  border-top: 1px dashed var(--cp-border);
+
+  svg {
+    flex: none;
+  }
+}
+
+.prompt {
+  display: grid;
+  gap: $space-1;
+  scroll-margin-top: calc(var(--cp-header-height) + #{$space-4});
+}
+
+// The prompt box holds the text and, along its bottom edge, the model and reasoning pickers.
+.promptBox {
+  display: grid;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+  transition:
+    border-color 80ms ease,
+    box-shadow 80ms ease;
+
+  &:focus-within {
+    border-color: var(--cp-focus);
+    box-shadow: inset 0 0 0 1px var(--cp-focus);
+  }
+}
+
+.promptInvalid {
+  border-color: var(--cp-danger);
+}
+
+.promptInput {
+  width: 100%;
+  min-height: 9rem;
+  padding: $space-3 $space-3 $space-2;
+  font: inherit;
+  font-size: $text-base;
+  line-height: 1.5;
+  color: var(--cp-text);
+  background: transparent;
+  border: 0;
+  outline: none;
+  resize: vertical;
+
+  &::placeholder {
+    color: var(--cp-text-muted);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+}
+
+.promptFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-1;
+  padding: 0 $space-2 $space-2;
+}
+
+.modelNotice {
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
 }

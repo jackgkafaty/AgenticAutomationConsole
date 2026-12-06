@@ -180,3 +180,60 @@
   background: var(--cp-bg-elevated);
   border-top: 1px solid var(--cp-border);
 }
+
+// Primer button look, such as "+ Choose a trigger": a fixed label instead of the chosen value.
+.button {
+  width: auto;
+  height: 2rem;
+  gap: $space-2;
+  font-weight: 500;
+  background: var(--cp-btn-bg);
+  border-color: var(--cp-btn-border);
+  box-shadow: var(--cp-shadow);
+
+  &:hover:not(:disabled) {
+    background: var(--cp-btn-hover);
+  }
+
+  .value {
+    flex: none;
+  }
+}
+
+// A borderless picker inside another control, such as the model inside the prompt box.
+.inline {
+  width: auto;
+  height: 1.75rem;
+  min-height: 1.75rem;
+  gap: $space-1;
+  padding: 0 $space-2;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+
+  &:hover:not(:disabled),
+  &[aria-expanded='true'] {
+    color: var(--cp-text);
+    background: var(--cp-hover);
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  &:disabled {
+    background: transparent;
+    border-color: transparent;
+  }
+
+  .value {
+    flex: none;
+  }
+}
+
+.icon,
+.caret {
+  display: inline-flex;
+  flex: none;
+  color: var(--cp-text-muted);
+}
