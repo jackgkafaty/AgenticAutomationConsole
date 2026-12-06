@@ -21,7 +21,7 @@ The [wiki](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki) covers the
 - [API reference](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/API-reference): every GitHub endpoint the app calls, its purpose, the token permission it needs, and a direct link to GitHub's documentation.
 - [Architecture](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Architecture): the browser app, the local server, rate limiting, and security.
 - [User guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide): tokens, walkthroughs, and troubleshooting.
-- [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, deployment, and adding endpoints.
+- [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, the container image and how it’s published, and adding endpoints.
 
 ## Run it with Docker
 
