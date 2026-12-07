@@ -1,8 +1,8 @@
-import { GitHubApiError, type GitHubClient, isAbortError, isOutcomeUncertain } from '../../api/client';
+import { GitHubApiError, type GitHubClient, isAbortError, isOutcomeUncertain, throwIfStopped } from '../../api/client';
 import { describeError, isAuthenticationError, isConfigurationError } from '../../api/errors';
 import { type CallOptions, createAutomation, listRepoAutomations, listUserAutomations } from '../../api/github';
 import type { Automation, AutomationPayload, AutomationType, Repository } from '../../api/types';
-import { type CopilotBypassOptions, setCopilotBypass } from '../../lib/copilotBypass';
+import { COPILOT_CLOUD_AGENT, type CopilotBypassOptions, type CopilotBypassResult, setCopilotBypass } from '../../lib/copilotBypass';
 import { type AutomationDraft, referencedAutomationIds } from '../../lib/draft';
 import { plural } from '../../lib/format';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
@@ -111,15 +111,23 @@ const UNCONFIRMED: TaskResult = {
   detail: 'The connection dropped and the result couldn’t be confirmed. Check this repository before retrying.',
 };
 
+const creatorOf = (automation: Automation) => {
+  const id = automation.created_by?.id;
+  return typeof id === 'number' ? id : null;
+};
+
 /**
  * One create request, preceded by a fresh read of this repository so nothing is ever duplicated, even after a quick
  * plan. Each task touches only its own repository, so tasks for different repositories can run in parallel.
+ * `userId` is the signed-in user's, to point at an automation they created when a dropped connection leaves the
+ * result unconfirmed.
  */
 export function createAutomationTask(
   client: GitHubClient,
   repo: Repository,
   payload: AutomationPayload,
   type: AutomationType,
+  userId: number,
   bypass?: CopilotBypassOptions,
 ): JobTask {
   const owner = repo.owner.login;
@@ -127,7 +135,7 @@ export function createAutomationTask(
   const automationName = payload.name ?? '';
 
   const findExisting = async (call: CallOptions) =>
-    (await listRepoAutomations(client, owner, name, { ...call, type })).find((automation) =>
+    (await listRepoAutomations(client, owner, name, { ...call, type })).filter((automation) =>
       isSameAutomation(automation, automationName, type),
     );
 
@@ -136,6 +144,8 @@ export function createAutomationTask(
     let tools = payload.tools ?? [];
     const leftOut: string[] = [];
     for (let attempt = 0; ; attempt += 1) {
+      // Nothing is created after Stop.
+      throwIfStopped(call.waitSignal ?? call.signal);
       try {
         const created = await createAutomation(client, owner, name, leftOut.length > 0 ? { ...payload, tools } : payload, call);
         return { created, leftOut };
@@ -149,37 +159,65 @@ export function createAutomationTask(
     }
   };
 
+  /**
+   * After a dropped connection, the create may still have landed, but nothing ties an automation to the request that
+   * made it. So nothing is claimed, and nothing is sent again, since a second request could create a duplicate. The row
+   * stays unconfirmed, and no bypass list changes, until someone checks the repository.
+   */
   const reconcile = async (call: CallOptions): Promise<TaskResult> => {
-    let existing;
+    let existing: Automation[];
     try {
       existing = await findExisting(call);
     } catch (error) {
-      if (isAbortError(error)) throw error;
+      if (isAbortError(error)) {
+        return {
+          status: 'uncertain',
+          detail: 'The connection dropped, and the run was stopped before anything else was checked. Check this repository before retrying.',
+        };
+      }
       return UNCONFIRMED;
     }
-    if (existing) {
-      return { status: 'succeeded', detail: 'Created (confirmed after a connection problem).', resultId: existing.id };
+    const [only] = existing;
+    if (only && existing.length === 1 && creatorOf(only) === userId) {
+      return {
+        status: 'uncertain',
+        detail:
+          'The connection dropped, and an automation with this name that you created now exists here. It’s likely this one, but that couldn’t be confirmed, so no bypass list was changed. Check it before retrying.',
+        resultId: only.id,
+      };
     }
-    try {
-      const { created, leftOut } = await createAllowed(call);
-      return { status: 'succeeded', detail: `${createdDetail(created.enabled, leftOut)} It took a second attempt.`, resultId: created.id };
-    } catch (error) {
-      if (isAbortError(error)) throw error;
-      if (isOutcomeUncertain(error)) return UNCONFIRMED;
-      return { status: 'failed', detail: describeError(error, 'automations') };
+    if (existing.length > 0) {
+      return {
+        status: 'uncertain',
+        detail: 'The connection dropped, and an automation with this name now exists here that can’t be tied to this request. Check this repository before retrying.',
+      };
     }
+    return UNCONFIRMED;
   };
 
   /** Once the automation exists, adds Copilot cloud agent to the bypass list of the repository's rulesets, if asked to. */
   const withBypass = async (result: TaskResult, call: CallOptions): Promise<TaskResult> => {
     if (!bypass || result.halt || (result.status !== 'succeeded' && result.status !== 'skipped')) return result;
-    const outcome = await setCopilotBypass(client, repo, true, bypass, call);
-    return { ...result, status: outcome.failed ? 'failed' : result.status, detail: `${result.detail ?? ''} ${outcome.detail}`.trim() };
+    let outcome: CopilotBypassResult;
+    try {
+      outcome = await setCopilotBypass(client, repo, true, bypass, call);
+    } catch (error) {
+      // An automation this task created still has to be reported, even when the run stops here.
+      if (result.status !== 'succeeded') throw error;
+      outcome = {
+        failed: true,
+        detail: isAbortError(error)
+          ? `The run was stopped before ${COPILOT_CLOUD_AGENT} was added to any bypass list.`
+          : `Couldn’t change the bypass lists. ${describeError(error)}`,
+      };
+    }
+    const status = outcome.failed ? 'failed' : outcome.needsReview ? 'uncertain' : result.status;
+    return { ...result, status, detail: `${result.detail ?? ''} ${outcome.detail}`.trim() };
   };
 
   const create = async (call: CallOptions): Promise<TaskResult> => {
     try {
-      const existing = await findExisting(call);
+      const [existing] = await findExisting(call);
       if (existing) {
         return {
           status: 'skipped',
@@ -229,7 +267,7 @@ export function copilotBypassTask(
     run: async (call) => {
       const outcome = await setCopilotBypass(client, repo, true, bypass, call);
       return {
-        status: outcome.failed ? 'failed' : 'skipped',
+        status: outcome.failed ? 'failed' : outcome.needsReview ? 'uncertain' : 'skipped',
         detail: `The automation already exists here, so nothing was created. ${outcome.detail}`,
         resultId: existingId,
       };

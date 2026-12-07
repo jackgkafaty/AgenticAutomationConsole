@@ -369,9 +369,15 @@ export function EditFlow({
               ) : null}
               {bypassResult ? (
                 <Callout
-                  tone={bypassResult.failed ? 'warning' : 'success'}
+                  tone={bypassResult.failed || bypassResult.needsReview ? 'warning' : 'success'}
                   live
-                  title={bypassResult.failed ? `Some bypass lists didn’t change` : `${COPILOT_CLOUD_AGENT} bypass`}
+                  title={
+                    bypassResult.failed
+                      ? `Some bypass lists didn’t change`
+                      : bypassResult.needsReview
+                        ? 'Check the bypass lists'
+                        : `${COPILOT_CLOUD_AGENT} bypass`
+                  }
                 >
                   {bypassResult.detail}
                 </Callout>
@@ -392,11 +398,14 @@ export function EditFlow({
                   <ChangeTable className={styles.calloutTable} rows={describeChanges(original, save.latest, changeContext)} />
                 </Callout>
               ) : null}
-              {save.status === 'saved' && save.concurrent?.status === 'replaced' && original ? (
+              {save.status === 'saved' && save.concurrent?.status === 'replaced' ? (
                 <Callout tone="warning" live title="Someone else saved a change at the same moment">
                   This save replaced their {fieldList.format(save.concurrent.fields.map((field) => FIELD_LABELS[field]))}. Their
                   version is below. Check it, and edit again if their change should stay.
-                  <ChangeTable className={styles.calloutTable} rows={describeChanges(original, save.concurrent.theirs, changeContext)} />
+                  <ChangeTable
+                    className={styles.calloutTable}
+                    rows={describeChanges(save.concurrent.before, save.concurrent.theirs, changeContext)}
+                  />
                 </Callout>
               ) : null}
               {save.status === 'saved' && save.concurrent?.status === 'unconfirmed' ? (

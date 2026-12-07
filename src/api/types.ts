@@ -61,6 +61,8 @@ export interface Automation {
   triggers?: Record<string, TriggerConfig>;
   require_actor_write_permission?: boolean;
   continuous_history?: boolean;
+  /** Who created it. */
+  created_by?: { id?: number };
   created_at?: string;
   updated_at?: string;
 }

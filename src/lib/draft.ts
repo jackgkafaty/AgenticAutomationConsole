@@ -137,9 +137,52 @@ export function buildUpdatePayload(original: AutomationDraft, next: AutomationDr
   return payload;
 }
 
-/** The fields that differ between two versions, by the names an update request uses. */
-export function changedFields(before: AutomationDraft, after: AutomationDraft): (keyof AutomationPayload)[] {
-  return Object.keys(buildUpdatePayload(before, after)) as (keyof AutomationPayload)[];
+/**
+ * The fields whose stored values differ between two versions of an automation, by the names an update request uses.
+ * Values are compared as stored, not as an edit would send them, so even an actor requirement that went back to its
+ * default counts.
+ */
+export function differingFields(before: AutomationDraft, after: AutomationDraft): (keyof AutomationPayload)[] {
+  const fields: (keyof AutomationPayload)[] = [];
+  if (before.name !== after.name) fields.push('name');
+  if (before.prompt !== after.prompt) fields.push('prompt');
+  if (before.enabled !== after.enabled) fields.push('enabled');
+  if (!triggersEqual(before.triggers, after.triggers)) fields.push('triggers');
+  if (before.model !== after.model) fields.push('model');
+  if (before.reasoningEffort !== after.reasoningEffort) fields.push('reasoning_effort');
+  if (!sameSet(before.tools, after.tools)) fields.push('tools');
+  if (before.actorRequirement !== after.actorRequirement) fields.push('require_actor_write_permission');
+  if (before.continuousHistory !== after.continuousHistory) fields.push('continuous_history');
+  return fields;
+}
+
+// GitHub doesn't return continuous history, and reads an actor requirement that was never set as not required.
+function asStored(draft: AutomationDraft): AutomationDraft {
+  return {
+    ...draft,
+    continuousHistory: false,
+    actorRequirement: draft.actorRequirement === 'default' ? 'not-required' : draft.actorRequirement,
+  };
+}
+
+/** `differingFields` for versions GitHub stored, such as two revisions. */
+export function storedDifferences(before: AutomationDraft, after: AutomationDraft): (keyof AutomationPayload)[] {
+  return differingFields(asStored(before), asStored(after));
+}
+
+/**
+ * Whether an automation GitHub stored holds the values `expected` has in `fields`. Triggers count by which ones are
+ * used, since GitHub can store a trigger's settings differently from how they were sent or returned.
+ */
+export function holdsValues(
+  stored: AutomationDraft,
+  expected: AutomationDraft,
+  fields: readonly (keyof AutomationPayload)[],
+): boolean {
+  const differing = new Set<keyof AutomationPayload>(storedDifferences(stored, expected));
+  differing.delete('triggers');
+  if (fields.some((field) => differing.has(field))) return false;
+  return !fields.includes('triggers') || sameSet(Object.keys(stored.triggers), Object.keys(expected.triggers));
 }
 
 const TRIGGER_SETTING_LABELS: Record<string, string> = {

@@ -416,6 +416,9 @@ export async function setRulesetBypassActors(
   return assertRuleset(response.data);
 }
 
+/** How many versions or revisions one history read returns: the most GitHub allows. */
+export const HISTORY_PAGE_SIZE = 100;
+
 /** The ruleset's most recent saved versions, newest first. */
 export async function listRulesetHistory(
   client: GitHubClient,
@@ -425,7 +428,7 @@ export async function listRulesetHistory(
 ): Promise<RulesetVersion[]> {
   const response = await call<unknown>(client, 'GET', `${rulesetPath(scope, id)}/history`, {
     ...options,
-    query: { per_page: 30 },
+    query: { per_page: HISTORY_PAGE_SIZE },
   });
   if (!Array.isArray(response.data)) throw new UnexpectedResponseError('the ruleset history');
   return response.data
@@ -467,7 +470,7 @@ export async function listAutomationRevisions(
 ): Promise<AutomationRevision[]> {
   const response = await call<unknown>(client, 'GET', `${automationsPath(owner, repo)}/${enc(id)}/revisions`, {
     ...options,
-    query: { per_page: 30 },
+    query: { per_page: HISTORY_PAGE_SIZE },
   });
   if (!isRecord(response.data) || !Array.isArray(response.data.revisions)) {
     throw new UnexpectedResponseError('the automation revisions');

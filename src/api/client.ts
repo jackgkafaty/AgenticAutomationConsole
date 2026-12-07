@@ -118,6 +118,11 @@ export function isAbortError(error: unknown): boolean {
   return (error instanceof DOMException || error instanceof Error) && error.name === 'AbortError';
 }
 
+/** Stops before a request that would change something once the run is stopped. Waits only notice Stop while waiting. */
+export function throwIfStopped(signal: AbortSignal | undefined): void {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+}
+
 const MAX_BACKOFF_MS = 15 * 60_000;
 
 /** Follows GitHub's guidance: honor retry-after, then the reset time, then back off exponentially from a minute. */

@@ -82,7 +82,7 @@ function fileFor(pathname) {
 async function serveFile(request, response, file) {
   const info = await stat(file);
   const modified = info.mtime.toUTCString();
-  // Hashed build assets never change; everything else (the page, service worker, manifest, icons) is checked each time.
+  // Hashed build assets never change; everything else (the page, manifest, icons) is checked each time.
   const immutable = file.startsWith(join(ROOT, 'assets') + sep);
   const headers = {
     'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',

@@ -65,10 +65,11 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
   const [bypass, setBypass] = useState(false);
   const [bypassOrganization, setBypassOrganization] = useState(false);
   const [bypassEnterprise, setBypassEnterprise] = useState(false);
-  // Runs started over with "Create another" still count when leaving. A create whose bypass step failed still created.
+  // Runs started over with "Create another" still count when leaving. A create whose bypass step failed or needs review
+  // still created, and an unconfirmed one may have.
   const [createdEarlier, setCreatedEarlier] = useState(false);
   const createdNow = runner.state.items.some(
-    (item) => item.status === 'succeeded' || (item.status === 'failed' && item.resultId !== undefined),
+    (item) => item.status === 'succeeded' || item.status === 'uncertain' || (item.status === 'failed' && item.resultId !== undefined),
   );
   const exit = () => onExit(createdEarlier || createdNow);
 
@@ -190,7 +191,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
       ? newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise, actorId: session.user.id })
       : undefined;
     const tasks = [
-      ...creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type, options)),
+      ...creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type, session.user.id, options)),
       ...(options ? bypassOnly.map((row) => copilotBypassTask(client, row.repo, row.existingId, options)) : []),
     ];
     setStep(3);

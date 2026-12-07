@@ -1,16 +1,17 @@
-import { type GitHubClient, isAbortError, isOutcomeUncertain } from '../api/client';
+import { type GitHubClient, isAbortError, isOutcomeUncertain, throwIfStopped } from '../api/client';
 import { describeError } from '../api/errors';
-import { waitToStartOver } from '../api/retry';
+import { sleep, waitToStartOver } from '../api/retry';
 import {
   type CallOptions,
   getRuleset,
   getRulesetVersionBypass,
+  HISTORY_PAGE_SIZE,
   listRepoRulesets,
   listRulesetHistory,
   type RulesetScope,
   setRulesetBypassActors,
 } from '../api/github';
-import type { BypassActor, Repository, Ruleset, RulesetSummary } from '../api/types';
+import type { BypassActor, Repository, Ruleset, RulesetSummary, RulesetVersion } from '../api/types';
 import { plural } from './format';
 
 /** What GitHub calls the agent in a ruleset's bypass list. */
@@ -62,8 +63,11 @@ export async function readCopilotBypass(client: GitHubClient, repo: Repository, 
 }
 
 export type RulesetOutcome =
-  | { name: string; result: 'added' | 'removed'; note?: string }
+  /** `needsReview`: the change landed, but someone should check the list. See changeRuleset. */
+  | { name: string; result: 'added' | 'removed'; note?: string; needsReview?: boolean }
   | { name: string; result: 'already' | 'absent' }
+  /** Whether the change landed isn't known. */
+  | { name: string; result: 'unconfirmed'; reason: string }
   | { name: string; result: 'failed'; reason: string };
 
 export interface CopilotBypassOptions {
@@ -91,7 +95,7 @@ export function newCopilotBypassOptions(scope: {
 }
 
 /** Bypass entries someone else removed or added, leaving Copilot cloud agent out. */
-export interface BypassChange {
+interface BypassChange {
   removed: BypassActor[];
   added: BypassActor[];
 }
@@ -104,7 +108,7 @@ const plainActor = ({ actor_id, actor_type, bypass_mode }: BypassActor): BypassA
 });
 
 /** What changed between two versions of a bypass list, apart from Copilot cloud agent. */
-export function bypassChange(before: readonly BypassActor[], after: readonly BypassActor[]): BypassChange {
+function bypassChange(before: readonly BypassActor[], after: readonly BypassActor[]): BypassChange {
   const beforeKeys = new Set(before.map(actorKey));
   const afterKeys = new Set(after.map(actorKey));
   return {
@@ -113,26 +117,10 @@ export function bypassChange(before: readonly BypassActor[], after: readonly Byp
   };
 }
 
-/** The list to write: the current one with Copilot cloud agent added or removed, keeping someone else's change. */
-export function nextBypassList(current: readonly BypassActor[], enabled: boolean, keep?: BypassChange): BypassActor[] {
-  const removed = new Set((keep?.removed ?? []).map(actorKey));
-  const next = current.filter((actor) => !isCopilot(actor) && !removed.has(actorKey(actor))).map(plainActor);
-  const present = new Set(next.map(actorKey));
-  for (const actor of keep?.added ?? []) {
-    if (present.has(actorKey(actor))) continue;
-    next.push(plainActor(actor));
-    present.add(actorKey(actor));
-  }
+/** The list to write: the current one with Copilot cloud agent added or removed. */
+function nextBypassList(current: readonly BypassActor[], enabled: boolean): BypassActor[] {
+  const next = current.filter((actor) => !isCopilot(actor)).map(plainActor);
   return enabled ? [...next, COPILOT_BYPASS] : next;
-}
-
-function combine(first: BypassChange | undefined, later: BypassChange): BypassChange {
-  const laterAdded = new Set(later.added.map(actorKey));
-  const laterRemoved = new Set(later.removed.map(actorKey));
-  return {
-    removed: [...(first?.removed ?? []).filter((actor) => !laterAdded.has(actorKey(actor))), ...later.removed],
-    added: [...(first?.added ?? []).filter((actor) => !laterRemoved.has(actorKey(actor))), ...later.added],
-  };
 }
 
 const sameList = (a: readonly BypassActor[], b: readonly BypassActor[]) => {
@@ -141,13 +129,70 @@ const sameList = (a: readonly BypassActor[], b: readonly BypassActor[]) => {
 };
 
 const MAX_RULESET_ATTEMPTS = 4;
-const KEPT_NOTE = 'someone else changed its bypass list at the same moment, and their change was kept.';
+/** GitHub stamps a write and its version in the history separately, a fraction of a second apart. */
+const SAME_WRITE_WINDOW_MS = 2_000;
+const HISTORY_READS = 3;
+const HISTORY_READ_GAP_MS = 1_000;
+const MAX_CANDIDATES = 5;
 
-type Interleaving = { status: 'clear' } | { status: 'unconfirmed'; why: string } | { status: 'changed'; change: BypassChange };
+type Interleaving =
+  | { status: 'clear' }
+  | { status: 'unconfirmed'; why: string }
+  | { status: 'changed'; change: BypassChange; copilotChanged: boolean };
+
+const closeTo = (stamp: string, savedAt: number) => {
+  const at = Date.parse(stamp);
+  return !Number.isNaN(at) && Math.abs(at - savedAt) <= SAME_WRITE_WINDOW_MS;
+};
 
 /**
- * Whether someone else saved the ruleset between version `base`, which this app read, and this app's write. Their
- * write was undone by this one, so it returns what they changed, to write again with their change kept.
+ * Finds this app's write among the versions newer than `base`. GitHub's response doesn't name the version it made, so
+ * the version must be by this user, stamped within moments of the write, and hold exactly the list written. The same
+ * account saving from somewhere else counts as someone else. It also has to be the newest version on two reads a second
+ * apart: a lagging history could show an earlier matching write before this one and any change saved between them.
+ */
+async function findOwnVersion(
+  client: GitHubClient,
+  scope: RulesetScope,
+  id: number,
+  base: number,
+  written: readonly BypassActor[],
+  actorId: number,
+  savedAt: number,
+  listAt: (versionId: number) => Promise<BypassActor[] | undefined>,
+  call: CallOptions,
+): Promise<{ ours: RulesetVersion; newer: RulesetVersion[] } | { why: string }> {
+  if (Number.isNaN(savedAt)) return { why: 'GitHub didn’t say when it saved this change' };
+  let previous: number | undefined;
+  let matched = false;
+  for (let reads = 1; reads <= HISTORY_READS; reads += 1) {
+    if (reads > 1) await sleep(HISTORY_READ_GAP_MS, call.waitSignal ?? call.signal);
+    const history = await listRulesetHistory(client, scope, id, call);
+    const oldest = history[history.length - 1];
+    if (history.length >= HISTORY_PAGE_SIZE && oldest && oldest.version_id > base) {
+      return { why: 'more changes landed at the same moment than one read of its history shows' };
+    }
+    const newer = history.filter((version) => version.version_id > base);
+    const candidates = newer.filter((version) => version.actor_id === actorId && closeTo(version.updated_at, savedAt));
+    if (candidates.length > MAX_CANDIDATES) return { why: 'too many changes by your account landed at the same moment' };
+    const matches: RulesetVersion[] = [];
+    for (const candidate of candidates) {
+      const list = await listAt(candidate.version_id);
+      if (list && sameList(list, written)) matches.push(candidate);
+    }
+    if (matches.length > 1) return { why: 'more than one change matching this one is in its history' };
+    const [match] = matches;
+    matched ||= match !== undefined;
+    const newest = match && match.version_id === newer[0]?.version_id ? match : undefined;
+    if (newest && newest.version_id === previous) return { ours: newest, newer };
+    previous = newest?.version_id;
+  }
+  return { why: matched ? 'other changes landed right around this one' : 'this change isn’t in its history yet' };
+}
+
+/**
+ * Whether someone else saved the ruleset between version `base`, which this app read, and this app's write, which
+ * replaced their change. Returns what they changed.
  */
 async function interleaving(
   client: GitHubClient,
@@ -155,30 +200,47 @@ async function interleaving(
   id: number,
   base: number,
   read: readonly BypassActor[],
+  written: readonly BypassActor[],
   actorId: number,
-  saved: Ruleset,
+  savedAt: number,
   call: CallOptions,
 ): Promise<Interleaving> {
-  const newer = (await listRulesetHistory(client, scope, id, call)).filter((version) => version.version_id > base);
-  const savedAt = Date.parse(saved.updated_at ?? '');
-  const ours =
-    newer.find((version) => version.actor_id === actorId && Date.parse(version.updated_at) === savedAt) ??
-    newer.find((version) => version.actor_id === actorId);
-  if (!ours) return { status: 'unconfirmed', why: 'this change isn’t in its history yet' };
-  const between = newer.filter((version) => version.version_id < ours.version_id);
-  if (between.length === 0) return { status: 'clear' };
-  const theirs = await getRulesetVersionBypass(client, scope, id, between[0]!.version_id, call);
+  const lists = new Map<number, Promise<BypassActor[] | undefined>>();
+  const listAt = (versionId: number) => {
+    let list = lists.get(versionId);
+    if (!list) {
+      list = getRulesetVersionBypass(client, scope, id, versionId, call);
+      lists.set(versionId, list);
+    }
+    return list;
+  };
+  const found = await findOwnVersion(client, scope, id, base, written, actorId, savedAt, listAt, call);
+  if ('why' in found) return { status: 'unconfirmed', why: found.why };
+  // Newest first, so the first is the version this app's write replaced.
+  const [replaced] = found.newer.filter((version) => version.version_id < found.ours.version_id);
+  if (!replaced) return { status: 'clear' };
+  const theirs = await listAt(replaced.version_id);
   if (!theirs) return { status: 'unconfirmed', why: 'another change landed at the same moment and its bypass list isn’t visible' };
   const change = bypassChange(read, theirs);
-  return change.removed.length > 0 || change.added.length > 0 ? { status: 'changed', change } : { status: 'clear' };
+  // Only a change to Copilot cloud agent's own entry that this write replaced, not the same change made twice.
+  const copilotChanged =
+    !sameList(read.filter(isCopilot), theirs.filter(isCopilot)) && !sameList(theirs.filter(isCopilot), written.filter(isCopilot));
+  if (change.removed.length === 0 && change.added.length === 0 && !copilotChanged) return { status: 'clear' };
+  return { status: 'changed', change, copilotChanged };
 }
+
+const sentence = (note: string, index: number) => (index === 0 ? note : note.charAt(0).toUpperCase() + note.slice(1));
+const describeActor = (actor: BypassActor) => (actor.actor_id === null ? actor.actor_type : `${actor.actor_type} ${actor.actor_id}`);
+const them = (count: number) => (count === 1 ? 'it' : 'them');
 
 /**
  * Adds or removes Copilot cloud agent on one ruleset. GitHub replaces the whole bypass list on every write and has no
  * conditional write, so this checks the ruleset's history instead: it notes the newest version, reads the list, and
- * writes, back to back on turns taken together. Then any version saved between the one it read and its own write came
- * from someone else at the same moment and was undone by this write, so it writes again with their change kept, such
- * as a team they removed. A write stopped by a rate limit starts over from a fresh read instead of being resent.
+ * writes, back to back on turns taken together. Any version saved between the one it read and its own write came from
+ * someone else at the same moment, and this write undid it. Writing again could undo a newer change in turn, so
+ * nothing is written back: the ruleset is reported for review, naming what was undone. A write stopped by a rate limit
+ * starts over from a fresh read instead of being resent, and Stop is checked right before writing. Once a write has
+ * landed, stopping the run still reports it.
  */
 async function changeRuleset(
   client: GitHubClient,
@@ -190,6 +252,7 @@ async function changeRuleset(
 ): Promise<RulesetOutcome> {
   const name = summary.name || `ruleset ${summary.id}`;
   const done = enabled ? 'added' : 'removed';
+  const stop = call.waitSignal ?? call.signal;
   const hidden: RulesetOutcome = {
     name,
     result: 'failed',
@@ -213,46 +276,69 @@ async function changeRuleset(
     return { name, result: 'failed', reason: describeError(error) };
   }
 
-  let keep: BypassChange | undefined;
-  for (let attempt = 0; ; attempt += 1) {
-    await client.reserve(['GET', 'GET', 'PUT'], call.waitSignal ?? call.signal);
-    let base: number;
-    let actors: BypassActor[] | undefined;
+  /** After a write that may have landed: says what the list holds now, and never writes it again blindly. */
+  const readBack = async (reason: string): Promise<RulesetOutcome> => {
+    let now: string | undefined;
     try {
+      const current = (await getRuleset(client, scope, summary.id, call)).bypass_actors;
+      if (current) now = `${COPILOT_CLOUD_AGENT} ${current.some(isCopilot) ? 'is' : 'isn’t'} on its bypass list now`;
+    } catch {
+      // Reported without the list's current state.
+    }
+    return { name, result: 'unconfirmed', reason: `${reason}, and ${now ?? 'its bypass list couldn’t be read back'}` };
+  };
+
+  const reported = (check: Interleaving): RulesetOutcome => {
+    if (check.status === 'clear') return { name, result: done };
+    const notes: string[] = [];
+    if (check.status === 'unconfirmed') {
+      notes.push(`${check.why}, so whether anyone else changed the list at the same moment couldn’t be confirmed.`);
+    } else {
+      const { removed, added } = check.change;
+      if (removed.length > 0) {
+        notes.push(`someone else removed ${listFormat.format(removed.map(describeActor))} at the same moment, and this save put ${them(removed.length)} back.`);
+      }
+      if (added.length > 0) {
+        notes.push(`someone else added ${listFormat.format(added.map(describeActor))} at the same moment, and this save replaced ${them(added.length)}.`);
+      }
+      if (check.copilotChanged) {
+        notes.push(`someone else changed ${COPILOT_CLOUD_AGENT}’s own entry at the same moment, and this save replaced their change.`);
+      }
+    }
+    notes.push('check its bypass list and history.');
+    return { name, result: done, note: notes.map(sentence).join(' '), needsReview: true };
+  };
+
+  for (let attempt = 0; ; attempt += 1) {
+    let base: number;
+    let read: BypassActor[] | undefined;
+    try {
+      throwIfStopped(stop);
+      await client.reserve(['GET', 'GET', 'PUT'], stop);
       // History first: a write landing between these two reads can only look like a conflict, never hide one.
       base = (await listRulesetHistory(client, scope, summary.id, { ...call, reserved: true }))[0]?.version_id ?? 0;
-      actors = (await getRuleset(client, scope, summary.id, { ...call, reserved: true })).bypass_actors;
+      read = (await getRuleset(client, scope, summary.id, { ...call, reserved: true })).bypass_actors;
     } catch (error) {
       if (isAbortError(error)) throw error;
       if (await waitAfterRateLimit(error, attempt, call)) continue;
       return { name, result: 'failed', reason: `${describeError(error)} The bypass list wasn’t changed.` };
     }
-    if (!actors) return hidden;
-    if (!keep) {
-      const settled = decide(actors);
-      if (settled) return settled;
-    }
-    const next = nextBypassList(actors, enabled, keep);
-    if (keep && sameList(next, actors)) return { name, result: done, note: KEPT_NOTE };
+    if (!read) return hidden;
+    const settled = decide(read);
+    if (settled) return settled;
+    const next = nextBypassList(read, enabled);
 
+    // Stopping before this write leaves the ruleset as it was.
+    throwIfStopped(stop);
     let saved: Ruleset;
     try {
       saved = await setRulesetBypassActors(client, scope, summary.id, next, { ...call, reserved: true });
     } catch (error) {
-      if (isAbortError(error)) throw error;
+      // A cancelled request may still have reached GitHub.
+      if (isAbortError(error)) return readBack('the run was stopped while saving');
       // GitHub refused the write, so nothing changed: read again rather than resend this list.
       if (await waitAfterRateLimit(error, attempt, call)) continue;
-      if (isOutcomeUncertain(error)) {
-        // The write may have landed. Read the list back to report it; never write it again blindly.
-        try {
-          const current = (await getRuleset(client, scope, summary.id, call)).bypass_actors;
-          if (current && current.some(isCopilot) === enabled) {
-            return { name, result: done, note: 'the connection dropped while saving, so whether anyone else changed the list at the same moment couldn’t be confirmed.' };
-          }
-        } catch (readError) {
-          if (isAbortError(readError)) throw readError;
-        }
-      }
+      if (isOutcomeUncertain(error)) return readBack('the connection dropped while saving');
       return { name, result: 'failed', reason: describeError(error) };
     }
     if (saved.bypass_actors && saved.bypass_actors.some(isCopilot) !== enabled) {
@@ -261,19 +347,15 @@ async function changeRuleset(
 
     let check: Interleaving;
     try {
-      check = await interleaving(client, scope, summary.id, base, actors, actorId, saved, call);
+      const savedAt = Date.parse(saved.updated_at ?? '');
+      check = await interleaving(client, scope, summary.id, base, read, saved.bypass_actors ?? next, actorId, savedAt, call);
     } catch (error) {
-      if (isAbortError(error)) throw error;
-      check = { status: 'unconfirmed', why: `its history couldn’t be read (${describeError(error)})` };
+      const why = isAbortError(error)
+        ? 'the run was stopped before this change was checked against its history'
+        : `its history couldn’t be read (${describeError(error)})`;
+      check = { status: 'unconfirmed', why };
     }
-    if (check.status === 'clear') return { name, result: done, ...(keep ? { note: KEPT_NOTE } : {}) };
-    if (check.status === 'unconfirmed') {
-      return { name, result: done, note: `${check.why}, so whether anyone else changed the list at the same moment couldn’t be confirmed. Check its history.` };
-    }
-    if (attempt + 1 >= MAX_RULESET_ATTEMPTS) {
-      return { name, result: 'failed', reason: 'others kept changing its bypass list at the same moment. Check its history in the settings.' };
-    }
-    keep = combine(keep, check.change);
+    return reported(check);
   }
 }
 
@@ -286,9 +368,13 @@ const waitAfterRateLimit = (error: unknown, attempt: number, call: CallOptions) 
 
 const listFormat = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' });
 const quoted = (outcomes: readonly RulesetOutcome[]) => listFormat.format(outcomes.map((outcome) => `“${outcome.name}”`));
+const changedSomething = (outcome: RulesetOutcome) =>
+  outcome.result === 'added' || outcome.result === 'removed' || outcome.result === 'unconfirmed';
 
 export interface CopilotBypassResult {
   failed: boolean;
+  /** A change landed but couldn't be confirmed, undid someone else's change at the same moment, or was cut short. */
+  needsReview?: boolean;
   detail: string;
 }
 
@@ -321,6 +407,7 @@ export async function setCopilotBypass(
   const outcomes: RulesetOutcome[] = [];
   let organizationSkipped = 0;
   let enterpriseSkipped = 0;
+  let stopped = false;
   // Organization and enterprise rulesets cover many repositories, so each one changes once per run.
   const shared = (key: string, scope: RulesetScope, summary: RulesetSummary) => {
     let pending = options.sharedUpdates.get(key);
@@ -331,34 +418,50 @@ export async function setCopilotBypass(
     return pending;
   };
   for (const summary of summaries) {
+    // Nothing starts after Stop. Once a ruleset here has changed, the result still reports it.
+    if ((call.waitSignal ?? call.signal)?.aborted) {
+      if (!outcomes.some(changedSomething)) throwIfStopped(call.waitSignal ?? call.signal);
+      stopped = true;
+      break;
+    }
     const sourceType = sourceTypeOf(summary);
+    let change: Promise<RulesetOutcome> | undefined;
     if (sourceType === 'Repository') {
-      outcomes.push(await changeRuleset(client, { kind: 'repository', owner, repo: repo.name }, summary, enabled, call, options.actorId));
+      change = changeRuleset(client, { kind: 'repository', owner, repo: repo.name }, summary, enabled, call, options.actorId);
     } else if (sourceType === 'Organization') {
       if (options.includeOrganization) {
-        outcomes.push(
-          await shared(`organization:${summary.id}`, { kind: 'organization', org: summary.source || owner }, summary),
-        );
+        change = shared(`organization:${summary.id}`, { kind: 'organization', org: summary.source || owner }, summary);
       } else {
         organizationSkipped += 1;
       }
     } else if (options.includeEnterprise && summary.source) {
-      outcomes.push(await shared(`enterprise:${summary.id}`, { kind: 'enterprise', enterprise: summary.source }, summary));
+      change = shared(`enterprise:${summary.id}`, { kind: 'enterprise', enterprise: summary.source }, summary);
     } else {
       enterpriseSkipped += 1;
+    }
+    if (!change) continue;
+    try {
+      outcomes.push(await change);
+    } catch (error) {
+      // A ruleset stopped before its write is unchanged; once one here has changed, the result still reports it.
+      if (!isAbortError(error) || !outcomes.some(changedSomething)) throw error;
+      stopped = true;
+      break;
     }
   }
 
   const by = (result: RulesetOutcome['result']) => outcomes.filter((outcome) => outcome.result === result);
   const failed = outcomes.flatMap((outcome) => (outcome.result === 'failed' ? [outcome] : []));
+  const unconfirmed = outcomes.flatMap((outcome) => (outcome.result === 'unconfirmed' ? [outcome] : []));
   const parts: string[] = [];
   if (by('added').length > 0) parts.push(`${COPILOT_CLOUD_AGENT} added to the bypass list of ${quoted(by('added'))}.`);
   if (by('already').length > 0) parts.push(`${COPILOT_CLOUD_AGENT} was already on the bypass list of ${quoted(by('already'))}.`);
   if (by('removed').length > 0) parts.push(`${COPILOT_CLOUD_AGENT} removed from the bypass list of ${quoted(by('removed'))}.`);
-  if (!enabled && by('removed').length === 0 && failed.length === 0) {
+  if (!enabled && by('removed').length === 0 && failed.length === 0 && unconfirmed.length === 0 && !stopped) {
     parts.push(`${COPILOT_CLOUD_AGENT} wasn’t on any bypass list here.`);
   }
   for (const outcome of failed) parts.push(`Couldn’t change “${outcome.name}”: ${outcome.reason}`);
+  for (const outcome of unconfirmed) parts.push(`Couldn’t confirm whether “${outcome.name}” changed: ${outcome.reason}.`);
   for (const outcome of outcomes) {
     if ((outcome.result === 'added' || outcome.result === 'removed') && outcome.note) {
       parts.push(`For “${outcome.name}”, ${outcome.note}`);
@@ -374,5 +477,10 @@ export async function setCopilotBypass(
       `${plural(enterpriseSkipped, 'enterprise ruleset')} also ${enterpriseSkipped === 1 ? 'applies and wasn’t' : 'apply and weren’t'} changed.`,
     );
   }
-  return { failed: failed.length > 0, detail: parts.join(' ') };
+  if (stopped) parts.push('The run was stopped before the remaining rulesets were changed.');
+  const needsReview =
+    stopped ||
+    unconfirmed.length > 0 ||
+    outcomes.some((outcome) => (outcome.result === 'added' || outcome.result === 'removed') && outcome.needsReview);
+  return { failed: failed.length > 0, ...(needsReview ? { needsReview } : {}), detail: parts.join(' ') };
 }

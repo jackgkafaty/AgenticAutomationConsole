@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
-import { captureInstallPrompt, registerServiceWorker } from './state/pwa';
+import { captureInstallPrompt, retireServiceWorker } from './state/pwa';
 import './styles/global.scss';
 
 const root = document.getElementById('root');
@@ -13,7 +13,7 @@ if (window.top !== window.self) {
   root.textContent = 'The Agentic Automation Console only runs in its own window. Open it directly.';
 } else {
   captureInstallPrompt();
-  registerServiceWorker();
+  retireServiceWorker();
   createRoot(root).render(
     <StrictMode>
       <App />

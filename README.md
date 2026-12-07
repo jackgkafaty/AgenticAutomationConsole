@@ -61,9 +61,8 @@ If npm 12 refuses tarballs from your registry's storage host with `EALLOWREMOTE`
 The production build is a progressive web app. Run `npm run local`, open <http://127.0.0.1:4173>, then choose **Install app** in the header (Chrome or Edge) or **File > Add to Dock** (Safari).
 
 - The installed app opens in its own window, with shortcuts for View automations and Create automation.
-- A service worker caches the app shell, so the app opens even when the server is down. Working with GitHub still needs the local server, so keep `npm run local` running.
-- The service worker never intercepts API requests, so tokens and GitHub data are never cached.
-- The dev server (`npm run dev`) doesn't register the service worker, so hot reload is unaffected.
+- The app has no service worker and caches nothing for offline use, so keep the server running while you use it. A service worker stays registered for its address after the server stops, and would answer for whatever app runs on that port next.
+- Earlier builds registered one. Opening a current build unregisters it and deletes its caches.
 
 ## Token permissions
 
