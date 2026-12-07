@@ -302,21 +302,6 @@
   border-bottom: 1px solid var(--cp-border);
 }
 
-// Same tile as the app icon in both themes: near-black with a white prompt.
-.introMark {
-  width: 5rem;
-  height: 5rem;
-  color: #ffffff;
-  background: #1f2328;
-  border-color: var(--cp-border);
-  border-radius: 1.25rem;
-
-  svg {
-    width: 3rem;
-    height: 3rem;
-  }
-}
-
 .introBody {
   display: grid;
   justify-items: center;

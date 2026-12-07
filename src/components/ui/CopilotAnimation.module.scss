@@ -1,0 +1,65 @@
+@use 'sass:list';
+@use 'sass:math';
+@use '../../styles/mixins' as *;
+
+// GitHub's idle loop: the head looks ahead for about 8 seconds, blinks, looks to one side, then the other, and back.
+// Each run of frames starts at a point in the loop and shows one frame per tick of its 30 fps clock; two frames hold for
+// two ticks.
+$frames: 54;
+$duration: 13.483s;
+$tick: 0.24535%;
+
+@function frame-start($frame) {
+  @if $frame == 0 {
+    @return 0%;
+  }
+  @if $frame <= 4 {
+    @return 59.4796% + list.nth((0, 1, 3, 4), $frame) * $tick;
+  }
+  @if $frame <= 19 {
+    @return 64.1784% + ($frame - 5) * $tick;
+  }
+  @if $frame <= 34 {
+    @return 78.7658% + ($frame - 20) * $tick;
+  }
+  @if $frame <= 49 {
+    @return 89.6357% + ($frame - 35) * $tick;
+  }
+  @return 99.0186% + list.nth((0, 1, 3, 4), $frame - 49) * $tick;
+}
+
+@keyframes look-around {
+  @for $frame from 0 to $frames {
+    #{frame-start($frame)} {
+      transform: translateY(math.div(-100% * $frame, $frames));
+    }
+  }
+}
+
+// Shows one 32 by 32 frame of the strip, in the muted text color like GitHub's.
+.holder {
+  display: inline-block;
+  flex: none;
+  overflow: hidden;
+  color: var(--cp-text-muted);
+
+  svg {
+    display: block;
+  }
+}
+
+// The strip is the mask, so the head takes the holder's color in either theme.
+.strip {
+  display: block;
+  width: 100%;
+  height: 100% * $frames;
+  background-color: currentColor;
+  mask-image: var(--copilot-sprite);
+  mask-repeat: no-repeat;
+  mask-size: 100% 100%;
+  animation: look-around $duration steps(1) infinite;
+
+  @include reduced-motion {
+    animation: none;
+  }
+}

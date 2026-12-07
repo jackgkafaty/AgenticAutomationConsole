@@ -1,13 +1,13 @@
 import { AgentIcon, AlertIcon, CheckCircleFillIcon, KeyIcon, ListUnorderedIcon, PlusIcon, RepoIcon, SyncIcon } from '@primer/octicons-react';
 import { useMemo } from 'react';
 import { Button } from '../components/ui/Button';
+import { CopilotAnimation } from '../components/ui/CopilotAnimation';
 import { ProgressBar, Spinner } from '../components/ui/Feedback';
 import { repoEligibility } from '../lib/eligibility';
 import { plural } from '../lib/format';
 import { automationType } from '../lib/inventory';
 import { TOKEN_KIND_LABELS, useSession } from '../state/session';
 import type { AutomationInventory } from '../state/useAutomationInventory';
-import { BrandMark } from './AppHeader';
 import styles from './pages.module.scss';
 
 /** The landing page: what the console does, and what it can see in the organization right now. */
@@ -31,7 +31,7 @@ export function OverviewPage({
   return (
     <div className={styles.overview}>
       <section className={styles.intro} aria-labelledby="overview-title">
-        <BrandMark large className={styles.introMark} />
+        <CopilotAnimation size={112} />
         <div className={styles.introBody}>
           <h1 id="overview-title" className={styles.introTitle}>
             Agentic Automation Console
