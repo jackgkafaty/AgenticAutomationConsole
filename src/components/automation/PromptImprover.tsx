@@ -154,7 +154,11 @@ export function PromptImprover({
             <CopilotAnimation size={64} />
             <p className={styles.improveWorkingTitle}>
               Improving your prompt
-              <span className={styles.improveDots} aria-hidden="true" />
+              <span className={styles.improveDots} aria-hidden="true">
+                <span>.</span>
+                <span>.</span>
+                <span>.</span>
+              </span>
             </p>
             <p className={styles.improveMuted}>This usually takes a few seconds.</p>
           </div>
