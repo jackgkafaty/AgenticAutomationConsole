@@ -100,6 +100,26 @@
   }
 }
 
+// One tool group: a rule above it, a heading a step larger than field labels, and the group's own Select all (or
+// Clear) at the right of the heading. The rule sits on a wrapper because a fieldset draws its legend over its border.
+.toolGroup {
+  position: relative;
+  padding-top: $space-4;
+  border-top: 1px solid var(--cp-border);
+
+  legend {
+    padding-right: 6.5rem;
+    font-size: $text-md;
+    line-height: 1.75rem;
+  }
+}
+
+.toolGroupAction {
+  position: absolute;
+  top: $space-4;
+  right: 0;
+}
+
 .toolLabel {
   display: inline-flex;
   flex-wrap: wrap;

@@ -101,6 +101,9 @@
 .body {
   display: grid;
   flex: 1 1 auto;
+  // Rows keep their natural height and the body scrolls when they don't fit, so a scrolling panel inside it, such as
+  // a preview, never collapses to a sliver.
+  grid-auto-rows: max-content;
   gap: $space-3;
   min-height: 0;
   padding: $space-1 $space-4 $space-4;

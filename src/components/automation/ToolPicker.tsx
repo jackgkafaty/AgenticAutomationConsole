@@ -11,6 +11,33 @@ function unique(values: string[]): string[] {
   return [...new Set(values)];
 }
 
+/** Select all or, once every tool in the group is selected, Clear, at the right of the group's heading. */
+function GroupAction({
+  title,
+  ids,
+  selected,
+  onChange,
+}: {
+  title: string;
+  ids: string[];
+  selected: string[];
+  onChange: (tools: string[]) => void;
+}) {
+  if (ids.length === 0) return null;
+  const allSelected = ids.every((id) => selected.includes(id));
+  return (
+    <Button
+      size="sm"
+      variant="ghost"
+      className={styles.toolGroupAction}
+      aria-label={allSelected ? `Clear ${title} tools` : `Select all ${title} tools`}
+      onClick={() => onChange(allSelected ? selected.filter((id) => !ids.includes(id)) : unique([...selected, ...ids]))}
+    >
+      {allSelected ? 'Clear' : 'Select all'}
+    </Button>
+  );
+}
+
 function McpServerTools({
   server,
   selected,
@@ -25,44 +52,52 @@ function McpServerTools({
   const listed = new Set(server.tools.map((tool) => tool.id));
   const custom = selected.filter((id) => id.startsWith(prefix) && !listed.has(id));
   return (
-    <Fieldset
-      legend={
-        <>
-          {server.name} <span className={styles.optional}>MCP server</span>
-        </>
-      }
-      hint={server.supports_wildcard ? 'This server allows any of its tools. Add the tool names to grant.' : undefined}
-    >
-      {server.tools.length > 0 ? (
-        <div className={styles.toolGrid}>
-          {server.tools.map((tool) => (
-            <Checkbox
-              key={tool.id}
-              checked={selected.includes(tool.id)}
-              label={tool.id.startsWith(prefix) ? tool.id.slice(prefix.length) : tool.id}
-              onChange={(checked) =>
-                onChange(checked ? unique([...selected, tool.id]) : selected.filter((entry) => entry !== tool.id))
+    <div className={styles.toolGroup}>
+      <Fieldset
+        legend={
+          <>
+            {server.name} <span className={styles.optional}>MCP server</span>
+          </>
+        }
+        hint={server.supports_wildcard ? 'This server allows any of its tools. Add the tool names to grant.' : undefined}
+      >
+        <GroupAction
+          title={server.name}
+          ids={unique(server.tools.map((tool) => tool.id))}
+          selected={selected}
+          onChange={onChange}
+        />
+        {server.tools.length > 0 ? (
+          <div className={styles.toolGrid}>
+            {server.tools.map((tool) => (
+              <Checkbox
+                key={tool.id}
+                checked={selected.includes(tool.id)}
+                label={tool.id.startsWith(prefix) ? tool.id.slice(prefix.length) : tool.id}
+                onChange={(checked) =>
+                  onChange(checked ? unique([...selected, tool.id]) : selected.filter((entry) => entry !== tool.id))
+                }
+              />
+            ))}
+          </div>
+        ) : null}
+        {server.supports_wildcard ? (
+          <>
+            <label className="visually-hidden" htmlFor={inputId}>
+              Tool names from {server.name}
+            </label>
+            <ChipInput
+              id={inputId}
+              values={custom.map((id) => id.slice(prefix.length))}
+              placeholder="tool_name, then press Enter"
+              onChange={(names) =>
+                onChange([...selected.filter((id) => !custom.includes(id)), ...names.map((name) => `${prefix}${name}`)])
               }
             />
-          ))}
-        </div>
-      ) : null}
-      {server.supports_wildcard ? (
-        <>
-          <label className="visually-hidden" htmlFor={inputId}>
-            Tool names from {server.name}
-          </label>
-          <ChipInput
-            id={inputId}
-            values={custom.map((id) => id.slice(prefix.length))}
-            placeholder="tool_name, then press Enter"
-            onChange={(names) =>
-              onChange([...selected.filter((id) => !custom.includes(id)), ...names.map((name) => `${prefix}${name}`)])
-            }
-          />
-        </>
-      ) : null}
-    </Fieldset>
+          </>
+        ) : null}
+      </Fieldset>
+    </div>
   );
 }
 
@@ -130,25 +165,33 @@ export function ToolPicker({
       </div>
 
       {catalog.tool_groups.map((group) => (
-        <Fieldset key={group.id || group.title} legend={group.title}>
-          <div className={styles.toolGrid}>
-            {group.tools.map((tool) => (
-              <Checkbox
-                key={tool.id}
-                checked={selected.includes(tool.id)}
-                onChange={(on) => toggle(tool.id, on)}
-                description={tool.description}
-                label={
-                  <span className={styles.toolLabel}>
-                    {tool.title}
-                    {tool.scope === 'write' ? <Badge tone="warning">Can write</Badge> : null}
-                    {tool.scope === 'read' ? <Badge>Read only</Badge> : null}
-                  </span>
-                }
-              />
-            ))}
-          </div>
-        </Fieldset>
+        <div key={group.id || group.title} className={styles.toolGroup}>
+          <Fieldset legend={group.title}>
+            <GroupAction
+              title={group.title}
+              ids={unique(group.tools.map((tool) => tool.id))}
+              selected={selected}
+              onChange={onChange}
+            />
+            <div className={styles.toolGrid}>
+              {group.tools.map((tool) => (
+                <Checkbox
+                  key={tool.id}
+                  checked={selected.includes(tool.id)}
+                  onChange={(on) => toggle(tool.id, on)}
+                  description={tool.description}
+                  label={
+                    <span className={styles.toolLabel}>
+                      {tool.title}
+                      {tool.scope === 'write' ? <Badge tone="warning">Can write</Badge> : null}
+                      {tool.scope === 'read' ? <Badge>Read only</Badge> : null}
+                    </span>
+                  }
+                />
+              ))}
+            </div>
+          </Fieldset>
+        </div>
       ))}
 
       {catalog.mcp_servers.map((server) => (
