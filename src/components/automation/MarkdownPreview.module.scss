@@ -1,7 +1,7 @@
 @use '../../styles/mixins' as *;
 
 // Rendered Markdown, styled as GitHub renders it in comments and descriptions, with the same Primer colors the app
-// uses. The prompt editor draws its Markdown on the same scale, so Write and Preview match.
+// uses. The prompt editor draws its Markdown on the same scale.
 .markdown {
   max-width: 75ch;
   line-height: 1.5;
@@ -162,8 +162,4 @@
       accent-color: var(--cp-accent);
     }
   }
-}
-
-.wide {
-  max-width: none;
 }

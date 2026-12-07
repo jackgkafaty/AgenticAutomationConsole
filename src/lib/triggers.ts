@@ -1,3 +1,4 @@
+import type { TriggerChoice } from '../api/copilot';
 import type { TriggerConfig, TriggerDefinition, TriggerField, TriggerValue } from '../api/types';
 
 export const SCHEDULE_TRIGGER = 'interval';
@@ -41,6 +42,33 @@ export function isPermissionField(fieldId: string): boolean {
 /** Scheduled runs always act on the whole repository and aren't started by events. */
 export function supportsTriggerPermissions(triggerId: string): boolean {
   return triggerId !== SCHEDULE_TRIGGER;
+}
+
+/**
+ * The automation's event triggers as Improve prompt reads them: each with its title and what its runs can change. A
+ * trigger without an explicit repository-wide scope is limited to the item that started the run, GitHub's default.
+ */
+export function writeScopeChoices(
+  triggers: Record<string, TriggerConfig>,
+  definitions: readonly TriggerDefinition[] | null,
+): TriggerChoice[] {
+  return Object.entries(triggers)
+    .filter(([id]) => supportsTriggerPermissions(id))
+    .map(([id, config]) => ({
+      id,
+      title: definitions?.find((definition) => definition.id === id)?.title ?? id,
+      writeScope: config[WRITE_SCOPE_FIELD] === 'repository' ? 'repository' : 'trigger',
+    }));
+}
+
+/** The triggers, with the given event triggers' runs allowed to change anything in the repository. */
+export function withRepositoryWrites(triggers: Record<string, TriggerConfig>, ids: readonly string[]): Record<string, TriggerConfig> {
+  const next = { ...triggers };
+  for (const id of ids) {
+    const config = next[id];
+    if (config && supportsTriggerPermissions(id)) next[id] = { ...config, [WRITE_SCOPE_FIELD]: 'repository' };
+  }
+  return next;
 }
 
 export function isEmptyValue(value: TriggerValue | undefined): boolean {

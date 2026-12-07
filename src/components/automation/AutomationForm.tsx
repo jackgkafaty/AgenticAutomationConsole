@@ -6,6 +6,7 @@ import styles from './AutomationForm.module.scss';
 import type { ModelCatalog } from '../../state/modelCatalog';
 import type { RepoCapabilities } from './hooks';
 import { ModelNotices, ModelPicker } from './ModelFields';
+import { withRepositoryWrites, writeScopeChoices } from '../../lib/triggers';
 import { PromptImprover } from './PromptImprover';
 import { PromptInput } from './PromptInput';
 import { ToolPicker } from './ToolPicker';
@@ -185,7 +186,14 @@ export function AutomationForm({
                     name={draft.name}
                     catalog={capabilities.status === 'ready' ? capabilities.tools : null}
                     selectedTools={draft.tools}
-                    onApply={({ prompt, tools }) => update({ prompt, tools: [...new Set([...draft.tools, ...tools])] })}
+                    triggers={writeScopeChoices(draft.triggers, capabilities.triggers)}
+                    onApply={({ prompt, tools, widenTriggers }) =>
+                      update({
+                        prompt,
+                        tools: [...new Set([...draft.tools, ...tools])],
+                        triggers: withRepositoryWrites(draft.triggers, widenTriggers),
+                      })
+                    }
                   />
                 </>
               }

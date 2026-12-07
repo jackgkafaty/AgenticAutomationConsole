@@ -19,6 +19,7 @@ describe('parseImproveInput', () => {
       prompt: 'Label stale pull requests',
       name: 'Stale sweep',
       tools: [],
+      triggers: [],
     });
     expect(parseImproveInput({ prompt: '   ' })).toMatchObject({ ok: false });
     expect(parseImproveInput({ prompt: 'x'.repeat(PROMPT_LIMIT + 1) })).toMatchObject({ ok: false });
@@ -64,6 +65,29 @@ describe('parseImproveInput', () => {
   });
 });
 
+describe('parseImproveInput triggers', () => {
+  it('keeps each event trigger once, treating anything but repository-wide writes as limited to the trigger', () => {
+    const input = parseImproveInput({
+      prompt: 'Fix code scanning alerts and merge the fixes into main',
+      triggers: [
+        { id: 'code_scanning_alert', title: 'Code scanning alert' },
+        { id: 'code_scanning_alert', title: 'Listed twice', writeScope: 'repository' },
+        { id: 'Dependabot alert', title: 'Not a trigger ID' },
+        { id: 'dependabot_alert', title: 'Dependabot alert', writeScope: 'repository' },
+      ],
+    });
+
+    expect(input).toMatchObject({
+      ok: true,
+      triggers: [
+        { id: 'code_scanning_alert', title: 'Code scanning alert', writeScope: 'trigger' },
+        { id: 'dependabot_alert', title: 'Dependabot alert', writeScope: 'repository' },
+      ],
+    });
+    expect(parseImproveInput({ prompt: 'Fix them', triggers: 'code_scanning_alert' })).toMatchObject({ ok: false });
+  });
+});
+
 describe('readReply', () => {
   const tools: ToolInput[] = [
     { id: 'github/search_pull_requests', title: 'Search pull requests', group: 'Pull Requests', description: '', enabled: false },
@@ -86,6 +110,42 @@ describe('readReply', () => {
       prompt: '# Goal\n\nLabel stale pull requests.',
       suggestedTools: [{ id: 'github/search_pull_requests', reason: 'Finds open pull requests older than 30 days.' }],
     });
+  });
+
+  it('adds the tools a chosen or enabled tool can’t work without, such as pushing the branch for a pull request', () => {
+    const repository: ToolInput[] = [
+      { id: 'create_pull_request', title: 'Create PR', group: 'Pull Requests', description: '', enabled: false },
+      { id: 'report_progress', title: 'Commit and push changes', group: 'Repos', description: '', enabled: false },
+      { id: 'github/merge_pull_request', title: 'Merge PR', group: 'Pull Requests', description: '', enabled: true },
+      { id: 'github/pull_request_read', title: 'Read PR', group: 'Pull Requests', description: '', enabled: true },
+      {
+        id: 'github/update_pull_request_draft_state',
+        title: 'Update PR draft state',
+        group: 'Pull Requests',
+        description: '',
+        enabled: false,
+      },
+    ];
+    const reply = JSON.stringify({ prompt: 'Open a pull request with the fixes.', enableTools: [{ id: 'create_pull_request', reason: 'Opens the pull request.' }] });
+
+    expect(readReply(reply, repository).suggestedTools.map((tool) => tool.id)).toEqual([
+      'create_pull_request',
+      'github/update_pull_request_draft_state',
+      'report_progress',
+    ]);
+  });
+
+  it('suggests repository-wide writes only when Copilot says so and a trigger is still limited', () => {
+    const triggers = [
+      { id: 'code_scanning_alert', title: 'Code scanning alert', writeScope: 'trigger' as const },
+      { id: 'dependabot_alert', title: 'Dependabot alert', writeScope: 'repository' as const },
+    ];
+    const reply = (needed: boolean) =>
+      JSON.stringify({ prompt: 'Merge the fixes into main.', enableTools: [], repositoryWrites: { needed, reason: ' Merges into\nmain. ' } });
+
+    expect(readReply(reply(true), tools, triggers).writeScope).toEqual({ triggers: ['code_scanning_alert'], reason: 'Merges into main.' });
+    expect(readReply(reply(false), tools, triggers).writeScope).toBeUndefined();
+    expect(readReply(reply(true), tools, [triggers[1]]).writeScope).toBeUndefined();
   });
 
   it('refuses a reply that isn’t JSON or has no prompt', () => {

@@ -1,7 +1,7 @@
 import { CopilotIcon, CreditCardIcon, ShieldCheckIcon } from '@primer/octicons-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { isAbortError } from '../../api/client';
-import { type ImprovedPrompt, improvePrompt, type ToolChoice } from '../../api/copilot';
+import { type ImprovedPrompt, improvePrompt, type ToolChoice, type TriggerChoice } from '../../api/copilot';
 import { describeError } from '../../api/errors';
 import type { ToolCatalog } from '../../api/types';
 import { PROMPT_LIMIT } from '../../lib/draft';
@@ -22,6 +22,8 @@ type Step =
   | { kind: 'done'; result: ImprovedPrompt; choices: ToolChoice[] | null }
   | { kind: 'failed'; message: string };
 
+const listFormat = new Intl.ListFormat('en', { type: 'conjunction' });
+
 function creditsUsed(result: ImprovedPrompt): string {
   const model = result.model ? ` · ${result.model}` : '';
   if (result.aiCredits === undefined) return `AI credits used weren’t reported${model}`;
@@ -34,15 +36,16 @@ function creditsUsed(result: ImprovedPrompt): string {
 
 /**
  * The Copilot head at the right of the prompt box. It opens a dialog that asks Copilot, with the signed-in token, to
- * rewrite the prompt so the cloud agent can follow it reliably, and to name the tools the rewrite needs that the
- * automation doesn't have yet. Nothing changes until the person replaces the prompt; the tools they keep checked are
- * added then, and tools already selected are never removed.
+ * rewrite the prompt so the cloud agent can follow it reliably, and to name the permissions the rewrite needs that the
+ * automation doesn't have yet: tools, and whether runs started by events may change anything in the repository. Nothing
+ * changes until the person replaces the prompt; the permissions they keep checked are added then, and none is removed.
  */
 export function PromptImprover({
   prompt,
   name,
   catalog,
   selectedTools,
+  triggers,
   onApply,
 }: {
   prompt: string;
@@ -50,13 +53,16 @@ export function PromptImprover({
   /** The tools GitHub lists for the automation, or null while they load or when they couldn't. */
   catalog: ToolCatalog | null;
   selectedTools: string[];
-  onApply: (change: { prompt: string; tools: string[] }) => void;
+  /** The automation's event triggers and what their runs can change. */
+  triggers: TriggerChoice[];
+  onApply: (change: { prompt: string; tools: string[]; widenTriggers: string[] }) => void;
 }) {
   const { session } = useSession();
   const toolsHeading = useId();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: 'ready' });
   const [adding, setAdding] = useState<string[]>([]);
+  const [widen, setWiden] = useState(false);
   const run = useRef<AbortController | null>(null);
 
   // Leaving the page stops a request still waiting for Copilot.
@@ -76,10 +82,11 @@ export function PromptImprover({
     setStep({ kind: 'working' });
     const choices = catalog ? toolChoices(catalog, selectedTools) : null;
     try {
-      const result = await improvePrompt(session.client, { prompt, name, tools: choices ?? [] }, controller.signal);
+      const result = await improvePrompt(session.client, { prompt, name, tools: choices ?? [], triggers }, controller.signal);
       if (run.current !== controller) return;
       setStep({ kind: 'done', result, choices });
       setAdding(result.suggestedTools.map((tool) => tool.id).filter((id) => !selectedTools.includes(id)));
+      setWiden(Boolean(result.writeScope));
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted || run.current !== controller) return;
       setStep({ kind: 'failed', message: describeError(error) });
@@ -93,6 +100,9 @@ export function PromptImprover({
   const working = step.kind === 'working';
   const suggestions =
     step.kind === 'done' ? step.result.suggestedTools.filter((tool) => !selectedTools.includes(tool.id)) : [];
+  const scope = step.kind === 'done' ? step.result.writeScope : undefined;
+  const scopeTitles = (scope?.triggers ?? []).map((id) => triggers.find((trigger) => trigger.id === id)?.title ?? id);
+  const permissionCount = adding.length + (scope && widen ? 1 : 0);
   const toggle = (id: string, on: boolean) =>
     setAdding((current) => (on ? [...current.filter((entry) => entry !== id), id] : current.filter((entry) => entry !== id)));
 
@@ -127,11 +137,13 @@ export function PromptImprover({
               <Button
                 variant="primary"
                 onClick={() => {
-                  onApply({ prompt: step.result.prompt, tools: adding });
+                  onApply({ prompt: step.result.prompt, tools: adding, widenTriggers: scope && widen ? scope.triggers : [] });
                   close();
                 }}
               >
-                {adding.length > 0 ? `Replace prompt and add ${adding.length} ${adding.length === 1 ? 'tool' : 'tools'}` : 'Replace prompt'}
+                {permissionCount > 0
+                  ? `Replace prompt and add ${permissionCount} ${permissionCount === 1 ? 'permission' : 'permissions'}`
+                  : 'Replace prompt'}
               </Button>
             </>
           ) : (
@@ -173,14 +185,27 @@ export function PromptImprover({
                 {PROMPT_LIMIT.toLocaleString()}-character limit. Shorten it after replacing.
               </Callout>
             ) : null}
-            {suggestions.length > 0 ? (
+            {suggestions.length > 0 || scope ? (
               <section className={styles.improveTools} aria-labelledby={toolsHeading}>
                 <div>
                   <h3 id={toolsHeading} className={styles.improveToolsTitle}>
                     Suggested permissions
                   </h3>
-                  <p className={styles.improveMuted}>The agent needs these tools to follow the new prompt.</p>
+                  <p className={styles.improveMuted}>The agent needs these to follow the new prompt.</p>
                 </div>
+                {scope ? (
+                  <Checkbox
+                    checked={widen}
+                    onChange={setWiden}
+                    description={`${scope.reason} Right now, runs started by ${listFormat.format(scopeTitles.map((title) => `“${title}”`))} can change only the item that started them.`.trim()}
+                    label={
+                      <span className={styles.toolLabel}>
+                        Change anything in this repository
+                        <Badge tone="warning">Can write</Badge>
+                      </span>
+                    }
+                  />
+                ) : null}
                 {suggestions.map((suggestion) => {
                   const tool = step.choices?.find((choice) => choice.id === suggestion.id);
                   return (
