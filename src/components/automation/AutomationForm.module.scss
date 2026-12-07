@@ -357,6 +357,68 @@
   font-weight: 600;
 }
 
+// The ellipsis after "Improving your prompt": three dots in the text's color that hop in turn while Copilot works,
+// one after another like a wave. They rest in the middle, so with reduced motion they read as a plain ellipsis.
+.improveDots {
+  --dot: radial-gradient(farthest-side, currentColor 90%, transparent);
+
+  display: inline-block;
+  width: 1.5em;
+  height: 0.9em;
+  margin-left: 0.2em;
+  vertical-align: -0.2em;
+  background: var(--dot), var(--dot), var(--dot);
+  background-repeat: no-repeat;
+  background-position:
+    0 50%,
+    50% 50%,
+    100% 50%;
+  background-size: 0.3em 0.3em;
+  animation: dots-hop 1s linear infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@keyframes dots-hop {
+  0%,
+  100% {
+    background-position:
+      0 50%,
+      50% 50%,
+      100% 50%;
+  }
+
+  20% {
+    background-position:
+      0 0,
+      50% 50%,
+      100% 50%;
+  }
+
+  40% {
+    background-position:
+      0 100%,
+      50% 0,
+      100% 50%;
+  }
+
+  60% {
+    background-position:
+      0 50%,
+      50% 100%,
+      100% 0;
+  }
+
+  80% {
+    background-position:
+      0 50%,
+      50% 50%,
+      100% 100%;
+  }
+}
+
 // Copilot's version as the agent will read it, on a soft panel that scrolls on its own so the actions stay in view.
 .improvePreview {
   max-height: 22rem;

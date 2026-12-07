@@ -152,7 +152,10 @@ export function PromptImprover({
         {working ? (
           <div className={styles.improveWorking} role="status">
             <CopilotAnimation size={64} />
-            <p className={styles.improveWorkingTitle}>Improving your prompt…</p>
+            <p className={styles.improveWorkingTitle}>
+              Improving your prompt
+              <span className={styles.improveDots} aria-hidden="true" />
+            </p>
             <p className={styles.improveMuted}>This usually takes a few seconds.</p>
           </div>
         ) : step.kind === 'done' ? (
