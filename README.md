@@ -7,11 +7,12 @@ A local web app for viewing, creating, editing, running, and deleting GitHub Cop
 - **Overview:** The landing page introduces the app and shows what the token can see: repositories (with loading progress), how many are eligible, and your automations.
 - **View automations:** One list of the organization's agent automations from GitHub's automation API: your own in one request, plus shared ones from others when you check every repository. From any row, edit the automation (only changed fields are sent), run it with optional context, or delete it. Select rows to run or delete many at once after a review grouped by name; deleting needs the organization name typed in.
 - **Create automation:** Start from **New automation** on the list. Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar. The model picker offers the Copilot cloud agent models the organization's model policy enables, and grays out the ones it disables.
+- **Improve prompt with GitHub Copilot:** The Copilot head at the right of the prompt box, in Create and Edit, asks GitHub Copilot through the [Copilot SDK](https://github.com/microsoft/copilot-sdk) to rewrite the prompt so the cloud agent can follow it reliably. You review the result before it replaces anything. Each improvement consumes AI credits from your Copilot plan, and needs a token Copilot accepts: an OAuth token, such as the one `gh auth token` prints, or a fine-grained token owned by your account with the **Copilot Requests** permission. Classic tokens can't use it.
 - **Repositories:** In the Agent Automation sidebar. Every repository the token can see, with its visibility, your access, its branch protection (checked for every repository in the background after sign-in), and whether it can hold automations. **Export CSV** downloads the filtered list.
 
 The tab bar shows repository loading, branch protection, and repository-check progress from every page, and the sidebar collapses to an icon rail. An educational-content notice stays at the bottom of every page until you close it, and comes back each time you sign in.
 
-All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview.
+All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview. Prompt improvement is the one feature that uses Copilot instead, through the app's local server.
 
 ## Documentation
 
@@ -54,7 +55,7 @@ Open <http://127.0.0.1:5173>, enter the organization name or URL, then a token.
 | `npm run lint` / `npm run typecheck` | Runs ESLint and TypeScript checks |
 | `npm run icons` | Regenerates the PWA icons from the brand mark |
 
-If npm 12 refuses tarballs from your registry's storage host with `EALLOWREMOTE`, run `npm install --allow-remote=all` for that install.
+If npm 12 refuses tarballs from your registry's storage host with `EALLOWREMOTE`, run `npm install --allow-remote=all` for that install. `npm install` also brings the Copilot SDK's runtime for your platform, about 200 MB, which the local server uses only when you improve a prompt.
 
 ## Install it as an app
 

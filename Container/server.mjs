@@ -1,7 +1,8 @@
 // The production server, used by the container and by `npm run prod`. It serves the app's build from dist/ and mounts
-// the app's own GitHub proxy and security policy (server/githubProxy.ts and server/contentSecurityPolicy.ts, loaded as
-// TypeScript by Node), so it behaves like `vite preview` without Vite or any other npm package at run time. It sits in
-// Container/ next to server/ and dist/ in the repository and in the image alike.
+// the app's own GitHub proxy, Copilot prompt improvement, and security policy (server/githubProxy.ts,
+// server/copilotPrompt.ts, and server/contentSecurityPolicy.ts, loaded as TypeScript by Node), so it behaves like
+// `vite preview` without Vite. The only npm package it uses at run time is the Copilot SDK, loaded when a prompt is
+// improved. It sits in Container/ next to server/ and dist/ in the repository and in the image alike.
 //
 //   node Container/server.mjs [--host 127.0.0.1] [--port 4173]
 //
@@ -19,6 +20,7 @@ if (!process.features.typescript) {
 }
 const { buildContentSecurityPolicy } = await import('../server/contentSecurityPolicy.ts');
 const { API_PREFIX, createGitHubProxy } = await import('../server/githubProxy.ts');
+const { COPILOT_PREFIX, createPromptImprover } = await import('../server/copilotPrompt.ts');
 
 const { values: options } = parseArgs({
   options: { host: { type: 'string', default: '127.0.0.1' }, port: { type: 'string', default: '4173' } },
@@ -53,6 +55,7 @@ const TYPES = {
 };
 
 const proxy = createGitHubProxy();
+const improvePrompt = createPromptImprover();
 
 // Like Vite's host check: only localhost names and IP addresses, so a rebinding DNS name can't reach the app.
 function allowedHost(host) {
@@ -112,6 +115,10 @@ const server = createServer(async (request, response) => {
   const url = request.url ?? '/';
   if (url === API_PREFIX || url.startsWith(`${API_PREFIX}/`) || url.startsWith(`${API_PREFIX}?`)) {
     await proxy(request, response);
+    return;
+  }
+  if (url === COPILOT_PREFIX || url.startsWith(`${COPILOT_PREFIX}/`) || url.startsWith(`${COPILOT_PREFIX}?`)) {
+    await improvePrompt(request, response);
     return;
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {

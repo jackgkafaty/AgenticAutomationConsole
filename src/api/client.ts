@@ -1,5 +1,7 @@
 /** Same-origin path served by the loopback API companion (see server/githubProxy.ts). */
 export const API_BASE = '/api/github';
+/** Same-origin path where the companion asks Copilot for help (see server/copilotPrompt.ts). */
+const COPILOT_BASE = '/api/copilot';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 export type QueryValue = string | number | boolean | undefined;
@@ -238,6 +240,38 @@ export class GitHubClient {
    */
   async reserve(methods: readonly HttpMethod[], signal?: AbortSignal): Promise<void> {
     for (const method of methods) await this.#throttle(method, signal);
+  }
+
+  /**
+   * Asks Copilot for something through the local companion, with this token. It isn't a GitHub REST request, so it
+   * isn't paced or counted against the REST rate limit; Copilot charges AI credits instead.
+   */
+  async copilot<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+    let response: Response;
+    let text: string;
+    try {
+      response = await fetch(`${COPILOT_BASE}${path}`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${this.#token}`,
+          'Content-Type': 'application/json',
+          'X-Automation-Console': '1',
+        },
+        body: JSON.stringify(body),
+        signal,
+        cache: 'no-store',
+        credentials: 'same-origin',
+        referrerPolicy: 'no-referrer',
+      });
+      text = await response.text();
+    } catch (error) {
+      if (isAbortError(error) || signal?.aborted) throw error;
+      throw new CompanionUnavailableError();
+    }
+    const data = parseBody(text);
+    if (!response.ok) throw new GitHubApiError(response.status, response.headers, data);
+    return data as T;
   }
 
   async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {

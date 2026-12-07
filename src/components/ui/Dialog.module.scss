@@ -1,0 +1,104 @@
+@use '../../styles/mixins' as *;
+
+// GitHub's dialog: a raised panel over a dimmed page, a title row with a close button, and actions at the bottom right.
+.dialog {
+  width: min(40rem, calc(100vw - #{$space-8}));
+  max-width: none;
+  max-height: min(calc(100dvh - #{$space-12}), 46rem);
+  padding: 0;
+  color: var(--cp-text);
+  background: var(--cp-surface);
+  border: 0;
+  border-radius: var(--cp-radius-large);
+  box-shadow: var(--cp-popover-shadow);
+  overflow: hidden;
+
+  &[open] {
+    animation: dialog-in 200ms $ease-out;
+  }
+
+  &::backdrop {
+    background: var(--cp-overlay);
+  }
+
+  @include reduced-motion {
+    &[open] {
+      animation: none;
+    }
+  }
+}
+
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5rem) scale(0.98);
+  }
+}
+
+// Fills the dialog so a click on the dimmed page, and only there, targets the dialog element itself.
+.frame {
+  display: flex;
+  flex-direction: column;
+  max-height: inherit;
+}
+
+.header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2;
+  padding: $space-2 $space-2 $space-2 $space-4;
+  border-bottom: 1px solid var(--cp-border);
+}
+
+.title {
+  margin: 0;
+  font-size: $text-base;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  color: var(--cp-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--cp-radius);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--cp-text);
+    background: var(--cp-hover);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.body {
+  display: grid;
+  flex: 1 1 auto;
+  gap: $space-4;
+  min-height: 0;
+  padding: $space-4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.footer {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: $space-2;
+  padding: $space-3 $space-4;
+  border-top: 1px solid var(--cp-border);
+}

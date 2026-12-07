@@ -7,6 +7,7 @@ import styles from './AutomationForm.module.scss';
 import type { ModelCatalog } from '../../state/modelCatalog';
 import type { RepoCapabilities } from './hooks';
 import { ModelNotices, ModelPicker } from './ModelFields';
+import { PromptImprover } from './PromptImprover';
 import { ToolPicker } from './ToolPicker';
 import { TriggerEditor } from './TriggerEditor';
 
@@ -182,6 +183,7 @@ export function AutomationForm({
               />
               <div className={styles.promptFooter}>
                 <ModelPicker draft={draft} onChange={onChange} catalog={models} />
+                <PromptImprover prompt={draft.prompt} name={draft.name} onApply={(prompt) => update({ prompt })} />
               </div>
             </div>
           )}

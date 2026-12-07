@@ -12,7 +12,7 @@ const UPSTREAM_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const LOOPBACK_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
-const AUTHORIZATION = /^(?:Bearer|token) [A-Za-z0-9_.-]{1,512}$/;
+export const AUTHORIZATION = /^(?:Bearer|token) [A-Za-z0-9_.-]{1,512}$/;
 const QUERY_VALUE = /^[A-Za-z0-9_.-]{1,128}$/;
 // A single entity tag, strong or weak, as GitHub sends them.
 const ENTITY_TAG = /^(?:W\/)?"[\x21\x23-\x7e]{1,256}"$/;
@@ -160,7 +160,7 @@ export function guardRequest(headers: IncomingHttpHeaders): string | null {
 
 type BodyResult = { ok: true; body: string } | { ok: false; status: number; message: string };
 
-async function readJsonBody(request: IncomingMessage): Promise<BodyResult> {
+export async function readJsonBody(request: IncomingMessage): Promise<BodyResult> {
   const contentType = request.headers['content-type'] ?? '';
   if (!/^application\/json\s*(?:;|$)/i.test(contentType)) {
     return { ok: false, status: 415, message: 'Request bodies must be JSON.' };
@@ -231,7 +231,7 @@ function conditionalTag(method: Method, headers: IncomingHttpHeaders): string | 
   return method === 'GET' && typeof tag === 'string' && ENTITY_TAG.test(tag) ? tag : undefined;
 }
 
-function sendJson(response: ServerResponse, status: number, message: string): void {
+export function sendJson(response: ServerResponse, status: number, message: string): void {
   const payload = Buffer.from(JSON.stringify({ message, source: 'local-companion' }));
   response.statusCode = status;
   response.setHeader('content-type', 'application/json; charset=utf-8');

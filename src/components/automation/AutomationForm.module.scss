@@ -270,6 +270,93 @@
   padding: 0 $space-2 $space-2;
 }
 
+// The Copilot head at the right of the prompt box, looking around like it does on github.com/copilot. The button keeps
+// the model picker's height so the row doesn't grow; the head is drawn from a larger frame centered on it, because the
+// head fills only the middle of each frame (about 76% of its width and 58 to 67% of its height).
+.improveButton {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 1.75rem;
+  margin-left: auto;
+  padding: 0;
+  overflow: visible;
+  color: var(--cp-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--cp-radius);
+  cursor: pointer;
+  transition:
+    color 80ms ease,
+    background-color 80ms ease;
+
+  &:hover {
+    color: var(--cp-text);
+    background: var(--cp-hover);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  // The head sits a little below its frame's middle, so the frame is lifted to center the head on the button. Its
+  // transparent edges spill past the button, and ignore the pointer so the prompt box's resize grip still works.
+  .improveHead {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    color: inherit;
+    transform: translate(-50%, -55.5%);
+    pointer-events: none;
+  }
+}
+
+.improveLead {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.improveMuted {
+  margin: 0;
+  font-size: $text-sm;
+  line-height: 1.5;
+  color: var(--cp-text-muted);
+}
+
+.improveWorking {
+  display: grid;
+  justify-items: center;
+  gap: $space-2;
+  padding: $space-8 $space-4;
+  text-align: center;
+
+  > :first-child {
+    margin-bottom: $space-2;
+  }
+}
+
+.improveWorkingTitle {
+  margin: 0;
+  font-weight: 600;
+}
+
+// Copilot's version as the agent will read it, scrolling on its own so the actions stay in view.
+.improvePreview {
+  max-height: 22rem;
+  padding: $space-3 $space-4;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
 .modelNotice {
   font-size: $text-sm;
   color: var(--cp-text-muted);
