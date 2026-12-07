@@ -9,5 +9,6 @@ export default defineConfig({
   plugins: [react(), securityHeaders(), githubApiProxy(), contentSecurityPolicy()],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },
   preview: { host: '127.0.0.1', port: 4173, strictPort: true },
-  build: { sourcemap: false },
+  // One bundle on purpose: a tab left open while the server is updated never asks for a chunk the new build doesn't have.
+  build: { sourcemap: false, chunkSizeWarningLimit: 800 },
 });

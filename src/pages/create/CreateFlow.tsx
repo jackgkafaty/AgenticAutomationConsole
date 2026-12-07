@@ -5,7 +5,7 @@ import { AutomationForm } from '../../components/automation/AutomationForm';
 import { AutomationSummary } from '../../components/automation/AutomationSummary';
 import { CopilotBypassPanel } from '../../components/automation/CopilotBypassPanel';
 import { useRepoCapabilities } from '../../components/automation/hooks';
-import { LazyMarkdownPreview } from '../../components/automation/LazyMarkdownPreview';
+import MarkdownPreview from '../../components/automation/MarkdownPreview';
 import { RepoPicker } from '../../components/repos/RepoPicker';
 import { LedgerTable } from '../../components/run/LedgerTable';
 import { RepoCheckStatus } from '../../components/run/RepoCheckStatus';
@@ -314,7 +314,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
               <AutomationSummary draft={draft} models={models.options} definitions={capabilities.triggers} />
               <div>
                 <Disclosure summary="Prompt">
-                  <LazyMarkdownPreview source={draft.prompt} />
+                  <MarkdownPreview source={draft.prompt} />
                 </Disclosure>
                 <Disclosure summary="API request">
                   <CodeBlock label="Request sent to each repository">
