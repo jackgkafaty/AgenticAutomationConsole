@@ -4,6 +4,7 @@ import { isAbortError } from '../../api/client';
 import { type ImprovedPrompt, improvePrompt } from '../../api/copilot';
 import { describeError } from '../../api/errors';
 import { PROMPT_LIMIT } from '../../lib/draft';
+import { cx } from '../../lib/format';
 import { useSession } from '../../state/session';
 import { Button } from '../ui/Button';
 import { CopilotAnimation } from '../ui/CopilotAnimation';
@@ -45,6 +46,11 @@ export function PromptImprover({
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: 'ready' });
   const run = useRef<AbortController | null>(null);
+  // The head hops twice the first time the prompt changes, so people notice Copilot can help with it. Once is enough,
+  // and not at all once they've opened the dialog.
+  const [startingPrompt] = useState(prompt);
+  const [nudge, setNudge] = useState<'waiting' | 'now' | 'done'>('waiting');
+  if (nudge === 'waiting' && prompt !== startingPrompt && prompt.trim() !== '') setNudge('now');
 
   // Leaving the page stops a request still waiting for Copilot.
   useEffect(() => () => run.current?.abort(), []);
@@ -83,9 +89,12 @@ export function PromptImprover({
         className={styles.improveButton}
         aria-label="Improve prompt with GitHub Copilot"
         title="Improve prompt with GitHub Copilot"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          setNudge('done');
+          setOpen(true);
+        }}
       >
-        <CopilotAnimation size={40} className={styles.improveHead} />
+        <CopilotAnimation size={40} className={cx(styles.improveHead, nudge === 'now' && styles.improveNudge)} />
       </button>
 
       <Dialog
