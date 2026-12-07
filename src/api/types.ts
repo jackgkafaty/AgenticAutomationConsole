@@ -184,22 +184,6 @@ export interface AutomationRevision {
 
 export type ModelPolicyState = 'enabled' | 'disabled' | 'delegate_to_default' | 'unconfigured';
 
-/** An enterprise's Copilot model policy, which applies when it sets model policy through enterprise teams. */
-export interface EnterpriseModelPolicies {
-  default_availability?: { policy_state: 'enabled' | 'disabled' | 'delegate_to_organizations' };
-  models: {
-    model_name: string;
-    display_name: string;
-    policy_state:
-      | 'enabled'
-      | 'disabled'
-      | 'delegate_to_teams_and_apps'
-      | 'delegate_to_organizations'
-      | 'delegate_to_default'
-      | 'unconfigured';
-  }[];
-}
-
 export interface ModelPolicies {
   default_availability: { policy_state: 'enabled' | 'disabled'; editable: boolean };
   models: { model_name: string; display_name: string; policy_state: ModelPolicyState }[];

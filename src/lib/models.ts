@@ -1,4 +1,4 @@
-import type { EnterpriseModelPolicies, ModelPolicies, ModelPolicyState } from '../api/types';
+import type { ModelPolicies, ModelPolicyState } from '../api/types';
 
 export type ReasoningLevel = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -112,19 +112,6 @@ export interface PolicyModel {
 export function organizationPolicyModels(policies: ModelPolicies): PolicyModel[] {
   const defaultState = policies.default_availability?.policy_state;
   return policies.models.map((model) => ({ name: model.model_name, enabled: isAllowed(model.policy_state, defaultState) }));
-}
-
-/**
- * The enterprise's model policy, model by model, where it sets model policy through enterprise teams. Only a model it
- * enables, directly or through an enabled default, counts as enabled: one it leaves to its enterprise teams depends on
- * teams the console can't see, so it isn't offered.
- */
-export function enterprisePolicyModels(policies: EnterpriseModelPolicies): PolicyModel[] {
-  const defaultEnabled = policies.default_availability?.policy_state === 'enabled';
-  return policies.models.map((model) => ({
-    name: model.model_name,
-    enabled: model.policy_state === 'enabled' || (model.policy_state === 'delegate_to_default' && defaultEnabled),
-  }));
 }
 
 /** The cloud agent models a policy enables, and the ones it disables. */

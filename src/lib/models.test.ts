@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { enterprisePolicyModels, organizationPolicyModels, policyPickerModels } from './models';
+import { organizationPolicyModels, policyPickerModels } from './models';
 
 const ids = (models: readonly { id: string }[]) => models.map((model) => model.id);
 
@@ -32,26 +32,5 @@ describe('policyPickerModels', () => {
 
     expect(ids(enabled)).toEqual(['mai-code-2-flash']);
     expect(disabled).toEqual([]);
-  });
-});
-
-describe('enterprisePolicyModels', () => {
-  it('enables only what the whole enterprise enables, not models it leaves to its enterprise teams', () => {
-    const models = enterprisePolicyModels({
-      default_availability: { policy_state: 'enabled' },
-      models: [
-        { model_name: 'gpt-6.2-sol', display_name: 'OpenAI GPT-6.2 Sol', policy_state: 'enabled' },
-        { model_name: 'mai-code-2-flash', display_name: 'Microsoft MAI Code 2 Flash', policy_state: 'delegate_to_teams_and_apps' },
-        { model_name: 'claude-opus-5.5', display_name: 'Anthropic Claude Opus 5.5', policy_state: 'delegate_to_default' },
-        { model_name: 'grok-4.7', display_name: 'xAI Grok 4.7', policy_state: 'disabled' },
-      ],
-    });
-
-    expect(models).toEqual([
-      { name: 'gpt-6.2-sol', enabled: true },
-      { name: 'mai-code-2-flash', enabled: false },
-      { name: 'claude-opus-5.5', enabled: true },
-      { name: 'grok-4.7', enabled: false },
-    ]);
   });
 });

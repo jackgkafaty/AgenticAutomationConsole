@@ -81,7 +81,7 @@ export function ModelPicker({
     ...catalog.disabled.map((option) => ({
       value: option.id,
       label: option.name,
-      group: catalog.source === 'enterprise' ? 'Not enabled by your enterprise' : 'Disabled by your organization',
+      group: 'Disabled by your organization',
       icon: <ProviderLogo provider={option.provider} size={18} />,
       disabled: true,
     })),
@@ -149,9 +149,8 @@ export function ModelNotices({ catalog, model }: { catalog: ModelCatalog; model:
     <>
       {disabled ? (
         <p className={styles.modelWarning}>
-          {catalog.source === 'enterprise'
-            ? `${disabled.name} isn’t enabled across the ${catalog.enterprise ?? ''} enterprise. Choose an enabled model, or ask an enterprise owner to enable it.`
-            : `${disabled.name} is disabled by your organization’s model policy. Choose an enabled model, or ask an organization owner to enable it.`}
+          {disabled.name} is disabled by your organization’s model policy. Choose an enabled model, or ask an organization
+          owner to enable it.
         </p>
       ) : null}
       {catalog.notice ? <p className={styles.modelNotice}>{catalog.notice}</p> : null}

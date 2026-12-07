@@ -186,9 +186,7 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
                 <li>
                   To gray out the models {org} disabled, the token must belong to an organization owner. Fine-grained tokens
                   also need <strong>Administration: Read and write</strong> under organization permissions; the classic{' '}
-                  <code>repo</code> scope already covers it. If {org}’s enterprise sets model policy through enterprise teams,
-                  the token must belong to an enterprise owner instead, with the <code>read:enterprise</code> or{' '}
-                  <code>copilot</code> scope for a classic token.
+                  <code>repo</code> scope already covers it.
                 </li>
               </ul>
             </Disclosure>
