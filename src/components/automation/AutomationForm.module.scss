@@ -311,42 +311,6 @@
     transform: translate(-50%, -55.5%);
     pointer-events: none;
   }
-
-  // Two hops, the second smaller, on `translate` so they add to the centering transform.
-  .improveNudge {
-    animation: improve-nudge 850ms 1;
-
-    @include reduced-motion {
-      animation: none;
-    }
-  }
-}
-
-@keyframes improve-nudge {
-  0% {
-    translate: 0 0;
-    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
-  }
-
-  22% {
-    translate: 0 -0.375rem;
-    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
-  }
-
-  44% {
-    translate: 0 0;
-    animation-timing-function: cubic-bezier(0.33, 1, 0.68, 1);
-  }
-
-  62% {
-    translate: 0 -0.1875rem;
-    animation-timing-function: cubic-bezier(0.32, 0, 0.67, 0);
-  }
-
-  80%,
-  100% {
-    translate: 0 0;
-  }
 }
 
 .improveLead {
