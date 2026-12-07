@@ -48,7 +48,8 @@ Open <http://127.0.0.1:5173>, enter the organization name or URL, then a token.
 | Command | What it does |
 | --- | --- |
 | `npm run dev` | Starts the app and its local server with hot reload |
-| `npm run local` | Builds for production and serves the build at <http://127.0.0.1:4173> |
+| `npm run local` | Builds for production and serves the build with `vite preview` at <http://127.0.0.1:4173> |
+| `npm run prod` | Builds for production and serves it with the container's production server, [`Container/server.mjs`](Container/server.mjs), at <http://127.0.0.1:4173> (needs Node.js 22.18 or later; add `-- --port 8080` for another port) |
 | `npm test` | Runs the unit and local server tests |
 | `npm run lint` / `npm run typecheck` | Runs ESLint and TypeScript checks |
 | `npm run icons` | Regenerates the PWA icons from the brand mark |

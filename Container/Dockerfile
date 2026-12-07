@@ -25,7 +25,7 @@ COPY . .
 RUN npm run build
 
 # 2. The image: Node, the build, the app's proxy and security policy modules (which server.mjs loads as TypeScript), and
-#    server.mjs. No npm packages are needed at run time, so nothing platform specific is installed, an arm64 image builds
+#    Container/server.mjs, the production server `npm run prod` also uses. No npm packages are needed at run time, so nothing platform specific is installed, an arm64 image builds
 #    on an amd64 runner without emulation, and the image stays small. The files belong to root, so the unprivileged
 #    `node` user it runs as can read them but not change them. It keeps nothing: the token stays in the browser tab.
 FROM node:${NODE_VERSION}-alpine
@@ -38,12 +38,13 @@ WORKDIR /app
 COPY package.json ./
 COPY server ./server
 COPY --from=build /app/dist ./dist
-COPY Container/server.mjs ./server.mjs
+# The same layout as the repository, so the same server.mjs runs here and with `npm run prod`.
+COPY Container/server.mjs ./Container/server.mjs
 USER node
 EXPOSE 4173
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD wget -q --spider http://127.0.0.1:4173/ || exit 1
-# server.mjs listens on every interface inside the container, because a server listening only on 127.0.0.1 can't be
+# Inside the container the server listens on every interface, because a server listening only on 127.0.0.1 can't be
 # published. Publish it on 127.0.0.1 (as above) to keep it on this computer. It refuses requests addressed to other host
 # names, the app's proxy refuses any not addressed to localhost, and Ctrl+C or `docker stop` stops it.
-CMD ["node", "server.mjs"]
+CMD ["node", "Container/server.mjs", "--host", "0.0.0.0"]

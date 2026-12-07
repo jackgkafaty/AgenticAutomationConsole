@@ -4,7 +4,7 @@ Runs the Agentic Automation Console with Docker and nothing else: no Node.js, no
 
 ## Why not `vite preview`
 
-Outside a container, `npm run local` serves the build with `vite preview`, which [Vite says isn't meant as a production server](https://vite.dev/guide/static-deploy). The image doesn't use it. `server.mjs` uses only Node.js: it serves `dist/` and loads the app's `server/githubProxy.ts` and `server/contentSecurityPolicy.ts` directly, so requests to GitHub and the security headers behave exactly as they do with `vite preview`. With no npm packages at run time, the image is small and carries only Node and the app.
+Outside a container, `npm run local` serves the build with `vite preview`, which [Vite says isn't meant as a production server](https://vite.dev/guide/static-deploy). The image doesn't use it. `server.mjs` uses only Node.js: it serves `dist/` and loads the app's `server/githubProxy.ts` and `server/contentSecurityPolicy.ts` directly, so requests to GitHub and the security headers behave exactly as they do with `vite preview`. With no npm packages at run time, the image is small and carries only Node and the app. `npm run prod` runs the same server without Docker.
 
 It's still a tool for one person on their own computer, like the app itself. The proxy relays the token from your browser and only accepts requests addressed to `localhost`, so the container isn't meant to be hosted on a shared server.
 
@@ -92,6 +92,6 @@ The package is public, linked to this public repository, so anyone can pull it w
 | File | Purpose |
 | --- | --- |
 | `Dockerfile` | Builds the app, then puts the build, the app's proxy and security policy modules, and `server.mjs` on Node. |
-| `server.mjs` | The production server on port 4173: serves the build with long-lived caching for hashed files, mounts the app's GitHub proxy and security headers, refuses host names other than `localhost` and IP addresses, and stops on <kbd>Ctrl</kbd>+<kbd>C</kbd> or `docker stop`. |
+| `server.mjs` | The production server, also used by `npm run prod`: serves the build on port 4173 with long-lived caching for hashed files, mounts the app's GitHub proxy and security headers, refuses host names other than `localhost` and IP addresses, and stops on <kbd>Ctrl</kbd>+<kbd>C</kbd> or `docker stop`. It listens on `127.0.0.1` unless given `--host`; the image passes `--host 0.0.0.0`. |
 | `Dockerfile.dockerignore` | Keeps `node_modules`, `dist`, and Git data out of the build. |
 | `README.md` | This guide. |

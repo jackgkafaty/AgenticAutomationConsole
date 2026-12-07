@@ -1,16 +1,31 @@
-// The container's production server. It serves the app's build from dist/ and mounts the app's own GitHub proxy and
-// security policy (server/githubProxy.ts and server/contentSecurityPolicy.ts, loaded as TypeScript by Node), so it
-// behaves like `vite preview` without Vite or any other npm package at run time.
+// The production server, used by the container and by `npm run prod`. It serves the app's build from dist/ and mounts
+// the app's own GitHub proxy and security policy (server/githubProxy.ts and server/contentSecurityPolicy.ts, loaded as
+// TypeScript by Node), so it behaves like `vite preview` without Vite or any other npm package at run time. It sits in
+// Container/ next to server/ and dist/ in the repository and in the image alike.
+//
+//   node Container/server.mjs [--host 127.0.0.1] [--port 4173]
+//
+// It listens on 127.0.0.1 unless told otherwise, like the app's other servers. The container passes --host 0.0.0.0.
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
-import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
-import { API_PREFIX, createGitHubProxy } from './server/githubProxy.ts';
+import { parseArgs } from 'node:util';
 
-const PORT = 4173;
-const ROOT = resolve(import.meta.dirname, 'dist');
+if (!process.features.typescript) {
+  console.error('This server loads the app’s TypeScript server modules, which needs Node.js 22.18 or later.');
+  process.exit(1);
+}
+const { buildContentSecurityPolicy } = await import('../server/contentSecurityPolicy.ts');
+const { API_PREFIX, createGitHubProxy } = await import('../server/githubProxy.ts');
+
+const { values: options } = parseArgs({
+  options: { host: { type: 'string', default: '127.0.0.1' }, port: { type: 'string', default: '4173' } },
+});
+const HOST = options.host;
+const PORT = Number(options.port);
+const ROOT = resolve(import.meta.dirname, '..', 'dist');
 const INDEX = join(ROOT, 'index.html');
 
 // The same policy `vite preview` sends for the build, on every response, the proxy's included.
@@ -122,8 +137,13 @@ const server = createServer(async (request, response) => {
   send(response, 404, 'Not found.');
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`Agentic Automation Console is running. Open http://127.0.0.1:${PORT} (or the port you published).`);
+server.on('error', (error) => {
+  console.error(error.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. Stop what's using it, or pass --port.` : error.message);
+  process.exit(1);
+});
+server.listen(PORT, HOST, () => {
+  const published = HOST === '127.0.0.1' ? '' : ' (or the port you published)';
+  console.log(`Agentic Automation Console is running. Open http://127.0.0.1:${PORT}${published}.`);
 });
 
 // Node runs as PID 1 in a container, which ignores Ctrl+C and `docker stop` unless they're handled.
