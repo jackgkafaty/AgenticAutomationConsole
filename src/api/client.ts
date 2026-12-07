@@ -26,6 +26,8 @@ export interface ApiResponse<T> {
 
 export interface RateLimitInfo {
   remaining?: number;
+  /** The token's hourly limit, such as 5,000 for a personal access token. */
+  limit?: number;
   resetAt?: number;
   retryAfterSeconds?: number;
 }
@@ -82,6 +84,7 @@ export class GitHubApiError extends Error {
     this.acceptedPermissions = headers.get('x-accepted-github-permissions') ?? undefined;
     this.rateLimit = {
       remaining: numberHeader(headers, 'x-ratelimit-remaining'),
+      limit: numberHeader(headers, 'x-ratelimit-limit'),
       resetAt: numberHeader(headers, 'x-ratelimit-reset'),
       retryAfterSeconds: numberHeader(headers, 'retry-after'),
     };

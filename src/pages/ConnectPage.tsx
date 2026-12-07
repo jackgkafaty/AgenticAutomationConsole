@@ -62,8 +62,9 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
     setVerifying(true);
     const client = new GitHubClient(value);
     try {
-      const { user, oauthScopes } = await getAuthenticatedUser(client);
-      const organization = await getOrganization(client, org);
+      // Signing in never waits out a rate limit, which can take up to an hour; it says when to try again instead.
+      const { user, oauthScopes } = await getAuthenticatedUser(client, { rateLimitRetries: 0 });
+      const organization = await getOrganization(client, org, { rateLimitRetries: 0 });
       setToken('');
       onConnected({ client, user, org: organization, tokenKind: tokenKind(value), oauthScopes });
     } catch (error) {

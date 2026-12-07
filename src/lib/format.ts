@@ -44,6 +44,11 @@ export function localTimeFromUtc(hour: number, minute = 0): string {
   return date.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
+/** A moment as local clock time, such as "9:48 PM". */
+export function clockTime(epochMs: number): string {
+  return new Date(epochMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
 /** Requests a smaller GitHub avatar rendition. */
 export function avatarUrl(url: string, size: number): string {
   try {

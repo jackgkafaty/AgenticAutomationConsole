@@ -1,5 +1,6 @@
 import type { GitHubApiError } from '../api/client';
 import type { ProtectedBranches } from '../api/github';
+import { clockTime } from '../lib/format';
 
 /** Why the branch protection check is waiting, and until when. */
 export interface ProtectionPause {
@@ -12,8 +13,6 @@ export interface ProtectionPause {
 }
 
 type Quota = NonNullable<ProtectedBranches['quota']>;
-
-const timeOf = (epochMs: number) => new Date(epochMs).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 const SHARED = 'Other tools signed in as you, such as GitHub CLI, use the same hourly limit.';
 
@@ -30,8 +29,8 @@ export function reservePause(quota: Quota | undefined, reserve: number, now: num
     : `${quota.remaining.toLocaleString()} GitHub requests are left this hour`;
   return {
     until,
-    summary: `paused until ${timeOf(until)} (hourly limit)`,
-    detail: `Paused until ${timeOf(until)}, when GitHub’s hourly limit resets: ${left}, and the console keeps the last ${reserve.toLocaleString()} for what you do. ${SHARED} Repositories you open or select are still checked.`,
+    summary: `paused until ${clockTime(until)} (hourly limit)`,
+    detail: `Paused until ${clockTime(until)}, when GitHub’s hourly limit resets: ${left}, and the console keeps the last ${reserve.toLocaleString()} for what you do. ${SHARED} Repositories you open or select are still checked.`,
   };
 }
 
@@ -40,13 +39,13 @@ export function rateLimitPause(error: GitHubApiError, until: number): Protection
   if (error.rateLimit.remaining === 0) {
     return {
       until,
-      summary: `paused until ${timeOf(until)} (hourly limit used up)`,
-      detail: `This token’s GitHub requests for the hour are used up, so GitHub refuses more until ${timeOf(until)}. ${SHARED} Checks go on by themselves then.`,
+      summary: `paused until ${clockTime(until)} (hourly limit used up)`,
+      detail: `This token’s GitHub requests for the hour are used up, so GitHub refuses more until ${clockTime(until)}. ${SHARED} Checks go on by themselves then.`,
     };
   }
   return {
     until,
-    summary: `paused until ${timeOf(until)} (GitHub asked to slow down)`,
-    detail: `GitHub asked for fewer requests at once, so requests wait until ${timeOf(until)}. This can happen when another console tab or tool signed in as you is busy too. Checks go on by themselves then.`,
+    summary: `paused until ${clockTime(until)} (GitHub asked to slow down)`,
+    detail: `GitHub asked for fewer requests at once, so requests wait until ${clockTime(until)}. This can happen when another console tab or tool signed in as you is busy too. Checks go on by themselves then.`,
   };
 }
