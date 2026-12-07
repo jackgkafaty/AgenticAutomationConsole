@@ -3,7 +3,7 @@ import { type GitHubClient, GitHubApiError, isAbortError } from '../../api/clien
 import { describeError } from '../../api/errors';
 import { getModelPolicies, listAvailableTools, listAvailableTriggers, listRepoAutomations } from '../../api/github';
 import type { Automation, ToolCatalog, TriggerDefinition } from '../../api/types';
-import { applyModelPolicy, CLOUD_AGENT_MODELS, type ModelOption } from '../../lib/models';
+import { applyModelPolicy, AUTO_MODEL_NAME, CLOUD_AGENT_MODELS, type ModelOption } from '../../lib/models';
 
 export interface RepoCapabilities {
   status: 'idle' | 'loading' | 'ready';
@@ -59,6 +59,7 @@ export function useRepoCapabilities(client: GitHubClient, fullName: string | nul
 
 export interface ModelCatalog {
   status: 'loading' | 'ready';
+  /** `policy`: the organization's model policy was read. `published`: it couldn't be, so which models are enabled isn't known. */
   source: 'policy' | 'published';
   /** Models the picker offers. */
   options: readonly ModelOption[];
@@ -67,10 +68,27 @@ export interface ModelCatalog {
   notice?: string;
 }
 
-function policyNotice(org: string, error: unknown): string {
+/**
+ * When the model policy couldn't be read, a model chosen by name may not be enabled for automations, and GitHub then
+ * marks it unavailable. Copilot Fusion always picks an enabled one.
+ */
+export function unverifiedModelWarning(catalog: ModelCatalog, model: string): string | null {
+  if (catalog.status !== 'ready' || catalog.source !== 'published' || !model || model === 'auto') return null;
+  const name = catalog.options.find((option) => option.id === model)?.name ?? model;
+  return `The console can’t confirm ${name} is enabled for automations in this organization. If it isn’t, GitHub marks it unavailable for the automation and asks for another model before saving it. ${AUTO_MODEL_NAME} always picks one that’s enabled.`;
+}
+
+/** GitHub's answer when an enterprise sets model policy through enterprise teams, which no organization token can read. */
+const isEnterpriseTeamsMode = (error: unknown) =>
+  error instanceof GitHubApiError && error.status === 404 && /enterprise[- ]teams/i.test(error.message);
+
+export function policyNotice(org: string, error: unknown): string {
+  if (isEnterpriseTeamsMode(error)) {
+    return `${org}’s enterprise sets Copilot model policy through enterprise teams, which GitHub doesn’t show to organization tokens, so the console can’t tell which models are enabled for automations here. Every model Copilot cloud agent supports is listed.`;
+  }
   const listed = `Showing every model Copilot cloud agent supports, because this token can’t read ${org}’s model policy, so models the organization disabled aren’t grayed out.`;
   if (error instanceof GitHubApiError && (error.status === 403 || error.status === 404)) {
-    return `${listed} Only organization owners can read it: fine-grained tokens need the Administration organization permission (read and write), and classic tokens need the admin:org or repo scope. It also can’t be read when the enterprise sets model policy through enterprise teams.`;
+    return `${listed} Only organization owners can read it: fine-grained tokens need the Administration organization permission (read and write), and classic tokens need the admin:org or repo scope.`;
   }
   return `${listed} GitHub answered: ${describeError(error)}`;
 }

@@ -5,7 +5,7 @@ import { getAutomation } from '../../api/github';
 import type { Automation, AutomationPayload } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import { CopilotBypassPanel } from '../../components/automation/CopilotBypassPanel';
-import { useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
+import { unverifiedModelWarning, useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
 import { Button } from '../../components/ui/Button';
 import { Callout, Skeleton } from '../../components/ui/Feedback';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
@@ -355,6 +355,11 @@ export function EditFlow({
               ) : (
                 <ChangeTable rows={changes} />
               )}
+              {modelChanged && unverifiedModelWarning(models, draft.model) ? (
+                <Callout tone="warning" title="Model not confirmed">
+                  {unverifiedModelWarning(models, draft.model)}
+                </Callout>
+              ) : null}
               {changes.length > 0 ? (
                 <Disclosure summary="API request">
                   <CodeBlock label="Update request">

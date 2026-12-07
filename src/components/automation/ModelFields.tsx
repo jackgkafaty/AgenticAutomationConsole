@@ -13,7 +13,7 @@ import {
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import styles from './AutomationForm.module.scss';
 import { ProviderLogo } from './ProviderLogo';
-import type { ModelCatalog } from './hooks';
+import { type ModelCatalog, unverifiedModelWarning } from './hooks';
 
 const DISABLED_GROUP = 'Disabled by your organization';
 
@@ -146,8 +146,10 @@ export function ModelPicker({
 /** Explains models the organization disabled, and when the list comes from GitHub's published list instead of the policy. */
 export function ModelNotices({ catalog, model }: { catalog: ModelCatalog; model: string }) {
   const disabled = model ? catalog.disabled.find((option) => option.id === model) : undefined;
+  const unverified = unverifiedModelWarning(catalog, model);
   return (
     <>
+      {unverified ? <p className={styles.modelWarning}>{unverified}</p> : null}
       {disabled ? (
         <p className={styles.modelWarning}>
           {disabled.name} is disabled by your organization’s model policy. Choose an enabled model, or ask an organization
