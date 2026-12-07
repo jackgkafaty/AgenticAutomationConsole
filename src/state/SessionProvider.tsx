@@ -3,6 +3,7 @@ import { isAbortError } from '../api/client';
 import { describeError } from '../api/errors';
 import { listOrgRepositories } from '../api/github';
 import type { Repository } from '../api/types';
+import { prefetchModelCatalog } from './modelCatalog';
 import { type RepoState, type Session, SessionContext } from './session';
 import { useBranchProtection } from './useBranchProtection';
 
@@ -22,6 +23,11 @@ export function SessionProvider({
   const [reloadKey, setReloadKey] = useState(0);
   const protection = useBranchProtection(session.client, `aac-protection:${session.user.login}@${session.org.login}`);
   const { ensure: ensureProtection } = protection;
+
+  // Which models the organization enables is read as soon as it's connected, so the model picker shows them right away.
+  useEffect(() => {
+    prefetchModelCatalog(session.client, session.org.login);
+  }, [session.client, session.org.login]);
 
   // GitHub's repository list doesn't include branch protection, so once it loads, every repository is checked in the
   // background (rows on screen go first), and filters and exports use those answers.

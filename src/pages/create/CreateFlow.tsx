@@ -4,7 +4,7 @@ import type { Repository } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import { AutomationSummary } from '../../components/automation/AutomationSummary';
 import { CopilotBypassPanel } from '../../components/automation/CopilotBypassPanel';
-import { unverifiedModelWarning, useModelCatalog, useRepoCapabilities } from '../../components/automation/hooks';
+import { useRepoCapabilities } from '../../components/automation/hooks';
 import { LazyMarkdownPreview } from '../../components/automation/LazyMarkdownPreview';
 import { RepoPicker } from '../../components/repos/RepoPicker';
 import { LedgerTable } from '../../components/run/LedgerTable';
@@ -18,6 +18,7 @@ import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/d
 import { repoEligibility } from '../../lib/eligibility';
 import { downloadText, plural, toCsv } from '../../lib/format';
 import { humanize } from '../../lib/triggers';
+import { useModelCatalog } from '../../state/modelCatalog';
 import { useSession } from '../../state/session';
 import { useJobRunner } from '../../state/useJobRunner';
 import { useRepoCheck } from '../../state/useRepoCheck';
@@ -299,11 +300,6 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
               {draft.type === 'personal' && selected.size > 1 ? (
                 <Callout tone="warning" title="Personal automations run as you">
                   Each copy is private to you, acts with your identity, and charges AI credits to you.
-                </Callout>
-              ) : null}
-              {unverifiedModelWarning(models, draft.model) ? (
-                <Callout tone="warning" title="Model not confirmed">
-                  {unverifiedModelWarning(models, draft.model)}
                 </Callout>
               ) : null}
               {draft.enabled ? (

@@ -9,6 +9,7 @@ import type {
   AutomationRun,
   AutomationType,
   BypassActor,
+  EnterpriseModelPolicies,
   GitHubOrg,
   GitHubUser,
   ModelPolicies,
@@ -599,6 +600,30 @@ export async function listAvailableTools(
 ): Promise<ToolCatalog> {
   const response = await call<unknown>(client, 'GET', `${automationsPath(owner, repo)}/available-tools`, options);
   return normalizeToolCatalog(response.data);
+}
+
+/**
+ * The enterprise that sets the organization's model policy through enterprise teams. GitHub names it only in an
+ * enterprise team's API address (`/enterprises/{enterprise}/teams/{team_id}`), so this reads the organization's teams
+ * a page at a time until it finds one. `undefined` when the organization has no enterprise team.
+ */
+export async function findOrgEnterprise(client: GitHubClient, org: string, options: CallOptions = {}): Promise<string | undefined> {
+  for (let page = 1; ; page += 1) {
+    const response = await call<unknown>(client, 'GET', `/orgs/${enc(org)}/teams`, { ...options, query: { per_page: 100, page } });
+    if (!Array.isArray(response.data)) throw new UnexpectedResponseError('the organization teams');
+    for (const team of response.data.filter(isRecord)) {
+      const enterprise = team.type === 'enterprise' ? /\/enterprises\/([^/]+)\/teams\/\d+$/.exec(text(team.url))?.[1] : undefined;
+      if (enterprise) return decodeURIComponent(enterprise);
+    }
+    if (response.data.length < 100) return undefined;
+  }
+}
+
+/** The enterprise's Copilot model policy, with each model's name exactly as GitHub uses it. */
+export async function getEnterpriseModelPolicies(client: GitHubClient, enterprise: string, options: CallOptions = {}) {
+  const response = await call<unknown>(client, 'GET', `/enterprises/${enc(enterprise)}/copilot/model-policies`, options);
+  if (!isRecord(response.data) || !Array.isArray(response.data.models)) throw new UnexpectedResponseError('the enterprise model policies');
+  return response.data as unknown as EnterpriseModelPolicies;
 }
 
 export async function getModelPolicies(client: GitHubClient, org: string, options: CallOptions = {}) {

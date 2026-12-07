@@ -72,7 +72,8 @@ Use a token for a user with write access to the target repositories.
 - **Classic token:** Grant the `repo` scope.
 - If the organization uses SAML single sign-on, authorize the token for it.
 - Reading the organization's model policy, which grays out disabled models in the model picker, needs an organization owner's token. Fine-grained tokens also need **Administration: Read and write** under organization permissions; the classic `repo` scope covers it. Otherwise the picker lists every model Copilot cloud agent supports.
-- When an organization's enterprise sets model policy through enterprise teams, GitHub doesn't show it to any organization token. The picker then lists every model, and warns when you choose one the console can't confirm is enabled for automations, since GitHub marks such a model unavailable. Copilot Fusion always picks an enabled model.
+- The policy is read once, when the organization loads. The picker offers only models the policy names, and sends each one's name exactly as GitHub's policy gives it.
+- When an organization's enterprise sets model policy through enterprise teams, GitHub doesn't give the organization's policy. The console then finds the enterprise through the organization's enterprise teams and reads the enterprise's policy, which takes a token from an enterprise owner (classic tokens need the `read:enterprise` or `copilot` scope). Without it, the picker lists every model the cloud agent supports.
 
 Automations work only in private or internal repositories where Copilot cloud agent and automations are enabled.
 

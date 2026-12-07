@@ -1,4 +1,4 @@
-import type { ModelPolicies, ModelPolicyState } from '../api/types';
+import type { EnterpriseModelPolicies, ModelPolicies, ModelPolicyState } from '../api/types';
 
 export type ReasoningLevel = 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -75,7 +75,6 @@ export const CLOUD_AGENT_MODELS: readonly ModelOption[] = [
   { id: 'claude-haiku-4.5', name: 'Claude Haiku 4.5', provider: 'Anthropic', category: 'lightweight', reasoning: FIXED, pricing: price(100, 10, 500), maxContext: 200_000 },
   { id: 'grok-4.7', name: 'Grok 4.7', provider: 'xAI', category: 'versatile', reasoning: UP_TO_XHIGH, pricing: price(200, 50, 600), maxContext: 500_000 },
   { id: 'grok-4.6', name: 'Grok 4.6', provider: 'xAI', category: 'versatile', reasoning: UP_TO_XHIGH, pricing: price(200, 50, 600), maxContext: 500_000 },
-  { id: 'grok-4.5', name: 'Grok 4.5', provider: 'xAI', category: 'versatile', reasoning: FIXED, pricing: price(200, 50, 600) },
   { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', provider: 'OpenAI', category: 'versatile', reasoning: STANDARD, pricing: price(100, 5, 500), maxContext: 1_000_000 },
   { id: 'claude-sonnet-5.5', name: 'Claude Sonnet 5.5', provider: 'Anthropic', category: 'versatile', reasoning: STANDARD, pricing: price(200, 10, 1000), maxContext: 1_000_000 },
   { id: 'claude-sonnet-5', name: 'Claude Sonnet 5', provider: 'Anthropic', category: 'versatile', reasoning: STANDARD, pricing: price(200, 20, 1000), maxContext: 1_000_000 },
@@ -89,7 +88,6 @@ export const CLOUD_AGENT_MODELS: readonly ModelOption[] = [
   { id: 'gpt-6-sol', name: 'GPT-6 Sol', provider: 'OpenAI', category: 'powerful', reasoning: WITH_NONE, pricing: price(200, 20, 1000), maxContext: 1_000_000 },
   { id: 'gpt-6-astra', name: 'GPT-6 Astra', provider: 'OpenAI', category: 'powerful', reasoning: STANDARD, pricing: price(1000, 100, 5000), maxContext: 1_050_000 },
   { id: 'gpt-5.6-sol', name: 'GPT-5.6 Sol', provider: 'OpenAI', category: 'powerful', reasoning: WITH_NONE, pricing: price(400, 40, 2000), maxContext: 1_050_000 },
-  { id: 'gpt-5.3-codex', name: 'GPT-5.3-Codex', provider: 'OpenAI', category: 'powerful', reasoning: UP_TO_XHIGH, pricing: price(175, 17.5, 1400), maxContext: 400_000 },
   { id: 'claude-opus-5.5', name: 'Claude Opus 5.5', provider: 'Anthropic', category: 'powerful', reasoning: STANDARD, pricing: price(400, 20, 2000), maxContext: 1_000_000 },
   { id: 'gemini-4-argon', name: 'Gemini 4 Argon', provider: 'Google', category: 'powerful', reasoning: FIXED, pricing: price(400, 20, 2000) },
   { id: 'gemini-4-carbon', name: 'Gemini 4 Carbon', provider: 'Google', category: 'powerful', reasoning: FIXED, pricing: price(400, 20, 2000) },
@@ -98,38 +96,55 @@ export const CLOUD_AGENT_MODELS: readonly ModelOption[] = [
 /** GitHub's name for letting the platform pick the model, which the API does when `model` is omitted. */
 export const AUTO_MODEL_NAME = 'Copilot Fusion';
 
-const normalizeName = (value: string) => value.toLowerCase().replace(/[^a-z0-9.]+/g, '');
-
 // A model that follows default availability takes its state. One with no policy that default availability doesn't
 // cover ("unconfigured") is disabled, as GitHub documents.
 function isAllowed(state: ModelPolicyState, defaultState: string | undefined): boolean {
   return state === 'enabled' || (state === 'delegate_to_default' && defaultState === 'enabled');
 }
 
-/** The cloud agent models an organization's model policy enables, and the ones it disables. */
+/** A model a Copilot model policy lists, by the exact name GitHub uses for it, and whether the policy enables it. */
+export interface PolicyModel {
+  name: string;
+  enabled: boolean;
+}
+
+/** The organization's effective model policy, model by model. */
+export function organizationPolicyModels(policies: ModelPolicies): PolicyModel[] {
+  const defaultState = policies.default_availability?.policy_state;
+  return policies.models.map((model) => ({ name: model.model_name, enabled: isAllowed(model.policy_state, defaultState) }));
+}
+
+/**
+ * The enterprise's model policy, model by model, where it sets model policy through enterprise teams. Only a model it
+ * enables, directly or through an enabled default, counts as enabled: one it leaves to its enterprise teams depends on
+ * teams the console can't see, so it isn't offered.
+ */
+export function enterprisePolicyModels(policies: EnterpriseModelPolicies): PolicyModel[] {
+  const defaultEnabled = policies.default_availability?.policy_state === 'enabled';
+  return policies.models.map((model) => ({
+    name: model.model_name,
+    enabled: model.policy_state === 'enabled' || (model.policy_state === 'delegate_to_default' && defaultEnabled),
+  }));
+}
+
+/** The cloud agent models a policy enables, and the ones it disables. */
 export interface PolicyModels {
   enabled: ModelOption[];
   disabled: ModelOption[];
 }
 
 /**
- * Splits the cloud agent models by the organization's effective model policy. The policy lists every model available to
- * the organization, so a model it leaves out is in neither list.
+ * Splits the cloud agent models by a model policy. Only models the policy names exactly are offered, so what's sent is
+ * always GitHub's own name. A model the policy doesn't list isn't available to the organization, and one the cloud
+ * agent doesn't support, such as an image model, isn't offered either.
  */
-export function applyModelPolicy(policies: ModelPolicies): PolicyModels {
-  const defaultState = policies.default_availability?.policy_state;
-  const byId = new Map<string, boolean>();
-  const byName = new Map<string, boolean>();
-  for (const model of policies.models) {
-    const allowed = isAllowed(model.policy_state, defaultState);
-    byId.set(model.model_name.toLowerCase(), allowed);
-    byName.set(normalizeName(model.display_name), allowed);
-  }
+export function policyPickerModels(models: readonly PolicyModel[]): PolicyModels {
+  const enabled = new Map(models.map((model) => [model.name, model.enabled]));
   const result: PolicyModels = { enabled: [], disabled: [] };
   for (const model of CLOUD_AGENT_MODELS) {
-    const allowed = byId.get(model.id) ?? byName.get(normalizeName(model.name));
-    if (allowed === true) result.enabled.push(model);
-    else if (allowed === false) result.disabled.push(model);
+    const state = enabled.get(model.id);
+    if (state === true) result.enabled.push(model);
+    else if (state === false) result.disabled.push(model);
   }
   return result;
 }

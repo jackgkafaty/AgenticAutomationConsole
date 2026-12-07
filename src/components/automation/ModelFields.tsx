@@ -13,9 +13,8 @@ import {
 import { Dropdown, type DropdownOption } from '../ui/Dropdown';
 import styles from './AutomationForm.module.scss';
 import { ProviderLogo } from './ProviderLogo';
-import { type ModelCatalog, unverifiedModelWarning } from './hooks';
+import type { ModelCatalog } from '../../state/modelCatalog';
 
-const DISABLED_GROUP = 'Disabled by your organization';
 
 /** What GitHub's model picker shows on hover: the cost per 1M tokens and the largest context window. */
 function ModelDetails({ model }: { model: ModelOption }) {
@@ -82,7 +81,7 @@ export function ModelPicker({
     ...catalog.disabled.map((option) => ({
       value: option.id,
       label: option.name,
-      group: DISABLED_GROUP,
+      group: catalog.source === 'enterprise' ? 'Not enabled by your enterprise' : 'Disabled by your organization',
       icon: <ProviderLogo provider={option.provider} size={18} />,
       disabled: true,
     })),
@@ -146,18 +145,17 @@ export function ModelPicker({
 /** Explains models the organization disabled, and when the list comes from GitHub's published list instead of the policy. */
 export function ModelNotices({ catalog, model }: { catalog: ModelCatalog; model: string }) {
   const disabled = model ? catalog.disabled.find((option) => option.id === model) : undefined;
-  const unverified = unverifiedModelWarning(catalog, model);
   return (
     <>
-      {unverified ? <p className={styles.modelWarning}>{unverified}</p> : null}
       {disabled ? (
         <p className={styles.modelWarning}>
-          {disabled.name} is disabled by your organization’s model policy. Choose an enabled model, or ask an organization
-          owner to enable it.
+          {catalog.source === 'enterprise'
+            ? `${disabled.name} isn’t enabled across the ${catalog.enterprise ?? ''} enterprise. Choose an enabled model, or ask an enterprise owner to enable it.`
+            : `${disabled.name} is disabled by your organization’s model policy. Choose an enabled model, or ask an organization owner to enable it.`}
         </p>
       ) : null}
       {catalog.notice ? <p className={styles.modelNotice}>{catalog.notice}</p> : null}
-      {catalog.source === 'policy' && catalog.options.length === 0 ? (
+      {catalog.source !== 'published' && catalog.options.length === 0 ? (
         <p className={styles.modelNotice}>
           Your organization’s model policy doesn’t enable any model Copilot cloud agent supports, so runs will use{' '}
           {AUTO_MODEL_NAME}.

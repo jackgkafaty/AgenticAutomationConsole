@@ -61,6 +61,10 @@ const ROUTES: readonly Route[] = [
   { methods: ['GET'], segments: ['orgs', account] },
   { methods: ['GET'], segments: ['orgs', account, 'repos'], query: [...LIST_QUERY, 'type', 'sort', 'direction'] },
   { methods: ['GET'], segments: ['orgs', account, 'copilot', 'model-policies'] },
+  // Where the enterprise sets model policy through enterprise teams: an enterprise team among the organization's teams
+  // names the enterprise, whose model policy then applies.
+  { methods: ['GET'], segments: ['orgs', account, 'teams'], query: ['per_page', 'page'] },
+  { methods: ['GET'], segments: ['enterprises', enterpriseSlug, 'copilot', 'model-policies'] },
   { methods: ['GET'], segments: ['agents', 'automations'], query: [...LIST_QUERY, 'type'] },
   {
     methods: ['GET', 'POST'],
