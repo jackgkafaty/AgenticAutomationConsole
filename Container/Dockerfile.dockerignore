@@ -5,7 +5,7 @@ dist
 .git
 .github
 Container
-!Container/start.mjs
+!Container/server.mjs
 **/*.tsbuildinfo
 **/*.log
 **/.DS_Store

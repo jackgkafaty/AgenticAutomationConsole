@@ -1,6 +1,12 @@
 # Container
 
-Runs the Agentic Automation Console with Docker and nothing else: no Node.js, no `npm install`, no build step. The app is unchanged: the image holds the same production build served by the same `vite preview` server, with the app's own GitHub API proxy and security headers.
+Runs the Agentic Automation Console with Docker and nothing else: no Node.js, no `npm install`, no build step. The app is unchanged: the image holds its production build, its own GitHub API proxy, and its security policy, served by a small production server, [`server.mjs`](server.mjs).
+
+## Why not `vite preview`
+
+Outside a container, `npm run local` serves the build with `vite preview`, which [Vite says isn't meant as a production server](https://vite.dev/guide/static-deploy). The image doesn't use it. `server.mjs` uses only Node.js: it serves `dist/` and loads the app's `server/githubProxy.ts` and `server/contentSecurityPolicy.ts` directly, so requests to GitHub and the security headers behave exactly as they do with `vite preview`. With no npm packages at run time, the image is small and carries only Node and the app.
+
+It's still a tool for one person on their own computer, like the app itself. The proxy relays the token from your browser and only accepts requests addressed to `localhost`, so the container isn't meant to be hosted on a shared server.
 
 ## Run it
 
@@ -85,7 +91,7 @@ The package is public, linked to this public repository, so anyone can pull it w
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Builds the app, installs the locked packages for the image's platform, and runs `start.mjs`. |
-| `start.mjs` | Starts the app's `vite preview` server on port 4173 and makes <kbd>Ctrl</kbd>+<kbd>C</kbd> and `docker stop` stop it. |
+| `Dockerfile` | Builds the app, then puts the build, the app's proxy and security policy modules, and `server.mjs` on Node. |
+| `server.mjs` | The production server on port 4173: serves the build with long-lived caching for hashed files, mounts the app's GitHub proxy and security headers, refuses host names other than `localhost` and IP addresses, and stops on <kbd>Ctrl</kbd>+<kbd>C</kbd> or `docker stop`. |
 | `Dockerfile.dockerignore` | Keeps `node_modules`, `dist`, and Git data out of the build. |
 | `README.md` | This guide. |

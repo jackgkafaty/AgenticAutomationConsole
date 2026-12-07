@@ -1,0 +1,136 @@
+// The container's production server. It serves the app's build from dist/ and mounts the app's own GitHub proxy and
+// security policy (server/githubProxy.ts and server/contentSecurityPolicy.ts, loaded as TypeScript by Node), so it
+// behaves like `vite preview` without Vite or any other npm package at run time.
+import { createReadStream } from 'node:fs';
+import { readFile, stat } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { isIP } from 'node:net';
+import { extname, join, resolve, sep } from 'node:path';
+import { buildContentSecurityPolicy } from './server/contentSecurityPolicy.ts';
+import { API_PREFIX, createGitHubProxy } from './server/githubProxy.ts';
+
+const PORT = 4173;
+const ROOT = resolve(import.meta.dirname, 'dist');
+const INDEX = join(ROOT, 'index.html');
+
+// The same policy `vite preview` sends for the build, on every response, the proxy's included.
+const SECURITY_HEADERS = {
+  'Content-Security-Policy': `${buildContentSecurityPolicy(await readFile(INDEX, 'utf8'))}; frame-ancestors 'none'`,
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+};
+
+const TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.woff': 'font/woff',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const proxy = createGitHubProxy();
+
+// Like Vite's host check: only localhost names and IP addresses, so a rebinding DNS name can't reach the app.
+function allowedHost(host) {
+  if (!host) return false;
+  const name = host.startsWith('[') ? host.slice(1, host.indexOf(']')) : host.replace(/:\d+$/, '');
+  return name === 'localhost' || name.endsWith('.localhost') || isIP(name) !== 0;
+}
+
+function send(response, status, message) {
+  response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  response.end(message);
+}
+
+/** The file a request path names inside dist/, or null if it would leave it or names a dotfile. */
+function fileFor(pathname) {
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const file = resolve(ROOT, `.${decoded.endsWith('/') ? `${decoded}index.html` : decoded}`);
+  if (file !== ROOT && !file.startsWith(ROOT + sep)) return null;
+  return file.slice(ROOT.length).split(sep).some((part) => part.startsWith('.')) ? null : file;
+}
+
+async function serveFile(request, response, file) {
+  const info = await stat(file);
+  const modified = info.mtime.toUTCString();
+  // Hashed build assets never change; everything else (the page, service worker, manifest, icons) is checked each time.
+  const immutable = file.startsWith(join(ROOT, 'assets') + sep);
+  const headers = {
+    'Content-Type': TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream',
+    'Cache-Control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'Last-Modified': modified,
+  };
+  if (!immutable && request.headers['if-modified-since'] === modified) {
+    response.writeHead(304, headers);
+    response.end();
+    return;
+  }
+  response.writeHead(200, { ...headers, 'Content-Length': info.size });
+  if (request.method === 'HEAD') {
+    response.end();
+    return;
+  }
+  createReadStream(file).pipe(response);
+}
+
+const server = createServer(async (request, response) => {
+  for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
+  if (!allowedHost(request.headers.host)) {
+    send(response, 403, 'Blocked request. This host is not allowed. Open the app at http://127.0.0.1 or http://localhost.');
+    return;
+  }
+
+  const url = request.url ?? '/';
+  if (url === API_PREFIX || url.startsWith(`${API_PREFIX}/`) || url.startsWith(`${API_PREFIX}?`)) {
+    await proxy(request, response);
+    return;
+  }
+  if (request.method !== 'GET' && request.method !== 'HEAD') {
+    response.setHeader('Allow', 'GET, HEAD');
+    send(response, 405, 'Method not allowed.');
+    return;
+  }
+
+  const file = fileFor(new URL(url, 'http://localhost').pathname);
+  try {
+    if (file && (await stat(file)).isFile()) {
+      await serveFile(request, response, file);
+      return;
+    }
+  } catch {
+    // Not a file: fall through.
+  }
+  // Like Vite's single-page fallback: a page request for anything else gets the app.
+  if (request.headers.accept?.includes('text/html')) {
+    await serveFile(request, response, INDEX);
+    return;
+  }
+  send(response, 404, 'Not found.');
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Agentic Automation Console is running. Open http://127.0.0.1:${PORT} (or the port you published).`);
+});
+
+// Node runs as PID 1 in a container, which ignores Ctrl+C and `docker stop` unless they're handled.
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+    server.closeAllConnections();
+    setTimeout(() => process.exit(0), 3000).unref();
+  });
+}
