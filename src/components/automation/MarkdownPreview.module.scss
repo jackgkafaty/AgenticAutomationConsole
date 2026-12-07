@@ -1,8 +1,10 @@
 @use '../../styles/mixins' as *;
 
-// Rendered Markdown, used by review summaries.
+// Rendered Markdown, styled as GitHub renders it in comments and descriptions, with the same Primer colors the app
+// uses. The prompt editor draws its Markdown on the same scale, so Write and Preview match.
 .markdown {
   max-width: 75ch;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 
   > :first-child {
@@ -19,66 +21,149 @@
   blockquote,
   pre,
   table {
-    margin: 0 0 $space-3;
+    margin: 0 0 $space-4;
   }
 
   h1,
   h2,
   h3,
-  h4 {
-    margin: $space-5 0 $space-2;
+  h4,
+  h5,
+  h6 {
+    margin: $space-6 0 $space-4;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  h1,
+  h2 {
+    padding-bottom: 0.3em;
+    border-bottom: 1px solid var(--cp-border-muted);
   }
 
   h1 {
-    font-size: $text-xl;
+    font-size: 2em;
   }
 
   h2 {
-    font-size: $text-lg;
+    font-size: 1.5em;
   }
 
-  h3,
+  h3 {
+    font-size: 1.25em;
+  }
+
   h4 {
-    font-size: $text-md;
+    font-size: 1em;
+  }
+
+  h5 {
+    font-size: 0.875em;
+  }
+
+  h6 {
+    font-size: 0.85em;
+    color: var(--cp-text-muted);
   }
 
   ul,
   ol {
-    padding-left: $space-6;
+    padding-left: 2em;
   }
 
   li + li {
-    margin-top: $space-1;
+    margin-top: 0.25em;
   }
 
-  blockquote {
-    padding: $space-2 $space-4;
-    color: var(--cp-text-muted);
-    background: var(--cp-surface-soft);
-    border-radius: var(--cp-radius);
+  li > ul,
+  li > ol {
+    margin: 0.25em 0 0;
+  }
+
+  a {
+    color: var(--cp-link);
+    text-decoration: underline;
+    text-underline-offset: 0.2rem;
+  }
+
+  code {
+    padding: 0.2em 0.4em;
+    font-family: var(--cp-mono);
+    font-size: 85%;
+    white-space: break-spaces;
+    background: var(--cp-counter-bg);
+    border-radius: 6px;
   }
 
   pre {
-    padding: $space-3 $space-4;
+    padding: $space-4;
     overflow: auto;
+    font-size: 85%;
+    line-height: 1.45;
     background: var(--cp-surface-soft);
-    border: 1px solid var(--cp-border);
-    border-radius: var(--cp-radius);
+    border-radius: 6px;
+
+    code {
+      padding: 0;
+      font-size: 100%;
+      white-space: pre;
+      background: transparent;
+      border-radius: 0;
+    }
+  }
+
+  blockquote {
+    padding: 0 1em;
+    color: var(--cp-text-muted);
+    border-left: 0.25em solid var(--cp-border);
+  }
+
+  hr {
+    height: 0.25em;
+    margin: $space-6 0;
+    padding: 0;
+    background: var(--cp-border);
+    border: 0;
   }
 
   table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow: auto;
     border-collapse: collapse;
   }
 
   th,
   td {
-    padding: $space-1 $space-3;
+    padding: 6px 13px;
     border: 1px solid var(--cp-border);
   }
 
-  input[type='checkbox'] {
-    margin-right: $space-2;
-    accent-color: var(--cp-accent);
+  th {
+    font-weight: 600;
+  }
+
+  tr:nth-child(2n) {
+    background: var(--cp-surface-soft);
+  }
+
+  // Task lists: GitHub drops the bullet and hangs the checkbox where it was.
+  :global(.contains-task-list) {
+    padding-left: 2em;
+  }
+
+  :global(.task-list-item) {
+    list-style: none;
+
+    input[type='checkbox'] {
+      margin: 0 0.2em 0.25em -1.4em;
+      vertical-align: middle;
+      accent-color: var(--cp-accent);
+    }
   }
 }
 
+.wide {
+  max-width: none;
+}

@@ -260,26 +260,98 @@
   border-color: var(--cp-danger);
 }
 
-.promptInput {
-  width: 100%;
-  min-height: 9rem;
-  padding: $space-3 $space-3 $space-2;
+// Write and Preview, as GitHub's comment box has them: tabs on a soft strip, the selected one open into the editor,
+// and a link to GitHub's Markdown guide at the right.
+.promptTabs {
+  display: flex;
+  align-items: flex-end;
+  gap: $space-2;
+  padding: $space-2 $space-2 0;
+  background: var(--cp-surface-soft);
+  border-bottom: 1px solid var(--cp-border);
+  border-radius: calc(var(--cp-radius) - 1px) calc(var(--cp-radius) - 1px) 0 0;
+}
+
+.promptTabList {
+  display: flex;
+}
+
+.promptTab {
+  margin-bottom: -1px;
+  padding: 0.375rem $space-4;
   font: inherit;
   font-size: $text-base;
   line-height: 1.5;
-  color: var(--cp-text);
+  color: var(--cp-text-muted);
   background: transparent;
-  border: 0;
-  outline: none;
-  resize: vertical;
+  border: 1px solid transparent;
+  border-radius: var(--cp-radius) var(--cp-radius) 0 0;
+  cursor: pointer;
+  transition: color 80ms ease;
 
-  &::placeholder {
-    color: var(--cp-text-muted);
+  &:hover {
+    color: var(--cp-text);
   }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &[aria-selected='true'] {
+    color: var(--cp-text);
+    background: var(--cp-surface);
+    border-color: var(--cp-border);
+    border-bottom-color: var(--cp-surface);
+  }
+}
+
+.promptHelp {
+  display: inline-flex;
+  align-self: center;
+  align-items: center;
+  gap: 0.375rem;
+  margin: 0 $space-1 $space-1 auto;
+  padding: 0 $space-1;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  text-decoration: none;
+  border-radius: var(--cp-radius);
+
+  &:hover {
+    color: var(--cp-link);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+// Narrow screens show only the Markdown mark, which keeps the link's name.
+.promptHelpText {
+  display: none;
+
+  @include from($bp-md) {
+    display: inline;
+  }
+}
+
+// The editor's height while it loads, so the box doesn't jump.
+.promptLoading {
+  min-height: 9rem;
+}
+
+.promptPreview {
+  min-height: 9rem;
+  padding: $space-3;
 
   &:focus-visible {
     outline: none;
   }
+}
+
+.promptEmpty {
+  margin: 0;
+  color: var(--cp-text-muted);
 }
 
 .promptFooter {
@@ -322,7 +394,7 @@
   }
 
   // The head sits a little below its frame's middle, so the frame is lifted to center the head on the button. Its
-  // transparent edges spill past the button, and ignore the pointer so the prompt box's resize grip still works.
+  // transparent edges spill past the button, and ignore the pointer so they never block a click nearby.
   .improveHead {
     position: absolute;
     top: 50%;
@@ -426,6 +498,11 @@
 
   &:focus-visible {
     @include focus-ring;
+  }
+
+  // Code blocks and striped table rows use this panel's own color, so here they take the neutral tint instead.
+  :is(pre, tr:nth-child(2n)) {
+    background: var(--cp-counter-bg);
   }
 }
 

@@ -1,6 +1,5 @@
 import { type ReactNode, useId } from 'react';
 import { type ActorRequirement, type AutomationDraft, type DraftValidation, NAME_LIMIT, PROMPT_LIMIT } from '../../lib/draft';
-import { cx } from '../../lib/format';
 import { Dropdown } from '../ui/Dropdown';
 import { Field, RadioList, Switch, TextInput } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
@@ -8,6 +7,7 @@ import type { ModelCatalog } from '../../state/modelCatalog';
 import type { RepoCapabilities } from './hooks';
 import { ModelNotices, ModelPicker } from './ModelFields';
 import { PromptImprover } from './PromptImprover';
+import { PromptInput } from './PromptInput';
 import { ToolPicker } from './ToolPicker';
 import { TriggerEditor } from './TriggerEditor';
 
@@ -171,27 +171,25 @@ export function AutomationForm({
           hint={`${Math.max(0, PROMPT_LIMIT - draft.prompt.length).toLocaleString()} characters remaining`}
         >
           {(control) => (
-            <div className={cx(styles.promptBox, promptError && styles.promptInvalid)}>
-              <textarea
-                {...control}
-                className={styles.promptInput}
-                value={draft.prompt}
-                rows={8}
-                required
-                placeholder="Describe what the agent should do"
-                onChange={(event) => update({ prompt: event.target.value })}
-              />
-              <div className={styles.promptFooter}>
-                <ModelPicker draft={draft} onChange={onChange} catalog={models} />
-                <PromptImprover
-                  prompt={draft.prompt}
-                  name={draft.name}
-                  catalog={capabilities.status === 'ready' ? capabilities.tools : null}
-                  selectedTools={draft.tools}
-                  onApply={({ prompt, tools }) => update({ prompt, tools: [...new Set([...draft.tools, ...tools])] })}
-                />
-              </div>
-            </div>
+            <PromptInput
+              control={control}
+              invalid={Boolean(promptError)}
+              value={draft.prompt}
+              placeholder="Describe what the agent should do"
+              onChange={(prompt) => update({ prompt })}
+              footer={
+                <>
+                  <ModelPicker draft={draft} onChange={onChange} catalog={models} />
+                  <PromptImprover
+                    prompt={draft.prompt}
+                    name={draft.name}
+                    catalog={capabilities.status === 'ready' ? capabilities.tools : null}
+                    selectedTools={draft.tools}
+                    onApply={({ prompt, tools }) => update({ prompt, tools: [...new Set([...draft.tools, ...tools])] })}
+                  />
+                </>
+              }
+            />
           )}
         </Field>
         <ModelNotices catalog={models} model={draft.model} />

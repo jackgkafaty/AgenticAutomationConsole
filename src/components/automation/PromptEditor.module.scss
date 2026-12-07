@@ -1,0 +1,158 @@
+@use '../../styles/mixins' as *;
+
+// The prompt editor: Markdown styled as GitHub renders it while you type. CodeMirror's own rules come from an adopted
+// style sheet, which the cascade puts after the page's; every rule here goes through `.cm-editor` so it's one class
+// more specific and wins wherever both set something.
+.editor :global {
+  .cm-editor {
+    max-height: 32rem;
+    color: var(--cp-text);
+    background: transparent;
+
+    &.cm-focused {
+      outline: none;
+    }
+
+    .cm-scroller {
+      overflow: auto;
+      overscroll-behavior: contain;
+      font-family: inherit;
+      font-size: $text-base;
+      line-height: 1.5;
+    }
+
+    .cm-content {
+      min-height: 9rem;
+      padding: $space-3 0 $space-2;
+      caret-color: var(--cp-text);
+    }
+
+    .cm-line {
+      padding: 0 $space-3;
+    }
+
+    .cm-placeholder {
+      color: var(--cp-text-muted);
+    }
+
+    // Headings, on GitHub's scale, with the rule GitHub draws under the first two levels.
+    .md-heading {
+      padding-top: 0.25em;
+      padding-bottom: 0.15em;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+
+    // The rule runs under the text column, as on GitHub, not under the editor's padding.
+    .md-h1,
+    .md-h2 {
+      margin: 0 $space-3;
+      padding-right: 0;
+      padding-bottom: 0.3em;
+      padding-left: 0;
+      border-bottom: 1px solid var(--cp-border-muted);
+    }
+
+    .md-h1 {
+      font-size: 2em;
+    }
+
+    .md-h2 {
+      font-size: 1.5em;
+    }
+
+    .md-h3 {
+      font-size: 1.25em;
+    }
+
+    .md-h5 {
+      font-size: 0.875em;
+    }
+
+    .md-h6 {
+      font-size: 0.85em;
+      color: var(--cp-text-muted);
+    }
+
+    .md-list {
+      padding-left: calc(#{$space-3} + 1em);
+    }
+
+    .md-quote {
+      margin-left: $space-3;
+      padding-left: 1em;
+      color: var(--cp-text-muted);
+      border-left: 0.25em solid var(--cp-border);
+    }
+
+    // Code blocks: one panel across their lines. The fences become its padding while they're hidden.
+    .md-code-line {
+      margin: 0 $space-3;
+      padding: 0 $space-4;
+      font-family: var(--cp-mono);
+      font-size: 85%;
+      line-height: 1.45;
+      background: var(--cp-surface-soft);
+    }
+
+    .md-code-first {
+      border-top-left-radius: 6px;
+      border-top-right-radius: 6px;
+    }
+
+    .md-code-last {
+      border-bottom-left-radius: 6px;
+      border-bottom-right-radius: 6px;
+    }
+
+    .md-strong,
+    .md-table-header {
+      font-weight: 600;
+    }
+
+    .md-em {
+      font-style: italic;
+    }
+
+    .md-del {
+      text-decoration: line-through;
+    }
+
+    .md-code {
+      padding: 0.2em 0.4em;
+      font-family: var(--cp-mono);
+      font-size: 85%;
+      background: var(--cp-counter-bg);
+      border-radius: 6px;
+    }
+
+    .md-link {
+      color: var(--cp-link);
+      text-decoration: underline;
+      text-underline-offset: 0.2rem;
+    }
+
+    // Markdown marks on the lines being edited, and link targets, HTML, and reference definitions.
+    .md-syntax,
+    .md-url,
+    .md-html {
+      color: var(--cp-text-muted);
+    }
+
+    .md-rule {
+      display: inline-block;
+      width: 100%;
+      height: 0.25em;
+      vertical-align: middle;
+      background: var(--cp-border);
+      border-radius: 1px;
+    }
+
+    .md-task {
+      margin: 0 0.2em 0 0;
+      vertical-align: middle;
+      accent-color: var(--cp-accent);
+      cursor: pointer;
+    }
+  }
+}
