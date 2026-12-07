@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { GitHubClient } from '../api/client';
+import type { GitHubApiError, GitHubClient } from '../api/client';
 import { checkProtectedBranches, type ProtectedBranches } from '../api/github';
 import type { Repository } from '../api/types';
+import { type ProtectionPause, rateLimitPause, reservePause } from './protectionPause';
 import { type ProtectionAnswer, ProtectionQueue, type ProtectionStatus } from './protectionQueue';
 
+export type { ProtectionPause } from './protectionPause';
 export type { ProtectionAnswer, ProtectionStatus } from './protectionQueue';
 
 export interface BranchProtection {
@@ -17,8 +19,11 @@ export interface BranchProtection {
   settle: (repos: readonly Repository[], signal: AbortSignal) => Promise<ReadonlyMap<number, ProtectionAnswer>>;
   /** Checks these repositories again ahead of everything else, even ones already answered. Returns a release function. */
   recheck: (repos: readonly Repository[]) => () => void;
-  /** Why the background check is paused, such as to keep GitHub's hourly quota for your own actions. */
-  slowReason: string | null;
+  /**
+   * Why checks are paused and until when: the background check keeps the last of GitHub's hourly limit for your own
+   * actions, and a rate limit from GitHub pauses every request.
+   */
+  pause: ProtectionPause | null;
 }
 
 // Six requests at a time within the client's shared 12 a second: GitHub accepts that pace steadily, without stalling.
@@ -28,9 +33,6 @@ const FLUSH_MS = 120;
 const SAVE_MS = 1000;
 // The background check waits while GitHub's hourly REST quota is this low, keeping the rest for what you do.
 const QUOTA_RESERVE = 250;
-
-const timeOf = (epochSeconds: number) =>
-  new Date(epochSeconds * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 
 type Validators = Map<number, ProtectedBranches>;
 
@@ -71,12 +73,32 @@ function saveValidators(storageKey: string, validators: Validators) {
  */
 export function useBranchProtection(client: GitHubClient, storageKey: string): BranchProtection {
   const [statuses, setStatuses] = useState<ReadonlyMap<number, ProtectionStatus>>(() => new Map());
-  const [slowReason, setSlowReason] = useState<string | null>(null);
+  const [pause, setPause] = useState<ProtectionPause | null>(null);
   const [store] = useState(() => {
     let flushTimer = 0;
     let saveTimer = 0;
     let quota: ProtectedBranches['quota'];
-    let held = false;
+    // The background check's own wait for the hourly reset, and GitHub's rate limit pause on every request.
+    let reserve: ProtectionPause | null = null;
+    let rateLimit: ProtectionPause | null = null;
+    let shown: ProtectionPause | null = null;
+    let expiryTimer = 0;
+    // A rate limit holds everything, so it's the one shown; each pause clears itself when its time comes.
+    const publish = () => {
+      const now = Date.now();
+      if (rateLimit && rateLimit.until <= now) rateLimit = null;
+      if (reserve && reserve.until <= now) reserve = null;
+      const next = rateLimit ?? reserve;
+      window.clearTimeout(expiryTimer);
+      expiryTimer = next ? window.setTimeout(publish, next.until - now + 50) : 0;
+      if (next?.detail === shown?.detail) return;
+      shown = next;
+      setPause(next);
+    };
+    const onRateLimitPause = (until: number, error: GitHubApiError) => {
+      rateLimit = rateLimitPause(error, until);
+      publish();
+    };
     const validators = loadValidators(storageKey);
     const checkOne = async (repo: Repository) => {
       const answer = await checkProtectedBranches(client, repo.owner.login, repo.name, validators.get(repo.id));
@@ -92,16 +114,13 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
       return answer;
     };
     const holdBackground = () => {
-      const wait = quota && quota.remaining < QUOTA_RESERVE ? quota.resetAt * 1000 - Date.now() : 0;
-      if (wait > 0 !== held) {
-        held = wait > 0;
-        setSlowReason(
-          held && quota
-            ? `Paused until ${timeOf(quota.resetAt)} to keep GitHub’s hourly limit for your own actions. Repositories you open or select are still checked.`
-            : null,
-        );
+      const now = Date.now();
+      const next = reservePause(quota, QUOTA_RESERVE, now);
+      if (next?.detail !== reserve?.detail) {
+        reserve = next;
+        publish();
       }
-      return Math.max(0, wait);
+      return next ? next.until - now : 0;
     };
     const queue: ProtectionQueue<Repository> = new ProtectionQueue<Repository>({
       keyOf: (repo) => repo.id,
@@ -118,18 +137,27 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
     });
     const stop = () => {
       window.clearTimeout(flushTimer);
+      flushTimer = 0;
+      window.clearTimeout(expiryTimer);
+      expiryTimer = 0;
       if (saveTimer) {
         window.clearTimeout(saveTimer);
         saveTimer = 0;
         saveValidators(storageKey, validators);
       }
     };
-    return { queue, stop };
+    return { queue, stop, onRateLimitPause, publish };
   });
 
   useEffect(() => {
-    return store.stop;
-  }, [store]);
+    const unsubscribe = client.onRateLimitPause(store.onRateLimitPause);
+    // After a remount, such as a hot reload in development, a pause on screen still clears when its time comes.
+    store.publish();
+    return () => {
+      unsubscribe();
+      store.stop();
+    };
+  }, [client, store]);
 
   const ensure = useCallback(
     (repos: readonly Repository[], options?: { first?: boolean }) => store.queue.ensure(repos, options),
@@ -141,8 +169,5 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
   );
   const recheck = useCallback((repos: readonly Repository[]) => store.queue.recheck(repos), [store]);
 
-  return useMemo(
-    () => ({ statuses, ensure, settle, recheck, slowReason }),
-    [statuses, ensure, settle, recheck, slowReason],
-  );
+  return useMemo(() => ({ statuses, ensure, settle, recheck, pause }), [statuses, ensure, settle, recheck, pause]);
 }

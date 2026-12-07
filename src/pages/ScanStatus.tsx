@@ -1,4 +1,4 @@
-import { AlertIcon, InfoIcon, RepoIcon } from '@primer/octicons-react';
+import { AlertIcon, ClockIcon, RepoIcon } from '@primer/octicons-react';
 import { useMemo } from 'react';
 import { Spinner } from '../components/ui/Feedback';
 import { repoEligibility } from '../lib/eligibility';
@@ -39,13 +39,19 @@ export function ScanStatus({ inventory }: { inventory: AutomationInventory }) {
         </span>
       )}
       {repos.status !== 'loading' && protectionChecked < repos.repos.length ? (
-        <span className={styles.scanItem} title={protection.slowReason ?? undefined}>
-          <Spinner size="sm" />
+        <span className={styles.scanItem} title={protection.pause?.detail}>
+          {protection.pause ? (
+            <ClockIcon size={16} className={styles.scanWarning} aria-hidden="true" />
+          ) : (
+            <Spinner size="sm" />
+          )}
           Branch protection: {protectionChecked.toLocaleString()} of {loaded}
-          {protection.slowReason ? (
+          {protection.pause ? (
             <>
-              <InfoIcon size={16} className={styles.scanWarning} aria-hidden="true" />
-              <span className="visually-hidden">{protection.slowReason}</span>
+              <span className={styles.scanPaused} aria-hidden="true">
+                · {protection.pause.summary}
+              </span>
+              <span className="visually-hidden">. {protection.pause.detail}</span>
             </>
           ) : null}
         </span>

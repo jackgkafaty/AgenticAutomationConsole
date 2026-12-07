@@ -196,9 +196,21 @@ export class GitHubClient {
   #budgetUsedUntil = 0;
   /** Set when GitHub reports a rate limit, so every request waits, not only the one that hit it. */
   #pausedUntil = 0;
+  readonly #pauseListeners = new Set<(until: number, error: GitHubApiError) => void>();
 
   constructor(token: string) {
     this.#token = token;
+  }
+
+  /**
+   * Calls `listener` whenever a rate limit pauses every request, with when they resume (epoch ms) and GitHub's answer,
+   * so views can say why nothing is moving. Returns a function that stops listening.
+   */
+  onRateLimitPause(listener: (until: number, error: GitHubApiError) => void): () => void {
+    this.#pauseListeners.add(listener);
+    return () => {
+      this.#pauseListeners.delete(listener);
+    };
   }
 
   async #throttle(method: HttpMethod, signal?: AbortSignal): Promise<void> {
@@ -214,6 +226,7 @@ export class GitHubClient {
     this.#pausedUntil = Math.max(this.#pausedUntil, Date.now() + rateLimitDelay(error, 0));
     // Pick up again at the steady pace rather than with a fresh burst.
     this.#budgetUsedUntil = Math.max(this.#budgetUsedUntil, this.#pausedUntil + BURST_MS);
+    for (const listener of this.#pauseListeners) listener(this.#pausedUntil, error);
   }
 
   /**

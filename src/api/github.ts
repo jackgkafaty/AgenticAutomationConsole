@@ -310,8 +310,8 @@ export async function runAutomation(
 export interface ProtectedBranches {
   protected: boolean;
   etag: string | null;
-  /** GitHub's hourly REST quota left after this request, and when it resets (epoch seconds). */
-  quota?: { remaining: number; resetAt: number };
+  /** GitHub's hourly REST quota after this request: what's left, the hourly limit, and when it resets (epoch seconds). */
+  quota?: { remaining: number; limit?: number; resetAt: number };
 }
 
 /**
@@ -332,8 +332,9 @@ export async function checkProtectedBranches(
   });
   const remaining = Number(response.headers.get('x-ratelimit-remaining'));
   const resetAt = Number(response.headers.get('x-ratelimit-reset'));
+  const limit = Number(response.headers.get('x-ratelimit-limit'));
   const known = response.headers.has('x-ratelimit-remaining') && Number.isFinite(remaining) && Number.isFinite(resetAt);
-  const quota = known ? { remaining, resetAt } : undefined;
+  const quota = known ? { remaining, resetAt, ...(Number.isFinite(limit) && limit > 0 ? { limit } : {}) } : undefined;
   if (response.status === 304 && previous) return { ...previous, quota };
   if (!Array.isArray(response.data)) throw new UnexpectedResponseError('the repository branches');
   return { protected: response.data.length > 0, etag: response.headers.get('etag'), quota };

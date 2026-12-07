@@ -293,6 +293,10 @@
   color: var(--cp-warning);
 }
 
+.scanPaused {
+  color: var(--cp-warning-text);
+}
+
 .underlineItem {
   position: relative;
   display: inline-flex;

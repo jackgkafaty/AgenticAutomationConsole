@@ -359,7 +359,7 @@ export function RepoPicker({
         <div className={styles.status} role="status">
           {protectionPending ? <Spinner size="sm" /> : null}
           {protectionPending
-            ? `The background branch protection check is still running: ${protectionProgress.checked.toLocaleString()} of ${protectionProgress.total.toLocaleString()} repositories answered. Filtering reuses those answers and never asks GitHub twice; the list fills in as the rest arrive.${protection.slowReason ? ` ${protection.slowReason}` : ''}`
+            ? `The background branch protection check is still running: ${protectionProgress.checked.toLocaleString()} of ${protectionProgress.total.toLocaleString()} repositories answered. Filtering reuses those answers and never asks GitHub twice; the list fills in as the rest arrive.${protection.pause ? ` ${protection.pause.detail}` : ''}`
             : ''}
           {protectionProgress.unknown > 0
             ? ` ${plural(protectionProgress.unknown, 'repository', 'repositories')} couldn’t be checked and ${protectionProgress.unknown === 1 ? 'isn’t' : 'aren’t'} shown.`
