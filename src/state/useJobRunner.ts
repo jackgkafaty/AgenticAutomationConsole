@@ -190,7 +190,8 @@ export function useJobRunner({ concurrency = PARALLEL_TASKS }: { concurrency?: n
 
           let result: TaskResult;
           try {
-            result = await task.run({ signal: lifetime, waitSignal: c.waits.signal, onWait });
+            // A rate limit is waited out, however long GitHub asks, instead of failing the repository. Stop ends the wait.
+            result = await task.run({ signal: lifetime, waitSignal: c.waits.signal, onWait, rateLimitRetries: Infinity });
           } catch (error) {
             result = isAbortError(error)
               ? { status: 'skipped', detail: 'Stopped before this repository was processed.' }
@@ -262,6 +263,34 @@ export function useJobRunner({ concurrency = PARALLEL_TASKS }: { concurrency?: n
   }, [state.items]);
 
   const isActive = state.phase === 'running' || state.phase === 'paused' || state.phase === 'review';
+
+  // A big run can take an hour or more. Keeping the screen awake keeps the computer from sleeping partway through. The
+  // browser lets go of the lock whenever the page is hidden, so it's taken again when the page comes back.
+  useEffect(() => {
+    if (!isActive || !('wakeLock' in navigator)) return undefined;
+    let lock: WakeLockSentinel | null = null;
+    let done = false;
+    const acquire = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.wakeLock.request('screen').then(
+        (sentinel) => {
+          if (done) void sentinel.release();
+          else lock = sentinel;
+        },
+        () => {
+          // Not allowed here, such as in a background tab or under a battery saver; the run goes on regardless.
+        },
+      );
+    };
+    acquire();
+    document.addEventListener('visibilitychange', acquire);
+    return () => {
+      done = true;
+      document.removeEventListener('visibilitychange', acquire);
+      void lock?.release();
+    };
+  }, [isActive]);
+
   return { state, counts, isActive, concurrency, start, pause, resume, stop, continueAfterReview, reset };
 }
 

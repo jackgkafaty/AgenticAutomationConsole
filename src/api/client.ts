@@ -118,12 +118,14 @@ export function isAbortError(error: unknown): boolean {
   return (error instanceof DOMException || error instanceof Error) && error.name === 'AbortError';
 }
 
+const MAX_BACKOFF_MS = 15 * 60_000;
+
 /** Follows GitHub's guidance: honor retry-after, then the reset time, then back off exponentially from a minute. */
 export function rateLimitDelay(error: GitHubApiError, attempt: number, now = Date.now()): number {
   const { retryAfterSeconds, remaining, resetAt } = error.rateLimit;
   if (retryAfterSeconds !== undefined) return retryAfterSeconds * 1000;
   if (remaining === 0 && resetAt !== undefined) return Math.max(resetAt * 1000 - now, 0) + 1000;
-  return 60_000 * 2 ** attempt;
+  return Math.min(60_000 * 2 ** attempt, MAX_BACKOFF_MS);
 }
 
 /** True when a request may have reached GitHub but its result is unknown. */

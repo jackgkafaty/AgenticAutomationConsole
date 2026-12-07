@@ -33,6 +33,11 @@ export interface CallOptions {
   onWait?: RetryOptions['onWait'];
   /** Sent at once on a turn taken earlier with `client.reserve`, and never resent after a rate limit. */
   reserved?: boolean;
+  /**
+   * How many times a rate-limited request waits and is sent again (default 3). GitHub refused it, so nothing was
+   * written and sending it again can't duplicate anything. Bulk jobs wait as long as GitHub asks.
+   */
+  rateLimitRetries?: number;
 }
 
 export interface PageProgress {
@@ -72,7 +77,11 @@ function call<T>(
     });
   // A reserved request is one step of a read-then-write; after a rate limit the caller starts over rather than resending.
   if (options.reserved) return send();
-  return withRateLimitRetry(send, { signal: options.waitSignal ?? options.signal, onWait: options.onWait });
+  return withRateLimitRetry(send, {
+    signal: options.waitSignal ?? options.signal,
+    onWait: options.onWait,
+    maxRetries: options.rateLimitRetries,
+  });
 }
 
 async function paginate<T>(
