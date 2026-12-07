@@ -78,12 +78,12 @@ Automations work only in private or internal repositories where Copilot cloud ag
 
 ## How it talks to GitHub
 
-GitHub's agent automation endpoints reject browser cross-origin requests, so the app calls a small local server that the Vite dev and preview servers run (`server/githubProxy.ts`):
+GitHub's agent automation endpoints reject browser cross-origin requests, so the app calls a small local server (`server/githubProxy.ts`) that the Vite dev and preview servers run, as does the production server behind `npm run prod` and the container:
 
 - It listens on `127.0.0.1` only, and accepts requests only from this app's own page.
 - It forwards only an allowlist of routes and query parameters to `https://api.github.com`, with the API version pinned.
 - It never stores or logs tokens. The browser keeps the token in memory, so refreshing the page signs you out.
 
-Bulk writes run one at a time, at least a second apart, and each repository is checked again right before its write so nothing is duplicated. They pause for GitHub rate limits and stop for review when GitHub rejects the configuration. Uncertain results are verified with a fresh read before any retry. Runs are never retried, because a retry could start a second run; a dropped connection is reported as unconfirmed.
+Bulk writes go to up to six repositories at once, within GitHub's limit of 900 REST points a minute (a write costs 5 points, a read 1), and each repository is checked again right before its write so nothing is duplicated. They pause for GitHub rate limits and stop for review when GitHub rejects the configuration. Uncertain results are verified with a fresh read before any retry. Runs are never retried, because a retry could start a second run; a dropped connection is reported as unconfirmed.
 
 Reviews are fast even for thousands of repositories. A quick check uses one paginated call to the list of automations you created, instead of one call per repository. An optional full check covers shared automations other people created, checking each repository in parallel at up to 12 requests per second, within GitHub's secondary rate limits.
