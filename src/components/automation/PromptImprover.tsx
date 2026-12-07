@@ -1,21 +1,25 @@
-import { CopilotIcon, CreditCardIcon } from '@primer/octicons-react';
-import { useEffect, useRef, useState } from 'react';
+import { CopilotIcon, CreditCardIcon, ShieldCheckIcon } from '@primer/octicons-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { isAbortError } from '../../api/client';
-import { type ImprovedPrompt, improvePrompt } from '../../api/copilot';
+import { type ImprovedPrompt, improvePrompt, type ToolChoice } from '../../api/copilot';
 import { describeError } from '../../api/errors';
+import type { ToolCatalog } from '../../api/types';
 import { PROMPT_LIMIT } from '../../lib/draft';
+import { toolChoices } from '../../lib/tools';
 import { useSession } from '../../state/session';
 import { Button } from '../ui/Button';
 import { CopilotAnimation } from '../ui/CopilotAnimation';
 import { Dialog } from '../ui/Dialog';
-import { Callout } from '../ui/Feedback';
+import { Badge, Callout } from '../ui/Feedback';
+import { Checkbox } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
 import MarkdownPreview from './MarkdownPreview';
 
 type Step =
   | { kind: 'ready' }
   | { kind: 'working' }
-  | { kind: 'done'; result: ImprovedPrompt }
+  // `choices` is the tool list Copilot picked from, or null when the repository's tools hadn't loaded.
+  | { kind: 'done'; result: ImprovedPrompt; choices: ToolChoice[] | null }
   | { kind: 'failed'; message: string };
 
 function creditsUsed(result: ImprovedPrompt): string {
@@ -30,20 +34,29 @@ function creditsUsed(result: ImprovedPrompt): string {
 
 /**
  * The Copilot head at the right of the prompt box. It opens a dialog that asks Copilot, with the signed-in token, to
- * rewrite the prompt so the cloud agent can follow it reliably. The rewrite replaces the prompt only when asked to.
+ * rewrite the prompt so the cloud agent can follow it reliably, and to name the tools the rewrite needs that the
+ * automation doesn't have yet. Nothing changes until the person replaces the prompt; the tools they keep checked are
+ * added then, and tools already selected are never removed.
  */
 export function PromptImprover({
   prompt,
   name,
+  catalog,
+  selectedTools,
   onApply,
 }: {
   prompt: string;
   name: string;
-  onApply: (prompt: string) => void;
+  /** The tools GitHub lists for the automation, or null while they load or when they couldn't. */
+  catalog: ToolCatalog | null;
+  selectedTools: string[];
+  onApply: (change: { prompt: string; tools: string[] }) => void;
 }) {
   const { session } = useSession();
+  const toolsHeading = useId();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<Step>({ kind: 'ready' });
+  const [adding, setAdding] = useState<string[]>([]);
   const run = useRef<AbortController | null>(null);
 
   // Leaving the page stops a request still waiting for Copilot.
@@ -61,9 +74,12 @@ export function PromptImprover({
     const controller = new AbortController();
     run.current = controller;
     setStep({ kind: 'working' });
+    const choices = catalog ? toolChoices(catalog, selectedTools) : null;
     try {
-      const result = await improvePrompt(session.client, { prompt, name }, controller.signal);
-      if (run.current === controller) setStep({ kind: 'done', result });
+      const result = await improvePrompt(session.client, { prompt, name, tools: choices ?? [] }, controller.signal);
+      if (run.current !== controller) return;
+      setStep({ kind: 'done', result, choices });
+      setAdding(result.suggestedTools.map((tool) => tool.id).filter((id) => !selectedTools.includes(id)));
     } catch (error) {
       if (isAbortError(error) || controller.signal.aborted || run.current !== controller) return;
       setStep({ kind: 'failed', message: describeError(error) });
@@ -75,6 +91,10 @@ export function PromptImprover({
   const classic = session.tokenKind === 'classic';
   const empty = prompt.trim() === '';
   const working = step.kind === 'working';
+  const suggestions =
+    step.kind === 'done' ? step.result.suggestedTools.filter((tool) => !selectedTools.includes(tool.id)) : [];
+  const toggle = (id: string, on: boolean) =>
+    setAdding((current) => (on ? [...current.filter((entry) => entry !== id), id] : current.filter((entry) => entry !== id)));
 
   return (
     <>
@@ -107,11 +127,11 @@ export function PromptImprover({
               <Button
                 variant="primary"
                 onClick={() => {
-                  onApply(step.result.prompt);
+                  onApply({ prompt: step.result.prompt, tools: adding });
                   close();
                 }}
               >
-                Replace prompt
+                {adding.length > 0 ? `Replace prompt and add ${adding.length} ${adding.length === 1 ? 'tool' : 'tools'}` : 'Replace prompt'}
               </Button>
             </>
           ) : (
@@ -146,12 +166,50 @@ export function PromptImprover({
                 {PROMPT_LIMIT.toLocaleString()}-character limit. Shorten it after replacing.
               </Callout>
             ) : null}
+            {suggestions.length > 0 ? (
+              <section className={styles.improveTools} aria-labelledby={toolsHeading}>
+                <div>
+                  <h3 id={toolsHeading} className={styles.improveToolsTitle}>
+                    Suggested permissions
+                  </h3>
+                  <p className={styles.improveMuted}>The agent needs these tools to follow the new prompt.</p>
+                </div>
+                {suggestions.map((suggestion) => {
+                  const tool = step.choices?.find((choice) => choice.id === suggestion.id);
+                  return (
+                    <Checkbox
+                      key={suggestion.id}
+                      checked={adding.includes(suggestion.id)}
+                      onChange={(on) => toggle(suggestion.id, on)}
+                      description={suggestion.reason || tool?.description}
+                      label={
+                        <span className={styles.toolLabel}>
+                          {tool?.title ?? suggestion.id}
+                          {tool?.scope === 'write' ? <Badge tone="warning">Can write</Badge> : null}
+                          {tool?.scope === 'read' ? <Badge>Read only</Badge> : null}
+                        </span>
+                      }
+                    />
+                  );
+                })}
+              </section>
+            ) : step.choices === null ? (
+              <p className={styles.improveNote}>
+                <ShieldCheckIcon size={16} />
+                Permissions weren’t checked because the repository’s tools didn’t load.
+              </p>
+            ) : step.choices.length > 0 ? (
+              <p className={styles.improveNote}>
+                <ShieldCheckIcon size={16} />
+                This prompt doesn’t need more permissions.
+              </p>
+            ) : null}
           </>
         ) : (
           <>
             <p className={styles.improveLead}>
-              Copilot rewrites your prompt so the cloud agent can follow it reliably. It keeps your requirements, and you
-              review its version before anything changes.
+              Copilot rewrites your prompt so the cloud agent can follow it reliably, keeping your requirements, and
+              suggests the permissions it needs. You review both before anything changes.
             </p>
             <p className={styles.improveNote}>
               <CreditCardIcon size={16} />

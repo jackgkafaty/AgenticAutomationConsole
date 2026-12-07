@@ -371,6 +371,19 @@
   }
 }
 
+// Tools Copilot suggests adding with its prompt, checked and labeled like the Permissions section.
+.improveTools {
+  display: grid;
+  gap: $space-3;
+  padding-top: $space-1;
+}
+
+.improveToolsTitle {
+  margin: 0 0 0.125rem;
+  font-size: $text-base;
+  font-weight: 600;
+}
+
 .modelNotice {
   font-size: $text-sm;
   color: var(--cp-text-muted);

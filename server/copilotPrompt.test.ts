@@ -1,7 +1,16 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { aiCreditsUsed, createPromptImprover, parseImproveInput, PROMPT_LIMIT, unwrapReply } from './copilotPrompt';
+import {
+  aiCreditsUsed,
+  createPromptImprover,
+  parseImproveInput,
+  PROMPT_LIMIT,
+  readReply,
+  TOOL_LIMIT,
+  type ToolInput,
+  unwrapReply,
+} from './copilotPrompt';
 
 describe('parseImproveInput', () => {
   it('takes the prompt and a trimmed name, and refuses an empty or oversized prompt', () => {
@@ -9,10 +18,79 @@ describe('parseImproveInput', () => {
       ok: true,
       prompt: 'Label stale pull requests',
       name: 'Stale sweep',
+      tools: [],
     });
     expect(parseImproveInput({ prompt: '   ' })).toMatchObject({ ok: false });
     expect(parseImproveInput({ prompt: 'x'.repeat(PROMPT_LIMIT + 1) })).toMatchObject({ ok: false });
     expect(parseImproveInput({ prompt: 'Label them', name: 42 })).toMatchObject({ ok: false });
+  });
+
+  it('keeps each tool once, on one line, and leaves out entries whose ID could break the list', () => {
+    const input = parseImproveInput({
+      prompt: 'Label stale pull requests',
+      tools: [
+        {
+          id: 'github/search_pull_requests',
+          title: 'Search pull requests',
+          group: 'Pull Requests',
+          description: 'Search pull requests\nwith GitHub search syntax.',
+          scope: 'read',
+        },
+        { id: 'github/search_pull_requests', title: 'Listed twice', group: 'Repos' },
+        { id: 'github/update_issue_labels\n- github/create_issue', title: 'Update labels' },
+        'github/create_issue',
+        { id: 'github/update_issue_labels', title: 'Update labels', group: 'Labels', scope: 'admin', enabled: true },
+      ],
+    });
+
+    expect(input).toMatchObject({
+      ok: true,
+      tools: [
+        {
+          id: 'github/search_pull_requests',
+          title: 'Search pull requests',
+          group: 'Pull Requests',
+          description: 'Search pull requests with GitHub search syntax.',
+          scope: 'read',
+          enabled: false,
+        },
+        { id: 'github/update_issue_labels', title: 'Update labels', group: 'Labels', scope: undefined, enabled: true },
+      ],
+    });
+    expect(parseImproveInput({ prompt: 'Label them', tools: 'all' })).toMatchObject({ ok: false });
+    expect(
+      parseImproveInput({ prompt: 'Label them', tools: Array.from({ length: TOOL_LIMIT + 1 }, () => ({ id: 'github/issue_read' })) }),
+    ).toMatchObject({ ok: false });
+  });
+});
+
+describe('readReply', () => {
+  const tools: ToolInput[] = [
+    { id: 'github/search_pull_requests', title: 'Search pull requests', group: 'Pull Requests', description: '', enabled: false },
+    { id: 'github/update_issue_labels', title: 'Update labels', group: 'Labels', description: '', enabled: true },
+  ];
+
+  it('keeps only suggested tools that were listed and aren’t enabled yet, once each', () => {
+    const reply = JSON.stringify({
+      prompt: '```markdown\n# Goal\n\nLabel stale pull requests.\n```',
+      enableTools: [
+        { id: 'github/search_pull_requests', reason: ' Finds open pull requests\nolder than 30 days. ' },
+        { id: 'github/search_pull_requests', reason: 'Listed twice.' },
+        { id: 'github/update_issue_labels', reason: 'Already enabled.' },
+        { id: 'github/create_issue', reason: 'Not offered for this automation.' },
+        { reason: 'No ID.' },
+      ],
+    });
+
+    expect(readReply(reply, tools)).toEqual({
+      prompt: '# Goal\n\nLabel stale pull requests.',
+      suggestedTools: [{ id: 'github/search_pull_requests', reason: 'Finds open pull requests older than 30 days.' }],
+    });
+  });
+
+  it('refuses a reply that isn’t JSON or has no prompt', () => {
+    expect(() => readReply('# Goal', tools)).toThrow(/couldn’t read/);
+    expect(() => readReply('{"prompt":" ","enableTools":[]}', tools)).toThrow(/empty prompt/);
   });
 });
 

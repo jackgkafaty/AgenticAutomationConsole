@@ -183,7 +183,13 @@ export function AutomationForm({
               />
               <div className={styles.promptFooter}>
                 <ModelPicker draft={draft} onChange={onChange} catalog={models} />
-                <PromptImprover prompt={draft.prompt} name={draft.name} onApply={(prompt) => update({ prompt })} />
+                <PromptImprover
+                  prompt={draft.prompt}
+                  name={draft.name}
+                  catalog={capabilities.status === 'ready' ? capabilities.tools : null}
+                  selectedTools={draft.tools}
+                  onApply={({ prompt, tools }) => update({ prompt, tools: [...new Set([...draft.tools, ...tools])] })}
+                />
               </div>
             </div>
           )}
