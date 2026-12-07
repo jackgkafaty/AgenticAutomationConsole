@@ -77,9 +77,7 @@ async function concurrentSave(
   actorId: number,
   call: CallOptions,
 ): Promise<ConcurrentSave | null> {
-  const savedAt = saved.updated_at;
-  if (!readAt || !savedAt) return { status: 'unconfirmed', why: 'GitHub didn’t say when the automation was saved' };
-  const expected = draftFromAutomation(saved);
+  if (!readAt || !saved.updated_at) return { status: 'unconfirmed', why: 'GitHub didn’t say when the automation was saved' };
   const stopped: ConcurrentSave = { status: 'unconfirmed', why: 'checking its revision history was stopped' };
   for (let reads = 1; ; reads += 1) {
     let revisions: AutomationRevision[];
@@ -89,13 +87,7 @@ async function concurrentSave(
       return isAbortError(error) ? stopped : { status: 'unconfirmed', why: 'its revision history couldn’t be read' };
     }
     const start = revisions.find((revision) => revision.changed_at === readAt);
-    const matches = revisions.filter(
-      (revision) =>
-        revision.changed_at === savedAt &&
-        revision.editor_id === actorId &&
-        revision.snapshot !== undefined &&
-        holdsValues(draftFromAutomation(revision.snapshot), expected, sending),
-    );
+    const matches = revisions.filter((revision) => isThisSave(revision, saved, sending, actorId));
     if (matches.length > 1) return { status: 'unconfirmed', why: 'more than one save matching this one is in its revision history' };
     const [ours] = matches;
     if (start && ours) return replacedBetween(revisions, start, ours, sending);
@@ -114,8 +106,24 @@ async function concurrentSave(
   }
 }
 
+/** Whether a revision is this save: stamped with its exact time, by this user, and holding the values it sent. */
+export function isThisSave(
+  revision: AutomationRevision,
+  saved: Automation,
+  sending: readonly (keyof AutomationPayload)[],
+  actorId: number,
+): boolean {
+  return (
+    saved.updated_at !== undefined &&
+    revision.changed_at === saved.updated_at &&
+    revision.editor_id === actorId &&
+    revision.snapshot !== undefined &&
+    holdsValues(draftFromAutomation(revision.snapshot), draftFromAutomation(saved), sending)
+  );
+}
+
 /** Any revision between `start` and this save's own came from someone else, the same account elsewhere included. */
-function replacedBetween(
+export function replacedBetween(
   revisions: readonly AutomationRevision[],
   start: AutomationRevision,
   ours: AutomationRevision,

@@ -95,7 +95,7 @@ export function newCopilotBypassOptions(scope: {
 }
 
 /** Bypass entries someone else removed or added, leaving Copilot cloud agent out. */
-interface BypassChange {
+export interface BypassChange {
   removed: BypassActor[];
   added: BypassActor[];
 }
@@ -221,12 +221,24 @@ async function interleaving(
   if (!replaced) return { status: 'clear' };
   const theirs = await listAt(replaced.version_id);
   if (!theirs) return { status: 'unconfirmed', why: 'another change landed at the same moment and its bypass list isn’t visible' };
+  const changed = sameMomentChange(read, theirs, written);
+  return changed ? { status: 'changed', ...changed } : { status: 'clear' };
+}
+
+/**
+ * What someone else changed between the list this app read and `theirs`, which this app's write then replaced with
+ * `written`. A change to Copilot cloud agent's own entry counts only when this write set it differently, not when
+ * both made the same change.
+ */
+export function sameMomentChange(
+  read: readonly BypassActor[],
+  theirs: readonly BypassActor[],
+  written: readonly BypassActor[],
+): { change: BypassChange; copilotChanged: boolean } | null {
   const change = bypassChange(read, theirs);
-  // Only a change to Copilot cloud agent's own entry that this write replaced, not the same change made twice.
   const copilotChanged =
     !sameList(read.filter(isCopilot), theirs.filter(isCopilot)) && !sameList(theirs.filter(isCopilot), written.filter(isCopilot));
-  if (change.removed.length === 0 && change.added.length === 0 && !copilotChanged) return { status: 'clear' };
-  return { status: 'changed', change, copilotChanged };
+  return change.removed.length > 0 || change.added.length > 0 || copilotChanged ? { change, copilotChanged } : null;
 }
 
 const sentence = (note: string, index: number) => (index === 0 ? note : note.charAt(0).toUpperCase() + note.slice(1));
