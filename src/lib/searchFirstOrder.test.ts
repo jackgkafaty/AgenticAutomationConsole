@@ -37,6 +37,16 @@ describe('SearchFirstOrder', () => {
     expect(order.progress()).toBeNull();
   });
 
+  it('checks a failed repository once more, after all the rest', () => {
+    const order = new SearchFirstOrder<Listed>();
+    const a = order.take(repos, '') as Listed;
+    expect(order.retry(a)).toBe(true);
+
+    expect(names(takeAll(order, repos, ''))).toEqual(['org/b-match', 'org/c', 'org/d-match', 'org/e', 'org/a']);
+    expect(order.retry(a)).toBe(false);
+    expect(order.take(repos, '')).toBeUndefined();
+  });
+
   it('picks up repositories listed after checking began', () => {
     const order = new SearchFirstOrder<Listed>();
     const early = repos.slice(0, 2);

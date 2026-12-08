@@ -18,6 +18,7 @@ export function DirectCheckStatus({
   total,
   listing,
   perSecond,
+  failed,
   startedAt,
   now,
   searchFirst,
@@ -31,6 +32,8 @@ export function DirectCheckStatus({
   listing: boolean;
   /** Repositories checked a second, recently. */
   perSecond: number;
+  /** Repositories that couldn't be checked, even on a second try. */
+  failed: number;
   /** When checking began, in epoch milliseconds. */
   startedAt: number;
   now: number;
@@ -58,7 +61,8 @@ export function DirectCheckStatus({
           <strong>{found.toLocaleString()}</strong> of yours found · <strong>{checked.toLocaleString()}</strong>{' '}
           {listing
             ? `repositories checked, of ${total.toLocaleString()} listed so far`
-            : `of ${plural(total, 'repository', 'repositories')} checked`}
+            : `of ${plural(total, 'eligible repository', 'eligible repositories')} checked`}
+          {failed > 0 ? ` · ${failed.toLocaleString()} couldn’t be checked` : ''}
         </p>
         {left !== null ? <p className={styles.checkFigures}>{timeLeft(left)}</p> : null}
       </div>

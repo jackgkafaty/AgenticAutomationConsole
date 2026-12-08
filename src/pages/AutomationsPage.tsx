@@ -99,7 +99,7 @@ export function AutomationsPage({
   const loadingLine = !loading
     ? undefined
     : direct?.finished
-      ? `Every repository checked directly: ${plural(items.length, 'automation')} of yours (${waited}). GitHub’s list, still loading, can add ones in repositories the console can’t change.`
+      ? `Every eligible repository checked directly: ${plural(items.length, 'automation')} of yours (${waited}). GitHub’s list, still loading, can add ones in repositories that aren’t eligible.`
       : loading.pages === 0
         ? `Asking GitHub for your automations (${waited}). With thousands, GitHub takes about 2 minutes to send the first ones.`
         : `Loading your automations: ${items.length.toLocaleString()} so far (${waited}). GitHub sends them in batches, about every 2 minutes with thousands.`;
@@ -183,15 +183,21 @@ export function AutomationsPage({
             total={direct.total}
             listing={direct.listing}
             perSecond={direct.perSecond}
+            failed={direct.failed}
             startedAt={direct.startedAt}
             now={now}
             searchFirst={direct.searchFirst}
             why={directWhy}
           />
         ) : check.state.status === 'error' && direct ? (
-          <Callout tone="info" live title="Listed by checking each repository">
-            {failure} So all {plural(direct.total, 'repository', 'repositories')} were checked directly:{' '}
-            {plural(items.length, 'automation')} of yours. Ones in repositories the console can’t change may be missing.
+          <Callout tone={direct.failed > 0 ? 'warning' : 'info'} live title="Listed by checking each repository">
+            {failure}{' '}
+            {direct.failed > 0
+              ? `So the ${plural(direct.total, 'eligible repository', 'eligible repositories')} were checked directly: ${plural(items.length, 'automation')} of yours, but ${direct.failed.toLocaleString()} couldn’t be checked, even on a second try, so automations there may be missing. For example, ${direct.firstFailure}`
+              : `So all ${plural(direct.total, 'eligible repository', 'eligible repositories')} were checked directly: ${plural(items.length, 'automation')} of yours.`}
+            {direct.skipped > 0
+              ? ` The other ${direct.skipped.toLocaleString()} aren’t eligible, because they’re public, archived, disabled, or read-only for you, so they weren’t checked.`
+              : ''}
           </Callout>
         ) : (
           <RepoCheckStatus

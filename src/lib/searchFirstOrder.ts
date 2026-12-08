@@ -25,13 +25,15 @@ const NO_MATCHING = { needle: '', query: '', listed: -1, repos: [], index: 0, ch
 /**
  * The order repositories are checked in while your automations load: the ones whose names match the search first, so a
  * search fills in within seconds, then the rest as listed. Each is checked once, however the search changes, and
- * repositories can keep arriving while checks run.
+ * repositories can keep arriving while checks run. One whose check fails can go once more, after all the rest.
  */
 export class SearchFirstOrder<Repo extends Listed> {
   private readonly started = new Set<number>();
   private readonly finished = new Set<number>();
   private next = 0;
   private matching: Matching<Repo> = NO_MATCHING;
+  private readonly retried = new Set<number>();
+  private readonly again: Repo[] = [];
 
   /** The next repository to check, or undefined once every one listed has started. */
   take(repos: readonly Repo[], query: string): Repo | undefined {
@@ -46,7 +48,18 @@ export class SearchFirstOrder<Repo extends Listed> {
       this.next += 1;
       if (repo && !this.started.has(repo.id)) return this.start(repo);
     }
-    return undefined;
+    return this.again.shift();
+  }
+
+  /**
+   * Puts a repository whose check failed back in line, after every other, so a passing problem such as a timeout
+   * doesn't leave it out. Only once: false when it has already had its second try.
+   */
+  retry(repo: Repo): boolean {
+    if (this.retried.has(repo.id)) return false;
+    this.retried.add(repo.id);
+    this.again.push(repo);
+    return true;
   }
 
   /** Records a repository whose check has finished. */

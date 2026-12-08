@@ -42,9 +42,21 @@ interface DirectCheck {
   searchFirst: SearchFirstProgress | null;
   /** Repositories checked a second, recently. */
   perSecond: number;
+  /** Repositories that couldn't be checked, even on a second try, such as `octo/repo: why` for the first of them. */
+  failed: number;
+  firstFailure: string | null;
 }
 
-const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false, startedAt: 0, searchFirst: null, perSecond: 0 };
+const NO_DIRECT_CHECK: DirectCheck = {
+  rows: [],
+  checked: 0,
+  finished: false,
+  startedAt: 0,
+  searchFirst: null,
+  perSecond: 0,
+  failed: 0,
+  firstFailure: null,
+};
 
 /**
  * The organization's agent automations, straight from GitHub's automation API, so only automations that exist are
@@ -111,6 +123,8 @@ export function useAutomationInventory(search = '') {
     const { signal } = controller;
     const found: InventoryRow[] = [];
     let checked = 0;
+    let failed = 0;
+    let firstFailure: string | null = null;
     const order = new SearchFirstOrder<Repository>();
     let working = DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS;
     let startedAt = 0;
@@ -134,18 +148,35 @@ export function useAutomationInventory(search = '') {
           }
           const row = await scanRepository(client, repo, { signal, background });
           if (signal.aborted) return;
+          // A repository that couldn't be checked goes once more after the rest, and is reported if it fails again.
+          if (row.error && order.retry(repo)) continue;
           order.finish(repo);
           checked += 1;
           recent.push(Date.now());
+          if (row.error) {
+            failed += 1;
+            firstFailure ??= `${repo.full_name}: ${row.error}`;
+          }
           const mine = createdBy(row, userId);
           if (mine) found.push(mine);
-          setDirect({ rows: [...found], checked, finished: false, startedAt, searchFirst: order.progress(), perSecond: pace() });
+          setDirect({
+            rows: [...found],
+            checked,
+            finished: false,
+            startedAt,
+            searchFirst: order.progress(),
+            perSecond: pace(),
+            failed,
+            firstFailure,
+          });
         }
       } finally {
         working -= 1;
         if (working === 0) {
           release?.();
-          if (!signal.aborted) setDirect({ rows: [...found], checked, finished: true, startedAt, searchFirst: null, perSecond: 0 });
+          if (!signal.aborted) {
+            setDirect({ rows: [...found], checked, finished: true, startedAt, searchFirst: null, perSecond: 0, failed, firstFailure });
+          }
         }
       }
     };
@@ -228,8 +259,12 @@ export function useAutomationInventory(search = '') {
             startedAt: direct.startedAt,
             searchFirst: direct.searchFirst,
             perSecond: direct.perSecond,
+            failed: direct.failed,
+            firstFailure: direct.firstFailure,
             /** Repositories are still listing, so the total isn't known yet. */
             listing: repos.status === 'loading',
+            /** Repositories that aren't eligible, so aren't checked: public, archived, disabled, or read-only for you. */
+            skipped: repos.repos.length - eligibleRepos.length,
           }
         : null,
     scanErrors,
