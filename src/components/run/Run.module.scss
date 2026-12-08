@@ -71,6 +71,12 @@
   width: 13rem;
 }
 
+.actionColumn {
+  width: 1%;
+  white-space: nowrap;
+  text-align: right;
+}
+
 .detail {
   color: var(--cp-text-muted);
   overflow-wrap: anywhere;

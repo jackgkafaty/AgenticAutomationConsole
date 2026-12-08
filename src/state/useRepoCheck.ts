@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isAbortError } from '../api/client';
+import { BACKGROUND_CONNECTIONS, isAbortError } from '../api/client';
 import { describeError } from '../api/errors';
 import type { CallOptions } from '../api/github';
 import type { Repository } from '../api/types';
 import { scanWithConcurrency } from '../lib/scan';
 
-/** Parallel per-repository checks. The client's request throttle keeps the overall rate within GitHub's limits. */
-const FULL_CHECK_CONCURRENCY = 8;
+/**
+ * Parallel per-repository checks: as many as the client lets background reads have in flight. Its request throttle
+ * keeps the overall rate within GitHub's limits.
+ */
+const FULL_CHECK_CONCURRENCY = BACKGROUND_CONNECTIONS;
 
 export type CheckState<Row> =
   | { status: 'idle' }
@@ -53,6 +56,7 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
         (repo) =>
           check(repo, {
             signal,
+            background: true,
             onWait: (until) =>
               setState((previous) => (previous.status === 'full' ? { ...previous, waiting: until !== null } : previous)),
           }),

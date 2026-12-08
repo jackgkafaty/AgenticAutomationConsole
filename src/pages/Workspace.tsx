@@ -24,6 +24,7 @@ import { EditFlow } from './edit/EditFlow';
 import { OverviewPage } from './OverviewPage';
 import { RepositoriesPage } from './RepositoriesPage';
 import { RunFlow } from './run/RunFlow';
+import { RunPage } from './runs/RunPage';
 import { ScanStatus } from './ScanStatus';
 import styles from './shell.module.scss';
 
@@ -37,6 +38,7 @@ type Route =
   | { page: 'repositories' }
   | { page: 'edit'; item: ListedAutomation }
   | { page: 'run'; items: ListedAutomation[] }
+  | { page: 'runs'; item: ListedAutomation; taskId?: string }
   | { page: 'delete'; items: ListedAutomation[] };
 
 const BUSY_HINT = 'Finish or stop the current run first';
@@ -86,6 +88,7 @@ export function Workspace({
     window.scrollTo({ top: 0 });
   };
   const toList = () => go({ page: 'automations' });
+  const viewRun = (item: ListedAutomation, taskId?: string) => go({ page: 'runs', item, taskId });
 
   const toggleSidebar = () => {
     const next = !collapsed;
@@ -219,6 +222,7 @@ export function Workspace({
                 onCreate={() => go({ page: 'create' })}
                 onEdit={(item) => go({ page: 'edit', item })}
                 onRun={(items) => go({ page: 'run', items })}
+                onViewRun={viewRun}
                 onDelete={(items) => go({ page: 'delete', items })}
               />
             ) : null}
@@ -231,7 +235,10 @@ export function Workspace({
               />
             ) : null}
             {route.page === 'edit' ? <EditFlow item={route.item} onExit={toList} onSaved={inventory.applyUpdate} /> : null}
-            {route.page === 'run' ? <RunFlow items={route.items} onExit={toList} /> : null}
+            {route.page === 'run' ? <RunFlow items={route.items} onExit={toList} onViewRun={viewRun} /> : null}
+            {route.page === 'runs' ? (
+              <RunPage key={route.item.automation.id} item={route.item} taskId={route.taskId} onExit={toList} />
+            ) : null}
             {route.page === 'delete' ? (
               <DeleteFlow
                 items={route.items}

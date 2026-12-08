@@ -1,0 +1,36 @@
+// The text's own three periods, hopping in turn like a wave: each rises and settles back on the baseline, then all
+// three rest a moment before the next wave. With reduced motion they stay put and read as a plain ellipsis.
+.dots {
+  display: inline-flex;
+
+  > span {
+    display: inline-block;
+    animation: dot-hop 1.4s ease-in-out infinite;
+  }
+
+  > span:nth-child(2) {
+    animation-delay: 0.16s;
+  }
+
+  > span:nth-child(3) {
+    animation-delay: 0.32s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    > span {
+      animation: none;
+    }
+  }
+}
+
+@keyframes dot-hop {
+  0%,
+  40%,
+  100% {
+    transform: translateY(0);
+  }
+
+  20% {
+    transform: translateY(-0.35em);
+  }
+}

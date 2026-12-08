@@ -1,0 +1,537 @@
+@use '../../styles/mixins' as *;
+
+// A run's page follows GitHub's issue and pull request pages: a State label and one line of facts under the title,
+// then a Primer Timeline. Copilot's messages and the run's start and end get round badges on the line; every tool
+// call is a condensed row with its icon on the line, which opens to show its output.
+
+.headerActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2;
+}
+
+.run {
+  display: grid;
+  gap: $space-4;
+}
+
+.empty {
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+}
+
+.loading {
+  display: grid;
+  gap: $space-3;
+  padding: $space-4 0;
+}
+
+.quiet {
+  color: var(--cp-text-muted);
+}
+
+// Status: State label, facts, branch
+.summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2 $space-3;
+  padding-bottom: $space-4;
+  border-bottom: 1px solid var(--cp-border);
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.3125rem 0.75rem;
+  font-size: $text-base;
+  font-weight: 500;
+  line-height: 1.25rem;
+  white-space: nowrap;
+  color: var(--cp-accent-fg);
+  border-radius: 2em;
+}
+
+.state-accent {
+  background: var(--cp-accent-emphasis);
+}
+
+.state-success {
+  background: var(--cp-success-emphasis);
+}
+
+.state-danger {
+  background: var(--cp-danger-emphasis);
+}
+
+.state-warning {
+  background: var(--cp-attention-emphasis);
+}
+
+.state-neutral,
+.state-info {
+  background: var(--cp-neutral-emphasis);
+}
+
+// The dot breathes while the run is live; with reduced motion it holds still.
+.liveDot {
+  position: relative;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: currentColor;
+  border-radius: 50%;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: 0 0 0 0 currentColor;
+    animation: live-ring 1.8s $ease-out infinite;
+  }
+
+  @include reduced-motion {
+    &::after {
+      animation: none;
+    }
+  }
+}
+
+@keyframes live-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 70%, transparent);
+  }
+
+  70%,
+  100% {
+    box-shadow: 0 0 0 0.375rem transparent;
+  }
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  color: var(--cp-text-muted);
+
+  > span + span::before {
+    content: '·';
+    margin: 0 $space-2;
+  }
+}
+
+.figure {
+  font-variant-numeric: tabular-nums;
+}
+
+.branch {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-1 $space-2;
+  color: var(--cp-text-muted);
+}
+
+// Primer's branch name: blue monospace on a pale blue chip.
+.ref {
+  padding: 0.125rem 0.375rem;
+  font-family: var(--cp-mono);
+  font-size: $text-xs;
+  line-height: 1.5;
+  color: var(--cp-link);
+  background: var(--cp-accent-soft);
+  border-radius: var(--cp-radius);
+  overflow-wrap: anywhere;
+}
+
+// Timeline
+.activity {
+  position: relative;
+  min-width: 0;
+}
+
+.timeline {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  position: relative;
+  display: flex;
+  gap: $space-2;
+  min-width: 0;
+  margin-left: $space-4;
+  padding: $space-4 0;
+
+  // The line runs through every item, centred under the badges.
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 2px;
+    background: var(--cp-border-muted);
+  }
+
+  &:first-child::before {
+    top: $space-4;
+  }
+
+  // The line stops at the last badge instead of trailing past it.
+  &:last-child::before {
+    bottom: auto;
+    height: calc(#{$space-4} + 1rem);
+  }
+}
+
+.condensed {
+  padding: $space-1 0 0;
+
+  &:last-child {
+    padding-bottom: $space-4;
+  }
+
+  &:last-child::before {
+    height: calc(#{$space-1} + 1rem);
+  }
+}
+
+// A condensed row's icon sits on the line in a gap the page's background cuts out of it.
+.badge {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 1rem;
+  margin: $space-2 0 $space-2 -0.9375rem;
+  color: var(--cp-text-muted);
+  background: var(--cp-bg);
+}
+
+.badgeFailed {
+  color: var(--cp-danger-text);
+}
+
+// A problem the run reported about the automation itself, such as a missing permission.
+.badgeAttention,
+.attention {
+  color: var(--cp-warning-text);
+}
+
+.attention {
+  font-weight: 600;
+}
+
+.badgeLarge {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  margin-left: -0.9375rem;
+  color: var(--cp-text-muted);
+  background: var(--cp-surface-soft);
+  border: 2px solid var(--cp-bg);
+  border-radius: 50%;
+}
+
+.copilot {
+  color: var(--cp-text);
+  background: var(--cp-bg);
+  box-shadow: inset 0 0 0 1px var(--cp-border);
+}
+
+.end-success,
+.end-danger,
+.end-neutral,
+.end-accent,
+.end-warning,
+.end-info {
+  color: var(--cp-accent-fg);
+}
+
+.end-success {
+  background: var(--cp-success-emphasis);
+}
+
+.end-danger {
+  background: var(--cp-danger-emphasis);
+}
+
+.end-neutral,
+.end-accent,
+.end-warning,
+.end-info {
+  background: var(--cp-neutral-emphasis);
+}
+
+// Expanding rows: a tool call, or the run's instructions
+.disclosure {
+  flex: 1;
+  min-width: 0;
+
+  &[open] .chevron {
+    transform: rotate(90deg);
+  }
+}
+
+.summaryRow {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 $space-2;
+  border-radius: var(--cp-radius);
+  cursor: pointer;
+  list-style: none;
+  transition: background-color 120ms ease;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:hover {
+    background: var(--cp-hover);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.stepTitle {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cp-text);
+}
+
+.stepDetail {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: var(--cp-mono);
+  font-size: $text-xs;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--cp-text-muted);
+  background: none;
+}
+
+.rowEnd {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: $space-2;
+  margin-left: auto;
+  color: var(--cp-text-muted);
+}
+
+.time {
+  font-size: $text-xs;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--cp-text-muted);
+}
+
+.chevron {
+  flex: none;
+  color: var(--cp-text-muted);
+  transition: transform 160ms $ease-out;
+
+  @include reduced-motion {
+    transition: none;
+  }
+}
+
+.done {
+  color: var(--cp-success-text);
+}
+
+.failed {
+  color: var(--cp-danger-text);
+}
+
+.stepBody {
+  display: grid;
+  gap: $space-2;
+  padding: $space-1 0 $space-3 $space-2;
+}
+
+.output {
+  max-height: 26rem;
+  margin: 0;
+  padding: $space-3 0;
+  overflow: auto;
+  font-family: var(--cp-mono);
+  font-size: $text-xs;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--cp-text);
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.output > code {
+  display: block;
+}
+
+// Each output line spans the box, so diff colors run edge to edge. Empty lines keep their height.
+.line {
+  display: block;
+  min-height: 1.6em;
+  padding: 0 $space-4;
+}
+
+.command {
+  margin-bottom: $space-1;
+  color: var(--cp-text-muted);
+}
+
+.diffAdd {
+  color: var(--cp-success-text);
+  background: var(--cp-success-soft);
+}
+
+.diffRemove {
+  color: var(--cp-danger-text);
+  background: var(--cp-danger-soft);
+}
+
+.diffMeta {
+  font-weight: 600;
+  color: var(--cp-text-muted);
+}
+
+// The run's instructions, folded away by default
+.instructions {
+  padding-top: 0.25rem;
+}
+
+.instructionsTitle {
+  flex: none;
+  font-weight: 600;
+  color: var(--cp-text);
+}
+
+.instructions .summaryRow > .quiet {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.instructionsBody {
+  margin: $space-2 0 0 $space-2;
+  padding: $space-4;
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+}
+
+// Copilot's own words
+.message {
+  flex: 1;
+  min-width: 0;
+  padding: 0.375rem 0 0 $space-2;
+}
+
+.author {
+  display: flex;
+  align-items: baseline;
+  gap: $space-2;
+  margin-bottom: $space-2;
+
+  strong {
+    font-weight: 600;
+  }
+}
+
+.info {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: $space-2;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 $space-2;
+  color: var(--cp-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.infoDanger {
+  color: var(--cp-danger-text);
+}
+
+// What Copilot is doing now, or how the run ended
+.liveBadge {
+  color: var(--cp-text);
+  background: var(--cp-bg);
+  box-shadow: inset 0 0 0 1px var(--cp-border);
+}
+
+.liveText,
+.endText {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: $space-2;
+  min-width: 0;
+  min-height: 2rem;
+  padding-left: $space-2;
+}
+
+.liveText {
+  gap: 0;
+  font-weight: 600;
+}
+
+.endText strong {
+  font-weight: 600;
+}
+
+// Sticks to the bottom of the window, above the notice bar, while the reader is scrolled away from a live run.
+.jump {
+  position: sticky;
+  bottom: calc(var(--cp-notice-height, 0px) + #{$space-4});
+  z-index: 2;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+    box-shadow: var(--cp-popover-shadow);
+  }
+}
+
+@media (max-width: $bp-md) {
+  .stepTitle {
+    max-width: none;
+    flex: 1 1 auto;
+  }
+
+  .stepDetail,
+  .instructions .summaryRow > .quiet {
+    display: none;
+  }
+}

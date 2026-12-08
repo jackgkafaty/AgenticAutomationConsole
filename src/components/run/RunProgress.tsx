@@ -1,7 +1,7 @@
 import { CheckCircleFillIcon, DownloadIcon, PauseIcon, PlayIcon, StopIcon } from '@primer/octicons-react';
 import type { ReactNode } from 'react';
 import { formatDuration, plural } from '../../lib/format';
-import type { JobRunner } from '../../state/useJobRunner';
+import type { JobItem, JobRunner } from '../../state/useJobRunner';
 import { useNow } from '../../state/useNow';
 import { Button } from '../ui/Button';
 import { Callout, ProgressBar, Spinner, StatusMark } from '../ui/Feedback';
@@ -17,6 +17,7 @@ export function RunProgress({
   onExport,
   footer,
   resultLabel = 'Automation ID',
+  rowAction,
 }: {
   runner: JobRunner;
   /** Singular noun for the items being changed, such as "automation". */
@@ -29,6 +30,8 @@ export function RunProgress({
   footer?: ReactNode;
   /** Names the ID each result carries, such as "Task ID" for runs. */
   resultLabel?: string;
+  /** A control for one result, such as a button that opens the run it started. */
+  rowAction?: (item: JobItem) => ReactNode;
 }) {
   const { state, counts, isActive } = runner;
   const now = useNow(isActive || state.wait !== null);
@@ -195,6 +198,7 @@ export function RunProgress({
             [item.subject ? `“${item.subject}”` : null, item.resultId ? `${resultLabel} ${item.resultId}` : null]
               .filter(Boolean)
               .join(' · ') || undefined,
+          action: rowAction?.(item),
         }))}
         groups={[
           { value: 'failed', label: 'Failed' },

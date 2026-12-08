@@ -10,6 +10,7 @@ import { useSession } from '../../state/session';
 import { Button } from '../ui/Button';
 import { CopilotAnimation } from '../ui/CopilotAnimation';
 import { Dialog } from '../ui/Dialog';
+import { WorkingDots } from '../ui/WorkingDots';
 import { Badge, Callout } from '../ui/Feedback';
 import { Checkbox } from '../ui/Form';
 import styles from './AutomationForm.module.scss';
@@ -166,11 +167,7 @@ export function PromptImprover({
             <CopilotAnimation size={64} />
             <p className={styles.improveWorkingTitle}>
               Improving your prompt
-              <span className={styles.improveDots} aria-hidden="true">
-                <span>.</span>
-                <span>.</span>
-                <span>.</span>
-              </span>
+              <WorkingDots />
             </p>
             <p className={styles.improveMuted}>This usually takes a few seconds.</p>
           </div>

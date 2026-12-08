@@ -13,6 +13,8 @@ export interface LedgerRow {
   status: ReactNode;
   detail?: ReactNode;
   meta?: string;
+  /** A control for this row, such as a button that opens what it started. */
+  action?: ReactNode;
 }
 
 /** Per-repository outcome table with group filters and 50-row pages. */
@@ -45,6 +47,7 @@ export function LedgerTable({
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageRows = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const withActions = rows.some((row) => row.action);
 
   return (
     <section className={styles.ledger} aria-label={title}>
@@ -68,6 +71,11 @@ export function LedgerTable({
               <th scope="col">Repository</th>
               <th scope="col">Status</th>
               <th scope="col">Details</th>
+              {withActions ? (
+                <th scope="col">
+                  <span className="visually-hidden">Actions</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -87,6 +95,7 @@ export function LedgerTable({
                   {row.detail}
                   {row.meta ? <span className={styles.meta}>{row.meta}</span> : null}
                 </td>
+                {withActions ? <td className={styles.actionColumn}>{row.action}</td> : null}
               </tr>
             ))}
           </tbody>

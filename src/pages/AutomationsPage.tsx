@@ -1,5 +1,5 @@
-import { AgentIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
-import { useEffect, useRef } from 'react';
+import { AgentIcon, EyeIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
+import { useEffect, useRef, useState } from 'react';
 import { RepoCheckStatus } from '../components/run/RepoCheckStatus';
 import { Button } from '../components/ui/Button';
 import { Badge, Callout, EmptyState, Skeleton } from '../components/ui/Feedback';
@@ -8,7 +8,10 @@ import { PageHeader, Pagination } from '../components/ui/Layout';
 import { cx, plural, relativeTime } from '../lib/format';
 import { automationType, filterInventory, type InventoryView, type ListedAutomation } from '../lib/inventory';
 import { CLOUD_AGENT_MODELS, findModel } from '../lib/models';
+import { isRunActive, runStateLabel, runStateTone } from '../lib/runState';
+import { useSession } from '../state/session';
 import type { AutomationInventory } from '../state/useAutomationInventory';
+import { useLatestRuns } from '../state/useLatestRuns';
 import styles from './pages.module.scss';
 
 const PAGE_SIZE = 50;
@@ -55,6 +58,7 @@ export function AutomationsPage({
   onCreate,
   onEdit,
   onRun,
+  onViewRun,
   onDelete,
 }: {
   inventory: AutomationInventory;
@@ -66,9 +70,13 @@ export function AutomationsPage({
   onCreate: () => void;
   onEdit: (item: ListedAutomation) => void;
   onRun: (items: ListedAutomation[]) => void;
+  /** Opens an automation's run, the newest unless one is given. */
+  onViewRun: (item: ListedAutomation, taskId?: string) => void;
   onDelete: (items: ListedAutomation[]) => void;
 }) {
+  const { session } = useSession();
   const { org, check, items, scanErrors } = inventory;
+  const [runsKey, setRunsKey] = useState(0);
   const scanning = check.state.status === 'full';
   const isSelected = (item: ListedAutomation) => !item.blocked && selected.has(item.automation.id);
 
@@ -81,6 +89,11 @@ export function AutomationsPage({
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(view.page, pageCount);
   const pageItems = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const runFor = useLatestRuns(
+    session.client,
+    pageItems.filter((item) => !item.blocked),
+    runsKey,
+  );
   const pageSelectable = pageItems.filter((item) => !item.blocked);
   const pageSelected = pageSelectable.filter(isSelected).length;
   const visibleSelectable = visible.filter((item) => !item.blocked);
@@ -109,7 +122,10 @@ export function AutomationsPage({
             <Button
               icon={<SyncIcon size={16} />}
               disabled={check.state.status === 'quick' || scanning}
-              onClick={inventory.refresh}
+              onClick={() => {
+                inventory.refresh();
+                setRunsKey((value) => value + 1);
+              }}
             >
               Refresh
             </Button>
@@ -212,6 +228,8 @@ export function AutomationsPage({
                     const triggerCount = Object.keys(automation.triggers ?? {}).length;
                     const checked = isSelected(item);
                     const where = `${automation.name} in ${repo.full_name}`;
+                    const run = blocked ? undefined : runFor(automation.id);
+                    const live = isRunActive(run?.state);
                     return (
                       <li key={automation.id} className={cx(styles.boxRow, checked && styles.boxRowSelected)}>
                         <input
@@ -236,15 +254,31 @@ export function AutomationsPage({
                             </button>
                             <Badge>{automationType(automation) === 'shared' ? 'Shared' : 'Personal'}</Badge>
                             {automation.enabled === false ? <Badge>Turned off</Badge> : <Badge tone="success">Enabled</Badge>}
+                            {run && live ? (
+                              <Badge tone={runStateTone(run.state)} icon={<span className={styles.liveDot} aria-hidden="true" />}>
+                                {runStateLabel(run.state)}
+                              </Badge>
+                            ) : null}
                           </div>
                           <p className={styles.rowMeta}>
                             <span className={styles.rowRepo}>{repo.full_name}</span>
                             {` · ${triggerCount === 0 ? 'No triggers' : plural(triggerCount, 'trigger')} · ${modelName(automation.model)}`}
                             {automation.updated_at ? ` · updated ${relativeTime(automation.updated_at)}` : ''}
+                            {run && !live ? ` · last run ${runStateLabel(run.state).toLowerCase()} ${relativeTime(run.created_at)}` : ''}
                           </p>
                           {blocked ? <p className={styles.rowMeta}>Can’t be changed here: {blocked}</p> : null}
                         </div>
                         <div className={styles.rowActions}>
+                          {run ? (
+                            <Button
+                              size="sm"
+                              icon={<EyeIcon size={16} />}
+                              aria-label={`View the ${live ? 'current' : 'latest'} run of ${where}`}
+                              onClick={() => onViewRun(item, run.id)}
+                            >
+                              View run
+                            </Button>
+                          ) : null}
                           <Button
                             size="sm"
                             icon={<PencilIcon size={16} />}

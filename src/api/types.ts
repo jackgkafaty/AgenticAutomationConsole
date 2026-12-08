@@ -87,6 +87,36 @@ export interface AutomationRun {
   event: string;
 }
 
+/** A run of an automation, as GitHub's agent tasks API lists it. */
+export interface AgentTask {
+  id: string;
+  name: string;
+  /** queued, in_progress, waiting_for_user, completed, failed, idle, timed_out, or cancelled. */
+  state: string;
+  created_at: string;
+  updated_at?: string;
+  /** The branch the run works on, when GitHub reports it. */
+  branch?: { head: string; base: string };
+  /** The run's page on github.com, which GitHub includes when reading one run. */
+  html_url?: string;
+}
+
+/** One agent session of a run, where its log comes from. */
+export interface AgentSession {
+  id: string;
+  state: string;
+  created_at: string;
+  completed_at?: string;
+  model?: string;
+  /** AI credits the session has used so far. GitHub reports them in billionths. */
+  aiCredits?: number;
+  error?: string;
+}
+
+export interface AgentTaskDetail extends AgentTask {
+  sessions: AgentSession[];
+}
+
 export type TriggerFieldSchema =
   | { type: 'string'; enum?: string[]; minLength?: number }
   | {

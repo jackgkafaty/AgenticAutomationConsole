@@ -1,8 +1,11 @@
-import { type GitHubClient, type QueryValue, UnexpectedResponseError } from './client';
+import { BACKGROUND_CONNECTIONS, type GitHubClient, type QueryValue, UnexpectedResponseError } from './client';
 import { linkPage, linkQuery, parseLinkHeader } from './link';
 import { type RetryOptions, withRateLimitRetry } from './retry';
 import { scanWithConcurrency } from '../lib/scan';
 import type {
+  AgentSession,
+  AgentTask,
+  AgentTaskDetail,
   Automation,
   AutomationPayload,
   AutomationRevision,
@@ -38,6 +41,8 @@ export interface CallOptions {
    * written and sending it again can't duplicate anything. Bulk jobs wait as long as GitHub asks.
    */
   rateLimitRetries?: number;
+  /** Nobody is waiting on this read right now, as in a scan, so it uses only the connections kept for background reads. */
+  background?: boolean;
 }
 
 export interface PageProgress {
@@ -74,6 +79,7 @@ function call<T>(
       reserved: options.reserved,
       ifNoneMatch: options.ifNoneMatch,
       readOnly: options.readOnly,
+      background: options.background,
     });
   // A reserved request is one step of a read-then-write; after a rate limit the caller starts over rather than resending.
   if (options.reserved) return send();
@@ -191,8 +197,9 @@ export function listOrgRepositories(
   options: CallOptions & { onPage?: (items: Repository[], progress: PageProgress) => void } = {},
 ) {
   return paginate<Repository>(client, `/orgs/${enc(org)}/repos`, {
+    background: true,
     ...options,
-    parallel: 6,
+    parallel: BACKGROUND_CONNECTIONS,
     query: { type: 'all', sort: 'full_name', direction: 'asc' },
     extract: (data) => {
       if (!Array.isArray(data)) throw new UnexpectedResponseError('organization repositories');
@@ -304,6 +311,80 @@ export async function runAutomation(
   const data = response.data;
   if (!isRecord(data) || typeof data.task_id !== 'string') throw new UnexpectedResponseError('the automation run');
   return { task_id: data.task_id, automation_id: text(data.automation_id) || id, event: text(data.event) || 'manual' };
+}
+
+const NANO_PER_AI_CREDIT = 1_000_000_000;
+
+function agentTask(value: unknown): AgentTask | null {
+  if (!isRecord(value) || typeof value.id !== 'string') return null;
+  let branch: AgentTask['branch'];
+  for (const artifact of Array.isArray(value.artifacts) ? value.artifacts : []) {
+    if (isRecord(artifact) && artifact.type === 'branch' && isRecord(artifact.data) && typeof artifact.data.head_ref === 'string') {
+      branch = { head: artifact.data.head_ref, base: text(artifact.data.base_ref) };
+    }
+  }
+  return {
+    id: value.id,
+    name: text(value.name),
+    state: text(value.state) || 'unknown',
+    created_at: text(value.created_at),
+    updated_at: text(value.updated_at) || undefined,
+    branch,
+    html_url: text(value.html_url) || undefined,
+  };
+}
+
+function agentSession(value: unknown): AgentSession[] {
+  if (!isRecord(value) || typeof value.id !== 'string') return [];
+  const usage = isRecord(value.usage) ? value.usage : {};
+  return [
+    {
+      id: value.id,
+      state: text(value.state) || 'unknown',
+      created_at: text(value.created_at),
+      completed_at: text(value.completed_at) || undefined,
+      model: text(value.model) || undefined,
+      aiCredits: usage.type === 'ai_credits' && typeof usage.amount === 'number' ? usage.amount / NANO_PER_AI_CREDIT : undefined,
+      error: isRecord(value.error) ? text(value.error.message) || undefined : undefined,
+    },
+  ];
+}
+
+/** An automation's most recent runs, newest first. */
+export async function listAutomationRuns(
+  client: GitHubClient,
+  owner: string,
+  repo: string,
+  automationId: string,
+  options: CallOptions & { perPage?: number } = {},
+): Promise<AgentTask[]> {
+  const { perPage = 10, ...rest } = options;
+  const response = await call<unknown>(client, 'GET', `${automationsPath(owner, repo)}/${enc(automationId)}/tasks`, {
+    ...rest,
+    query: { per_page: perPage },
+    readOnly: true,
+  });
+  const data = response.data;
+  if (!isRecord(data) || !Array.isArray(data.tasks)) throw new UnexpectedResponseError('the automation’s runs');
+  return data.tasks.map(agentTask).filter((task): task is AgentTask => task !== null);
+}
+
+/** One run, with its sessions. GitHub creates a run in the background, so a run just started can be missing briefly. */
+export async function getAgentTask(
+  client: GitHubClient,
+  owner: string,
+  repo: string,
+  taskId: string,
+  options: CallOptions = {},
+): Promise<AgentTaskDetail> {
+  const response = await call<unknown>(client, 'GET', `/agents/repos/${enc(owner)}/${enc(repo)}/tasks/${enc(taskId)}`, {
+    ...options,
+    readOnly: true,
+  });
+  const data = response.data;
+  const task = agentTask(data);
+  if (!task || !isRecord(data)) throw new UnexpectedResponseError('the run');
+  return { ...task, sessions: (Array.isArray(data.sessions) ? data.sessions : []).flatMap(agentSession) };
 }
 
 /** Whether any branch is protected, by a classic rule or a ruleset, and the ETag GitHub sent with that answer. */

@@ -398,3 +398,22 @@
 .calloutTable {
   margin-top: $space-3;
 }
+
+// A run in progress: the dot breathes in the badge's color. With reduced motion it holds still.
+.liveDot {
+  width: 0.375rem;
+  height: 0.375rem;
+  background: currentColor;
+  border-radius: 50%;
+  animation: live-pulse 1.6s ease-in-out infinite;
+
+  @include reduced-motion {
+    animation: none;
+  }
+}
+
+@keyframes live-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}

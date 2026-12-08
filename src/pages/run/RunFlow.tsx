@@ -1,4 +1,4 @@
-import { PlayIcon } from '@primer/octicons-react';
+import { EyeIcon, PlayIcon } from '@primer/octicons-react';
 import { useEffect, useState } from 'react';
 import { RunProgress } from '../../components/run/RunProgress';
 import { Button } from '../../components/ui/Button';
@@ -10,6 +10,7 @@ import { automationType, type ListedAutomation } from '../../lib/inventory';
 import { humanize } from '../../lib/triggers';
 import { useSession } from '../../state/session';
 import { useJobRunner } from '../../state/useJobRunner';
+import { expectRun } from '../../state/useLatestRuns';
 import styles from '../pages.module.scss';
 import { ReviewGroups } from '../ReviewGroups';
 import { CONTEXT_LIMIT, runAutomationTask } from './plan';
@@ -17,7 +18,16 @@ import { CONTEXT_LIMIT, runAutomationTask } from './plan';
 const STEPS = ['Review', 'Run'];
 
 /** Starts the automations selected in the list once each, with optional context for this run. */
-export function RunFlow({ items, onExit }: { items: readonly ListedAutomation[]; onExit: () => void }) {
+export function RunFlow({
+  items,
+  onExit,
+  onViewRun,
+}: {
+  items: readonly ListedAutomation[];
+  onExit: () => void;
+  /** Opens a started run as it happens. */
+  onViewRun: (item: ListedAutomation, taskId: string) => void;
+}) {
   const { session, setBusy } = useSession();
   const { client } = session;
   const org = session.org.login;
@@ -42,7 +52,19 @@ export function RunFlow({ items, onExit }: { items: readonly ListedAutomation[];
     if (items.length === 0 || tooLong) return;
     const extra = context.trim() || undefined;
     setStep(1);
-    void runner.start(items.map((item) => runAutomationTask(client, item.repo, item.automation, extra)));
+    void runner.start(
+      items.map((item) => {
+        const task = runAutomationTask(client, item.repo, item.automation, extra);
+        return {
+          ...task,
+          run: async (call) => {
+            const result = await task.run(call);
+            if (result.status !== 'failed') expectRun(client, item.automation.id);
+            return result;
+          },
+        };
+      }),
+    );
   };
 
   const exportReport = () => {
@@ -114,6 +136,23 @@ export function RunFlow({ items, onExit }: { items: readonly ListedAutomation[];
           doneVerb="started"
           resultLabel="Task ID"
           onExport={exportReport}
+          rowAction={(result) => {
+            const started = items.find((item) => item.automation.id === result.key);
+            if (result.status !== 'succeeded' || !result.resultId || !started) return null;
+            const taskId = result.resultId;
+            return (
+              <Button
+                size="sm"
+                icon={<EyeIcon size={16} />}
+                disabled={runner.isActive}
+                title={runner.isActive ? 'Available once every run has started' : undefined}
+                aria-label={`View the run of ${started.automation.name} in ${started.repo.full_name}`}
+                onClick={() => onViewRun(started, taskId)}
+              >
+                View run
+              </Button>
+            );
+          }}
           footer={
             <Button variant="primary" onClick={onExit}>
               Back to automations

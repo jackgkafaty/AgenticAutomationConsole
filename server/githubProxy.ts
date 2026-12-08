@@ -51,6 +51,7 @@ const automationId = (value: string) =>
   /^[A-Za-z0-9_-]{1,128}$/.test(value) && !RESERVED_AUTOMATION_PATHS.has(value);
 
 const rulesetId = (value: string) => /^[0-9]{1,12}$/.test(value);
+const taskId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const enterpriseSlug = (value: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/.test(value);
 
 const LIST_QUERY = ['per_page', 'page', 'before', 'after'];
@@ -73,7 +74,14 @@ const ROUTES: readonly Route[] = [
     methods: ['GET', 'PATCH', 'DELETE'],
     segments: ['agents', 'repos', account, repository, 'automations', automationId],
   },
-  { methods: ['POST'], segments: ['agents', 'repos', account, repository, 'automations', automationId, 'tasks'] },
+  // An automation's runs: starting one, and listing them for the run view.
+  {
+    methods: ['GET', 'POST'],
+    segments: ['agents', 'repos', account, repository, 'automations', automationId, 'tasks'],
+    query: ['per_page', 'page'],
+  },
+  // One run, with the session its live log comes from.
+  { methods: ['GET'], segments: ['agents', 'repos', account, repository, 'tasks', taskId] },
   { methods: ['GET'], segments: ['repos', account, repository, 'branches'], query: [...LIST_QUERY, 'protected'] },
   { methods: ['GET'], segments: ['repos', account, repository, 'rulesets'], query: [...LIST_QUERY, 'includes_parents', 'targets'] },
   { methods: ['GET', 'PUT'], segments: ['repos', account, repository, 'rulesets', rulesetId] },

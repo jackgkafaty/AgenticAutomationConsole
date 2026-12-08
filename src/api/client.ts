@@ -2,6 +2,7 @@
 export const API_BASE = '/api/github';
 /** Same-origin path where the companion asks Copilot for help (see server/copilotPrompt.ts). */
 const COPILOT_BASE = '/api/copilot';
+const AGENT_SESSIONS_BASE = '/api/agent-sessions';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 export type QueryValue = string | number | boolean | undefined;
@@ -18,6 +19,8 @@ export interface RequestOptions {
   ifNoneMatch?: string;
   /** A POST that only reads, such as a GraphQL query, which GitHub's secondary rate limit counts like a read. */
   readOnly?: boolean;
+  /** A read nobody is waiting on right now, such as a scan of every repository. These share a few connections. */
+  background?: boolean;
 }
 
 export interface ApiResponse<T> {
@@ -194,6 +197,12 @@ const BURST_MS = BURST_POINTS * MS_PER_POINT;
 /** Reads cost a point each, so this is also the steady number of reads per second. */
 export const MAX_REQUESTS_PER_SECOND = POINTS_PER_SECOND;
 
+/**
+ * Browsers open at most six connections to one server, and every request goes to the local one. Background reads
+ * share four of them, so what the user is doing, such as following a run, never waits behind a long scan.
+ */
+export const BACKGROUND_CONNECTIONS = 4;
+
 /** Calls GitHub through the local companion. The token lives only in this object's private field. */
 export class GitHubClient {
   readonly #token: string;
@@ -202,6 +211,8 @@ export class GitHubClient {
   /** Set when GitHub reports a rate limit, so every request waits, not only the one that hit it. */
   #pausedUntil = 0;
   readonly #pauseListeners = new Set<(until: number, error: GitHubApiError) => void>();
+  #backgroundInFlight = 0;
+  readonly #backgroundQueue: (() => void)[] = [];
 
   constructor(token: string) {
     this.#token = token;
@@ -227,6 +238,35 @@ export class GitHubClient {
     while (this.#pausedUntil > Date.now()) await sleep(this.#pausedUntil - Date.now(), signal);
   }
 
+  /** Waits until a background read may use one of the connections set aside for them. */
+  #backgroundTurn(signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) return Promise.reject(new DOMException('Aborted', 'AbortError'));
+    if (this.#backgroundInFlight < BACKGROUND_CONNECTIONS) {
+      this.#backgroundInFlight += 1;
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      const take = () => {
+        signal?.removeEventListener('abort', onAbort);
+        resolve();
+      };
+      const onAbort = () => {
+        const index = this.#backgroundQueue.indexOf(take);
+        if (index >= 0) this.#backgroundQueue.splice(index, 1);
+        reject(new DOMException('Aborted', 'AbortError'));
+      };
+      this.#backgroundQueue.push(take);
+      signal?.addEventListener('abort', onAbort, { once: true });
+    });
+  }
+
+  /** Hands a finished background read's connection to the next one waiting. */
+  #endBackgroundTurn() {
+    const next = this.#backgroundQueue.shift();
+    if (next) next();
+    else this.#backgroundInFlight -= 1;
+  }
+
   #pauseAfterRateLimit(error: GitHubApiError) {
     this.#pausedUntil = Math.max(this.#pausedUntil, Date.now() + rateLimitDelay(error, 0));
     // Pick up again at the steady pace rather than with a fresh burst.
@@ -247,18 +287,30 @@ export class GitHubClient {
    * isn't paced or counted against the REST rate limit; Copilot charges AI credits instead.
    */
   async copilot<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+    return this.#local<T>(`${COPILOT_BASE}${path}`, 'POST', body, signal);
+  }
+
+  /**
+   * Reads a run's agent session through the local companion, which asks the Copilot API with this token. Like
+   * `copilot`, it isn't a GitHub REST request, so it isn't paced or counted against the REST rate limit.
+   */
+  async agentSessions<T>(path: string, signal?: AbortSignal): Promise<T> {
+    return this.#local<T>(`${AGENT_SESSIONS_BASE}${path}`, 'GET', undefined, signal);
+  }
+
+  async #local<T>(url: string, method: 'GET' | 'POST', body: unknown, signal?: AbortSignal): Promise<T> {
     let response: Response;
     let text: string;
     try {
-      response = await fetch(`${COPILOT_BASE}${path}`, {
-        method: 'POST',
+      response = await fetch(url, {
+        method,
         headers: {
           Accept: 'application/json',
           Authorization: `Bearer ${this.#token}`,
-          'Content-Type': 'application/json',
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
           'X-Automation-Console': '1',
         },
-        body: JSON.stringify(body),
+        body: body === undefined ? undefined : JSON.stringify(body),
         signal,
         cache: 'no-store',
         credentials: 'same-origin',
@@ -275,6 +327,16 @@ export class GitHubClient {
   }
 
   async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<ApiResponse<T>> {
+    if (!options.background) return this.#send<T>(method, path, options);
+    await this.#backgroundTurn(options.waitSignal ?? options.signal);
+    try {
+      return await this.#send<T>(method, path, options);
+    } finally {
+      this.#endBackgroundTurn();
+    }
+  }
+
+  async #send<T>(method: HttpMethod, path: string, options: RequestOptions): Promise<ApiResponse<T>> {
     if (!options.reserved) await this.#throttle(options.readOnly ? 'GET' : method, options.waitSignal ?? options.signal);
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',

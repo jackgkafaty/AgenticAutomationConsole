@@ -16,10 +16,17 @@ describe('resolveTarget', () => {
     expect(resolveTarget('POST', '/api/github/agents/automations')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('DELETE', '/api/github/agents/repos/octo-org/app/automations/abc_123')).toMatchObject({ ok: true });
     expect(resolveTarget('POST', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks')).toMatchObject({ ok: true });
-    expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks')).toMatchObject({
+    expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks?per_page=10')).toMatchObject({
+      ok: true,
+    });
+    expect(resolveTarget('DELETE', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks')).toMatchObject({
       ok: false,
       status: 405,
     });
+    const task = '/api/github/agents/repos/octo-org/app/tasks/ec96a814-c913-44de-8dbe-6af567f6f6ce';
+    expect(resolveTarget('GET', task)).toMatchObject({ ok: true });
+    expect(resolveTarget('PATCH', task)).toMatchObject({ ok: false, status: 405 });
+    expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/tasks/latest')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('DELETE', '/api/github/repos/octo-org/app')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('PUT', '/api/github/agents/repos/octo-org/app/automations')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('GET', '/api/github/repos/octo-org/app/branches?protected=true&per_page=1')).toMatchObject({ ok: true });

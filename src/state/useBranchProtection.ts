@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { GitHubApiError, GitHubClient } from '../api/client';
+import { BACKGROUND_CONNECTIONS, type GitHubApiError, type GitHubClient } from '../api/client';
 import { checkProtectedBranches, type ProtectedBranches } from '../api/github';
 import type { Repository } from '../api/types';
 import { type ProtectionPause, rateLimitPause, reservePause } from './protectionPause';
@@ -26,8 +26,9 @@ export interface BranchProtection {
   pause: ProtectionPause | null;
 }
 
-// Six requests at a time within the client's shared 12 a second: GitHub accepts that pace steadily, without stalling.
-const CONCURRENCY = 6;
+// As many at a time as the client lets background reads use, within its shared 12 a second: GitHub accepts that pace
+// steadily, without stalling.
+const CONCURRENCY = BACKGROUND_CONNECTIONS;
 // Results arrive one by one; showing them in small batches keeps large lists from re-rendering per repository.
 const FLUSH_MS = 120;
 const SAVE_MS = 1000;
@@ -101,7 +102,9 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
     };
     const validators = loadValidators(storageKey);
     const checkOne = async (repo: Repository) => {
-      const answer = await checkProtectedBranches(client, repo.owner.login, repo.name, validators.get(repo.id));
+      const answer = await checkProtectedBranches(client, repo.owner.login, repo.name, validators.get(repo.id), {
+        background: true,
+      });
       if (answer.quota) quota = answer.quota;
       if (answer.etag) validators.set(repo.id, { protected: answer.protected, etag: answer.etag });
       else validators.delete(repo.id);

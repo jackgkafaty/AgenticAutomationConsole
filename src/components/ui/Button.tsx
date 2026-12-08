@@ -39,3 +39,20 @@ export function Button({
     </button>
   );
 }
+
+/** A link that looks like a button, for opening a page such as one on github.com. */
+export function ButtonLink({
+  variant = 'secondary',
+  size = 'md',
+  icon,
+  className,
+  children,
+  ...rest
+}: ComponentProps<'a'> & Pick<ButtonProps, 'variant' | 'size' | 'icon'>) {
+  return (
+    <a className={cx(styles.button, styles[variant], size !== 'md' && styles[size], className)} {...rest}>
+      {icon}
+      <span className={styles.label}>{children}</span>
+    </a>
+  );
+}
