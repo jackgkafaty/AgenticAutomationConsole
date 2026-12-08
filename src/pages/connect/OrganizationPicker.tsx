@@ -11,7 +11,6 @@ import { avatarUrl } from '../../lib/format';
 import { parseOrgInput } from '../../lib/org';
 import type { Account, Session } from '../../state/session';
 import styles from './Connect.module.scss';
-import { Handshake } from './Handshake';
 
 /** Past this many organizations, the list gets a filter box. */
 const FILTER_FROM = 7;
@@ -81,10 +80,17 @@ export function OrganizationPicker({
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <Handshake state="linked" avatar={account.user.avatar_url} />
         <h1 className={styles.title}>Choose an organization</h1>
         <p className={styles.who}>
-          <span>
+          <span className={styles.whoAccount}>
+            <img
+              className={styles.whoAvatar}
+              src={avatarUrl(account.user.avatar_url, 40)}
+              alt=""
+              width={20}
+              height={20}
+              referrerPolicy="no-referrer"
+            />
             Signed in as <strong>{account.user.login}</strong>
           </span>
           <span aria-hidden="true">·</span>

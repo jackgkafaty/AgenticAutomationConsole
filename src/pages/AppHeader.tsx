@@ -148,7 +148,8 @@ export function AppHeader({
           aria-label="Agentic Automation Console, automations"
         >
           <BrandMark />
-          <span className={styles.brandName}>Agentic Automation Console</span>
+          {/* Signing in, the console's name is the page's own heading, so the header shows only the mark. */}
+          {session ? <span className={styles.brandName}>Agentic Automation Console</span> : null}
         </button>
         {session ? (
           <>

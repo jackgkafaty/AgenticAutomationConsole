@@ -39,7 +39,10 @@ A local web console for GitHub Copilot agent automations in one organization. Vi
 - Built with React and Sass.
 - Looks like GitHub itself: Primer colors in light and dark, a header with underline tabs, a collapsible sidebar, Box
   lists, and Primer buttons, labels, and flash messages.
-- Uses Primer's system and monospace font stacks for all text and code.
+- Uses Primer's system and monospace font stacks for all text and code, except the console's name on the sign-in
+  screen: Mona Sans Bold, GitHub's open-source typeface, self-hosted.
+- The sign-in screen's only character is GitHub's public Copilot head animation. Never use GitHub-internal code or art:
+  this repository is public.
 - Dropdowns open an in-app list styled with the theme tokens, not the operating system's native menu.
 
 ## Evidence on Hand

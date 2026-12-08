@@ -137,6 +137,8 @@ html[data-theme='dark'] {
     -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif, 'Apple Color Emoji',
     'Segoe UI Emoji';
   --cp-font-display: var(--cp-font);
+  // The console's name on the sign-in screen: Mona Sans, GitHub's own typeface (SIL Open Font License 1.1).
+  --cp-font-brand: 'Mona Sans Variable', var(--cp-font);
   --cp-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
   --cp-radius: 6px;
   --cp-radius-card: 6px;

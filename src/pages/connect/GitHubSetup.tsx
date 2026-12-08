@@ -2,7 +2,6 @@ import { LinkExternalIcon, MarkGithubIcon } from '@primer/octicons-react';
 import { ButtonLink } from '../../components/ui/Button';
 import { cx } from '../../lib/format';
 import styles from './Connect.module.scss';
-import { Handshake } from './Handshake';
 
 // GitHub's form for a new OAuth App, filled in with the console's name and address.
 const REGISTER_URL = `https://github.com/settings/applications/new?${new URLSearchParams({
@@ -17,7 +16,6 @@ export function GitHubSetup({ onBack }: { onBack: () => void }) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <Handshake />
         <h1 className={styles.title}>Set up Login with GitHub</h1>
         <p className={styles.lede}>This console needs a GitHub OAuth App to log in with. Setting one up takes a minute, once.</p>
       </header>

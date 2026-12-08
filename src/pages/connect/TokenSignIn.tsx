@@ -11,7 +11,6 @@ import { cx } from '../../lib/format';
 import { parseOrgInput } from '../../lib/org';
 import { type Session, tokenKind } from '../../state/session';
 import styles from './Connect.module.scss';
-import { Handshake } from './Handshake';
 
 function tokenHint(token: string): string {
   const kind = tokenKind(token.trim());
@@ -79,7 +78,6 @@ export function TokenSignIn({ onConnected, onBack }: { onConnected: (session: Se
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <Handshake />
         <h1 className={styles.title}>Login with a token</h1>
         <p className={styles.lede}>Enter the organization, then a personal access token for it.</p>
       </header>

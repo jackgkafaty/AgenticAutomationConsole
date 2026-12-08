@@ -2,18 +2,11 @@ import { KeyIcon, LockIcon, MarkGithubIcon } from '@primer/octicons-react';
 import { Button } from '../../components/ui/Button';
 import { cx } from '../../lib/format';
 import styles from './Connect.module.scss';
-import { Handshake } from './Handshake';
 
-/** The first screen: login with GitHub, or with an organization name and a token. */
+/** The first screen, under the console's name and what it does: login with GitHub, or with an organization and a token. */
 export function SignInOptions({ onGitHub, onToken }: { onGitHub: () => void; onToken: () => void }) {
   return (
     <div className={styles.page}>
-      <header className={styles.header}>
-        <Handshake />
-        <h1 className={styles.title}>Sign in to Agentic Automation Console</h1>
-        <p className={styles.lede}>Create, run, and follow Copilot agent automations across your organization’s repositories.</p>
-      </header>
-
       <div className={styles.actions}>
         <Button className={cx(styles.wide, styles.github)} icon={<MarkGithubIcon size={20} />} autoFocus onClick={onGitHub}>
           Login with GitHub

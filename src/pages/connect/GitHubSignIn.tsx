@@ -12,7 +12,6 @@ import { type Account, tokenKind } from '../../state/session';
 import { useDeviceSignIn } from '../../state/useDeviceSignIn';
 import { useNow } from '../../state/useNow';
 import styles from './Connect.module.scss';
-import { Handshake } from './Handshake';
 
 const countdown = (ms: number) => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -97,7 +96,6 @@ export function GitHubSignIn({ onSignedIn, onBack }: { onSignedIn: (account: Acc
   return (
     <div className={styles.page}>
       <header className={styles.header} aria-live="polite">
-        <Handshake state={status === 'authorized' ? 'linked' : status === 'starting' || waiting ? 'linking' : 'idle'} />
         <h1 className={styles.title}>{heading.title}</h1>
         <p className={styles.lede}>{heading.lede}</p>
       </header>

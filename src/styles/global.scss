@@ -100,3 +100,11 @@ pre {
     scroll-behavior: auto !important;
   }
 }
+
+// Moving between sign-in steps: the page cross-fades while Copilot's head and the console's name glide into place.
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: 0.36s;
+  animation-timing-function: $ease-out;
+}

@@ -10,8 +10,27 @@ const SPRITE = 'https://github.githubassets.com/assets/Idle-0691251547e29bef.svg
  * GitHub Copilot looking around and blinking, as on github.com/copilot. Shows the still Copilot icon until the
  * animation loads, or if it can't; with reduced motion, it looks ahead without moving.
  */
-export function CopilotAnimation({ size = 64, className }: { size?: number; className?: string }) {
+export function CopilotAnimation({
+  size = 64,
+  className,
+  mood = 'idle',
+  greetAfter,
+}: {
+  size?: number;
+  className?: string;
+  /** `working`: looks around quickly and bobs, for while the console waits on something. */
+  mood?: 'idle' | 'working';
+  /** Holds still this many milliseconds, then hops and looks around: a hello. */
+  greetAfter?: number;
+}) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [greeted, setGreeted] = useState(greetAfter === undefined);
+
+  useEffect(() => {
+    if (greeted || greetAfter === undefined) return undefined;
+    const timer = window.setTimeout(() => setGreeted(true), greetAfter);
+    return () => window.clearTimeout(timer);
+  }, [greeted, greetAfter]);
 
   useEffect(() => {
     const sprite = new Image();
@@ -27,7 +46,15 @@ export function CopilotAnimation({ size = 64, className }: { size?: number; clas
   }, []);
 
   return (
-    <span className={cx(styles.holder, className)} style={{ width: size, height: size }} aria-hidden="true">
+    <span
+      className={cx(
+        styles.holder,
+        mood === 'working' ? styles.working : !greeted ? styles.still : greetAfter !== undefined && styles.greeting,
+        className,
+      )}
+      style={{ width: size, height: size }}
+      aria-hidden="true"
+    >
       {state === 'ready' ? (
         <span className={styles.strip} style={{ '--copilot-sprite': `url("${SPRITE}")` } as CSSProperties} />
       ) : (

@@ -1,8 +1,18 @@
 @use '../../styles/mixins' as *;
 
-// Sign-in in the manner of GitHub's own: one narrow column in the middle of the page, the console and GitHub side by
-// side joined by a dotted line, a light heading, and full-width buttons, the GitHub one in GitHub's inverted black
-// (white in the dark theme) with its mark. The one motion: the dots travel toward GitHub while sign-in waits.
+// Sign-in in the manner of GitHub's own: one narrow column in the middle of the page. The first screen has Copilot's
+// head over the console's name in Mona Sans, GitHub's typeface, and what it does, then full-width buttons, the GitHub
+// one in GitHub's inverted black (white in the dark theme) with its mark. The one motion: Copilot looks ahead, says
+// hello, and works for a beat when a way to log in is picked; then that step fades in, plain, with its own heading.
+
+.screen {
+  display: grid;
+  justify-items: center;
+  gap: $space-5;
+  width: 100%;
+  max-width: 32rem;
+  margin: auto;
+}
 
 .page {
   display: grid;
@@ -10,7 +20,35 @@
   gap: $space-6;
   width: 100%;
   max-width: 22.5rem;
-  margin: auto;
+}
+
+.hero {
+  display: grid;
+  justify-items: center;
+  gap: $space-3;
+  text-align: center;
+}
+
+// Copilot's head and the console's name leave as their own view transition when the next step comes in.
+.heroMark {
+  view-transition-name: signin-mark;
+}
+
+// One line from tablet width up; on a phone it breaks into two balanced lines.
+.wordmark {
+  margin: 0;
+  font-family: var(--cp-font-brand);
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: var(--cp-text);
+  text-wrap: balance;
+  view-transition-name: signin-wordmark;
+
+  @include from($bp-md) {
+    font-size: 2rem;
+  }
 }
 
 .header {
@@ -34,74 +72,13 @@
   text-wrap: balance;
 }
 
-// The console and GitHub, joined
-.handshake {
-  display: flex;
-  align-items: center;
-  gap: $space-3;
-}
-
-.tile {
-  display: grid;
-  place-items: center;
-  width: 3rem;
-  height: 3rem;
-  overflow: hidden;
-  color: var(--cp-text);
-  background: var(--cp-surface);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius-large);
-
-  img {
-    display: block;
-    width: 100%;
-    height: 100%;
-  }
-}
-
-.dots {
-  display: flex;
-  gap: 0.375rem;
-
-  > span {
-    width: 0.25rem;
-    height: 0.25rem;
-    background: var(--cp-border-strong);
-    border-radius: 50%;
-  }
-}
-
-.linking .dots > span {
-  animation: dot-travel 1.5s $ease-out infinite;
-
-  @for $i from 2 through 5 {
-    &:nth-child(#{$i}) {
-      animation-delay: ($i - 1) * 0.12s;
-    }
-  }
-
-  @include reduced-motion {
-    animation: none;
-  }
-}
-
-.linked .dots > span {
-  background: var(--cp-success-emphasis);
-}
-
-@keyframes dot-travel {
-  0%,
-  50%,
-  100% {
-    opacity: 0.4;
-    transform: none;
-  }
-
-  20% {
-    opacity: 1;
-    transform: scale(1.6);
-    background: var(--cp-text);
-  }
+// What the console does, under its name on the first screen: two lines, wider than the buttons below.
+.tagline {
+  max-width: 28rem;
+  font-size: $text-md;
+  color: var(--cp-text-muted);
+  text-align: center;
+  text-wrap: balance;
 }
 
 // Choices
@@ -284,6 +261,18 @@
     font-weight: 600;
     color: var(--cp-text);
   }
+}
+
+.whoAccount {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.whoAvatar {
+  flex: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--cp-border);
 }
 
 .orgCard {
