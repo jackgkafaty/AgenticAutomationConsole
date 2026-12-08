@@ -1,4 +1,15 @@
-import { AgentIcon, EyeIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
+import {
+  AgentIcon,
+  CheckIcon,
+  EyeIcon,
+  PencilIcon,
+  PlayIcon,
+  PlusIcon,
+  PulseIcon,
+  SearchIcon,
+  SyncIcon,
+  TrashIcon,
+} from '@primer/octicons-react';
 import { useEffect, useRef, useState } from 'react';
 import { DirectCheckStatus } from '../components/run/DirectCheckStatus';
 import { directCheckSummary } from '../lib/directCheckSummary';
@@ -15,6 +26,7 @@ import { useSession } from '../state/session';
 import type { AutomationInventory } from '../state/useAutomationInventory';
 import { useLatestRuns } from '../state/useLatestRuns';
 import { useNow } from '../state/useNow';
+import { useStatusRefresh } from '../state/useStatusRefresh';
 import styles from './pages.module.scss';
 
 const PAGE_SIZE = 50;
@@ -109,6 +121,9 @@ export function AutomationsPage({
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(view.page, pageCount);
   const pageItems = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  // Refresh status reads the rows on this page again, without reloading the whole list.
+  const statusRefresh = useStatusRefresh(session.client, { onUpdate: inventory.applyUpdate, onGone: inventory.markDeleted });
+  const statusState = statusRefresh.state;
   const runFor = useLatestRuns(
     session.client,
     pageItems.filter((item) => !item.blocked),
@@ -143,15 +158,33 @@ export function AutomationsPage({
         aside={
           <div className={styles.headerActions}>
             <Button
+              icon={statusState.status === 'done' && statusState.recent ? <CheckIcon size={16} /> : <PulseIcon size={16} />}
+              loading={statusState.status === 'running'}
+              disabled={pageItems.length === 0}
+              title="Check the automations on this page again: their latest run, and settings such as whether they’re enabled"
+              onClick={() => {
+                setRunsKey((value) => value + 1);
+                void statusRefresh.refresh(pageItems);
+              }}
+            >
+              Refresh status
+            </Button>
+            <Button
               icon={<SyncIcon size={16} />}
               disabled={check.state.status === 'quick' || scanning || (direct !== null && !direct.finished)}
+              title="Load the whole list from GitHub again"
               onClick={() => {
                 inventory.refresh();
                 setRunsKey((value) => value + 1);
               }}
             >
-              Refresh
+              Refresh all
             </Button>
+            <span className="visually-hidden" role="status">
+              {statusState.status === 'done' && statusState.recent
+                ? `Status refreshed for ${plural(statusState.total, 'automation')}.`
+                : ''}
+            </span>
             <Button variant="primary" icon={<PlusIcon size={16} />} onClick={onCreate}>
               New automation
             </Button>
@@ -192,6 +225,22 @@ export function AutomationsPage({
             onRetry={inventory.refresh}
           />
         )}
+        {statusState.status === 'done' && (statusState.gone > 0 || statusState.failed > 0) ? (
+          <Callout
+            tone={statusState.failed > 0 ? 'warning' : 'info'}
+            title={
+              statusState.failed > 0
+                ? `Couldn’t refresh the status of ${plural(statusState.failed, 'automation')}`
+                : `${plural(statusState.gone, 'automation')} no longer ${statusState.gone === 1 ? 'exists' : 'exist'}`
+            }
+          >
+            {statusState.failed > 0 ? `For example, ${statusState.firstFailure}` : null}
+            {statusState.failed > 0 && statusState.gone > 0 ? ' ' : null}
+            {statusState.gone > 0
+              ? `${statusState.gone === 1 ? 'It was' : `${plural(statusState.gone, 'automation')} were`} deleted outside the console since the list loaded, so ${statusState.gone === 1 ? 'it has' : 'they’ve'} left the list.`
+              : null}
+          </Callout>
+        ) : null}
         {scanErrors.length > 0 ? (
           <Callout tone="warning" title={`Couldn’t check ${plural(scanErrors.length, 'repository', 'repositories')}`}>
             Shared automations there may be missing. For example, {scanErrors[0]?.repo.full_name}: {scanErrors[0]?.error}
