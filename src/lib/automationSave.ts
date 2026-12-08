@@ -130,11 +130,15 @@ const waitAfterRateLimit = (error: unknown, attempt: number, call: CallOptions) 
     reason: 'GitHub rate limit reached. Waiting before reading the automation again.',
   });
 
-const withoutAutomation = ({ applied, left, replacedAnother }: Restored): Restored => ({
-  applied,
-  ...(left ? { left } : {}),
-  ...(replacedAnother ? { replacedAnother } : {}),
-});
+/** What making restrictions again did, for the result: each once, and none both made again and left. */
+const withoutAutomation = ({ applied, left, replacedAnother }: Restored): Restored => {
+  const stillLeft = new Set(left?.restrictions.map(restrictionKey));
+  return {
+    applied: uniqueRestrictions(applied).filter((restriction) => !stillLeft.has(restrictionKey(restriction))),
+    ...(left ? { left } : {}),
+    ...(replacedAnother ? { replacedAnother } : {}),
+  };
+};
 
 /** The revision history around a save: the revision its read showed (`start`), and its own (`ours`) when found. */
 type Window =
@@ -202,6 +206,9 @@ export function isThisSave(
 
 const restrictionKey = (restriction: Restriction) =>
   [restriction.kind, 'trigger' in restriction ? restriction.trigger : '', 'field' in restriction ? restriction.field : '', 'tool' in restriction ? restriction.tool : ''].join(':');
+const uniqueRestrictions = (restrictions: readonly Restriction[]) => [
+  ...new Map(restrictions.map((restriction) => [restrictionKey(restriction), restriction])).values(),
+];
 
 /**
  * What revisions after `start` took away or narrowed, which a save that started from `start` may have undone. With the
@@ -293,8 +300,16 @@ async function restoreRestrictions(
     try {
       saved = await updateAutomation(client, owner, repo.name, automationId, payload, { ...call, reserved: true });
     } catch (error) {
-      if ((await waitAfterRateLimit(error, attempt, call)) || isOutcomeUncertain(error)) continue;
-      return { ...result, left: { restrictions: pending, why: describeError(error, 'automations') } };
+      if (await waitAfterRateLimit(error, attempt, call)) continue;
+      if (!isOutcomeUncertain(error)) return { ...result, left: { restrictions: pending, why: describeError(error, 'automations') } };
+      // It may have landed, undoing a restriction saved since this read, so that's looked for before trying again.
+      result.applied.push(...next.applied);
+      const window = await sameMomentSaves(client, repo, automationId, read.updated_at, null, sending, actorId, call);
+      if (!window.start) {
+        return { ...result, left: { restrictions: pending, why: 'a write making them again may have landed, and its revision history couldn’t be checked' } };
+      }
+      pending = uniqueRestrictions([...pending, ...restrictionsIn(window)]);
+      continue;
     }
     result.applied.push(...next.applied);
     result.automation = saved;

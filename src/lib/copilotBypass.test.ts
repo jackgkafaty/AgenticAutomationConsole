@@ -35,6 +35,13 @@ describe('undoneNarrowings', () => {
       { entry: team(4), to: team(4, 'pull_request') },
     ]);
   });
+
+  it('checks entries a take-back narrowed against a removal made while it was writing', () => {
+    const read = [team(1), team(4, 'exempt')];
+    const written = [team(1), team(4)];
+
+    expect(undoneNarrowings(read, [team(1)], written)).toEqual([{ entry: team(4), to: null }]);
+  });
 });
 
 describe('withNarrowings', () => {

@@ -152,18 +152,20 @@ const sameList = (a: readonly BypassActor[], b: readonly BypassActor[]) => {
 
 /**
  * The entries `theirs`, a version saved after this app read `read`, removed or narrowed, which this app's write then
- * put back as `read` had them in `written`. Entries they added or widened aren't included: putting those back would
- * give someone access, so they're only reported. Neither is this write's own change to Copilot cloud agent's entry.
+ * put back, or left wider, in `written`. Entries they added or widened aren't included: putting those back would give
+ * someone access, so they're only reported. Neither is an entry the write added itself, Copilot cloud agent's: that's
+ * the change it set out to make. Entries are matched by who they're for, since a take-back writes some with a
+ * narrower mode than it read.
  */
 export function undoneNarrowings(
   read: readonly BypassActor[],
   theirs: readonly BypassActor[],
   written: readonly BypassActor[],
 ): Narrowing[] {
-  const readKeys = new Set(read.map(actorKey));
+  const readIds = new Set(read.map(actorIdentity));
   const left = new Map(theirs.map((actor) => [actorIdentity(actor), actor]));
   return written.flatMap((entry): Narrowing[] => {
-    if (!readKeys.has(actorKey(entry))) return [];
+    if (!readIds.has(actorIdentity(entry))) return [];
     const theirsEntry = left.get(actorIdentity(entry));
     if (!theirsEntry) return [{ entry: plainActor(entry), to: null }];
     const from = modeRank(entry);
@@ -358,7 +360,8 @@ interface TakeBack {
  * each one they narrowed is narrowed again, wherever it's still as the write left it. It never adds an entry or widens
  * one. Each of its writes is checked the same way, so one that undoes yet another change at the same moment is taken
  * back in turn, up to three writes. It runs to the end even after Stop, since it only takes away access the write gave
- * back, and a write of it that may not have landed is simply made again from a fresh read.
+ * back. A write of it that may not have landed is checked like the first one, against every version since its read,
+ * then made again from a fresh read.
  */
 async function takeBack(
   client: GitHubClient,
@@ -392,8 +395,17 @@ async function takeBack(
     try {
       saved = await setRulesetBypassActors(client, scope, id, next.list, { ...call, reserved: true });
     } catch (error) {
-      if (await waitBeforeTakingBack(error, attempt, onWait) || isOutcomeUncertain(error)) continue;
-      return { ...result, left: { narrowings: pending, why: describeError(error) } };
+      if (await waitBeforeTakingBack(error, attempt, onWait)) continue;
+      if (!isOutcomeUncertain(error)) return { ...result, left: { narrowings: pending, why: describeError(error) } };
+      // It may have landed, undoing a change saved since this read, so that's looked for before trying again.
+      result.applied.push(...next.applied);
+      try {
+        const check = await interleaving(client, scope, id, base, current, next.list, actorId, NaN, call);
+        pending = narrowest([...pending, ...(check.status === 'clear' ? [] : check.narrowings)]);
+      } catch {
+        return { ...result, left: { narrowings: pending, why: 'a write taking them back may have landed, and its history couldn’t be read to check it' } };
+      }
+      continue;
     }
     result.applied.push(...next.applied);
     let check: Interleaving;
@@ -405,8 +417,8 @@ async function takeBack(
     }
     if (check.status === 'clear') return result;
     if (check.status === 'changed') {
-      const narrowed = new Set(check.narrowings.map((narrowing) => actorKey(narrowing.entry)));
-      const others = check.change.added.length > 0 || check.change.changed.some((change) => !narrowed.has(actorKey(change.from)));
+      const narrowed = new Set(check.narrowings.map((narrowing) => actorIdentity(narrowing.entry)));
+      const others = check.change.added.length > 0 || check.change.changed.some((change) => !narrowed.has(actorIdentity(change.from)));
       const copilotTakenBack = check.narrowings.some((narrowing) => isCopilot(narrowing.entry));
       if (others || (check.copilotChanged && !copilotTakenBack)) result.replacedAnother = true;
     }
@@ -430,7 +442,15 @@ const actorList = (actors: readonly BypassActor[]) => listFormat.format(actors.m
 /** What a take-back did, in sentences. `sameMoment`: the history showed the change this app's write undid. */
 function takeBackNotes(taken: TakeBack, sameMoment: boolean): string[] {
   const notes: string[] = [];
-  const applied = [...new Map(taken.applied.map((narrowing) => [actorKey(narrowing.entry), narrowing])).values()];
+  // One per entry, removal first; an entry still left as this app's write put it back is reported as left, not taken back.
+  const leftIds = new Set(taken.left?.narrowings.map((narrowing) => actorIdentity(narrowing.entry)) ?? []);
+  const byEntry = new Map<string, Narrowing>();
+  for (const narrowing of taken.applied) {
+    const identity = actorIdentity(narrowing.entry);
+    const known = byEntry.get(identity);
+    if (!leftIds.has(identity) && (!known || (known.to !== null && narrowing.to === null))) byEntry.set(identity, narrowing);
+  }
+  const applied = [...byEntry.values()];
   const removed = applied.filter((narrowing) => narrowing.to === null).map((narrowing) => narrowing.entry);
   const narrowed = applied.filter((narrowing) => narrowing.to !== null).map((narrowing) => narrowing.entry);
   if (sameMoment && removed.length > 0) {
@@ -599,9 +619,9 @@ async function changeRuleset(
       notes.push(`${check.why}, so whether anyone else changed the list at the same moment couldn’t be confirmed.`);
       needsReview = true;
     } else {
-      const narrowed = new Set(check.narrowings.map((narrowing) => actorKey(narrowing.entry)));
+      const narrowed = new Set(check.narrowings.map((narrowing) => actorIdentity(narrowing.entry)));
       const { added } = check.change;
-      const changed = check.change.changed.filter((change) => !narrowed.has(actorKey(change.from))).map((change) => change.to);
+      const changed = check.change.changed.filter((change) => !narrowed.has(actorIdentity(change.from))).map((change) => change.to);
       if (added.length > 0) {
         notes.push(
           `someone else added ${actorList(added)} at the same moment, and this save replaced that. Adding ${them(added.length)} back would give access, so ${itWas(added.length)} left off.`,
