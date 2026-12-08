@@ -22,7 +22,6 @@ export function DirectCheckStatus({
   startedAt,
   now,
   searchFirst,
-  why,
 }: {
   /** Your automations found so far. */
   found: number;
@@ -39,8 +38,6 @@ export function DirectCheckStatus({
   now: number;
   /** Repositories matching the list's search go first: how far those have got. */
   searchFirst?: SearchFirstProgress | null;
-  /** Why repositories are being checked one by one. */
-  why: string;
 }) {
   const elapsed = now - startedAt;
   // Only once every repository is listed, from the recent pace.
@@ -78,7 +75,7 @@ export function DirectCheckStatus({
           )}
         </p>
       ) : null}
-      <p className={styles.checkNote}>{why}</p>
+      <p className={styles.checkNote}>Your automations show up below as they’re found.</p>
     </div>
   );
 }

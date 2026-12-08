@@ -95,11 +95,6 @@ export function AutomationsPage({
       : loading.pages === 0
         ? `Asking GitHub for your automations (${waited}). With thousands, GitHub takes about 2 minutes to send the first ones.`
         : `Loading your automations: ${items.length.toLocaleString()} so far (${waited}). GitHub sends them in batches, about every 2 minutes with thousands.`;
-  // Checking each eligible repository finds every automation of yours the console can change, whether or not GitHub's
-  // own list of them, which can take minutes with thousands, comes through. Its result is what the person sees.
-  const directWhy = `Each eligible repository is checked directly, so yours show up as they’re found, and this finishes on its own.${
-    loading ? ` GitHub’s own list of them is loading too (${waited} so far); with thousands it can take several minutes.` : ''
-  }`;
   // More automations can still show up, so a search or filter only covers the ones found so far.
   const filling = loading !== null || (direct !== null && !direct.finished) || scanning;
   const directSummary = direct?.finished ? directCheckSummary({ ...direct, found: items.length }) : null;
@@ -176,7 +171,6 @@ export function AutomationsPage({
             startedAt={direct.startedAt}
             now={now}
             searchFirst={direct.searchFirst}
-            why={directWhy}
           />
         ) : check.state.status === 'error' && direct ? (
           <Callout tone={directSummary?.tone} live title={directSummary?.title}>

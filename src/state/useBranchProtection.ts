@@ -44,7 +44,7 @@ const QUOTA_RESERVE = 250;
 const YIELD_STEP_MS = 1000;
 const GIVING_WAY: ProtectionPause = {
   until: Number.POSITIVE_INFINITY,
-  summary: 'waiting while your automations load',
+  summary: 'waiting',
   detail:
     'The background check waits while your automations load, so they load as fast as GitHub allows, then carries on. Repositories you open, select, or export are still checked.',
   givingWay: true,

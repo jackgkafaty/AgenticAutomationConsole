@@ -8,7 +8,10 @@ import { useSession } from '../state/session';
 import type { AutomationInventory } from '../state/useAutomationInventory';
 import styles from './shell.module.scss';
 
-/** Repository loading, the background branch protection check, and "Check every repository", visible from every page. */
+/**
+ * What's running, visible from every page: repositories loading, the background branch protection check, your
+ * automations loading, and "Check every repository". With none of those running, the repository count.
+ */
 export function ScanStatus({ inventory }: { inventory: AutomationInventory }) {
   const { repos, protection } = useSession();
   const eligible = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible).length, [repos.repos]);
@@ -18,57 +21,71 @@ export function ScanStatus({ inventory }: { inventory: AutomationInventory }) {
   );
   const check = inventory.check.state;
   const loaded = repos.repos.length.toLocaleString();
+  const checkingProtection = repos.status !== 'loading' && protectionChecked < repos.repos.length;
+  const loadingYours = check.status === 'quick' || (check.status === 'error' && inventory.direct !== null && !inventory.direct.finished);
+  const busy = checkingProtection || loadingYours || check.status === 'full';
 
   return (
     <div className={styles.scanStatus}>
       {repos.status === 'loading' ? (
         <span className={styles.scanItem}>
           <Spinner size="sm" />
-          Loading repositories: {loaded} so far
-          {repos.lastPage ? ` (page ${repos.page.toLocaleString()} of ${repos.lastPage.toLocaleString()})` : ''}
+          <span className={styles.scanText}>
+            Loading repositories: {loaded} so far
+            {repos.lastPage ? ` (page ${repos.page.toLocaleString()} of ${repos.lastPage.toLocaleString()})` : ''}
+          </span>
         </span>
       ) : repos.status === 'error' ? (
         <span className={styles.scanItem}>
           <AlertIcon size={16} className={styles.scanWarning} />
-          Repositories stopped loading at {loaded}
+          <span className={styles.scanText}>Repositories stopped loading at {loaded}</span>
         </span>
-      ) : (
+      ) : busy ? null : (
         <span className={styles.scanItem}>
           <RepoIcon size={16} />
-          {plural(repos.repos.length, 'repository', 'repositories')} · {eligible.toLocaleString()} eligible
+          <span className={styles.scanText}>
+            {plural(repos.repos.length, 'repository', 'repositories')} · {eligible.toLocaleString()} eligible
+          </span>
         </span>
       )}
-      {repos.status !== 'loading' && protectionChecked < repos.repos.length ? (
+      {checkingProtection ? (
         <span className={styles.scanItem} title={protection.pause?.detail}>
           {protection.pause ? (
             <ClockIcon size={16} className={protection.pause.givingWay ? undefined : styles.scanWarning} aria-hidden="true" />
           ) : (
             <Spinner size="sm" />
           )}
-          Branch protection: {protectionChecked.toLocaleString()} of {loaded}
-          {protection.pause ? (
-            <>
-              <span className={protection.pause.givingWay ? undefined : styles.scanPaused} aria-hidden="true">
-                · {protection.pause.summary}
-              </span>
-              <span className="visually-hidden">. {protection.pause.detail}</span>
-            </>
-          ) : null}
+          <span className={styles.scanText}>
+            Branch protection: {protectionChecked.toLocaleString()} of {loaded}
+            {protection.pause ? (
+              <>
+                <span className={protection.pause.givingWay ? undefined : styles.scanPaused} aria-hidden="true">
+                  {' '}
+                  · {protection.pause.summary}
+                </span>
+                <span className="visually-hidden">. {protection.pause.detail}</span>
+              </>
+            ) : null}
+          </span>
         </span>
       ) : null}
-      {check.status === 'quick' || (check.status === 'error' && inventory.direct && !inventory.direct.finished) ? (
+      {loadingYours ? (
         <span className={styles.scanItem}>
           <Spinner size="sm" />
-          Your automations: {inventory.items.length.toLocaleString()} so far
-          {inventory.direct
-            ? ` · ${inventory.direct.checked.toLocaleString()} of ${inventory.direct.total.toLocaleString()} repositories checked`
-            : ''}
+          <span className={styles.scanText}>
+            Your automations: {inventory.items.length.toLocaleString()}
+            {inventory.direct
+              ? ` · ${inventory.direct.checked.toLocaleString()} of ${inventory.direct.total.toLocaleString()} checked`
+              : ' so far'}
+          </span>
         </span>
       ) : null}
       {check.status === 'full' ? (
         <span className={styles.scanItem}>
           <Spinner size="sm" />
-          Checking {check.completed.toLocaleString()} of {check.total.toLocaleString()}
+          <span className={styles.scanText}>
+            Checking {check.completed.toLocaleString()} of {check.total.toLocaleString()}
+          </span>
         </span>
       ) : null}
     </div>
