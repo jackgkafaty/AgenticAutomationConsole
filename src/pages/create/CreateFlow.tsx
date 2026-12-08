@@ -17,6 +17,7 @@ import { newCopilotBypassOptions } from '../../lib/copilotBypass';
 import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/draft';
 import { repoEligibility } from '../../lib/eligibility';
 import { downloadText, plural, toCsv } from '../../lib/format';
+import type { InventoryItem } from '../../lib/inventory';
 import { humanize } from '../../lib/triggers';
 import { useModelCatalog } from '../../state/modelCatalog';
 import { useSession } from '../../state/session';
@@ -52,8 +53,18 @@ function focusFirstProblem() {
   });
 }
 
-/** Leaving reports whether anything was created, so the automations list can refresh. */
-export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
+/**
+ * Creates one automation across selected repositories. Leaving reports whether anything was created, so the
+ * automations list can refresh. `known` is that list once it has finished loading, so the review's quick check needn't
+ * ask GitHub for it again.
+ */
+export function CreateFlow({
+  onExit,
+  known = null,
+}: {
+  onExit: (created: boolean) => void;
+  known?: readonly InventoryItem[] | null;
+}) {
   const { session, repos, setBusy, protection } = useSession();
   const { client } = session;
   const [step, setStep] = useState(0);
@@ -145,7 +156,7 @@ export function CreateFlow({ onExit }: { onExit: (created: boolean) => void }) {
 
   const startQuickCheck = () => {
     const repositories = targets();
-    void check.runQuick((signal) => quickPlanCreate(client, repositories, draft, source, { signal }), {
+    void check.runQuick((signal) => quickPlanCreate(client, repositories, draft, source, { signal, known }), {
       targets: repositories,
       check: checkOne,
     });

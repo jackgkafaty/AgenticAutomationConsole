@@ -5,13 +5,14 @@ import { Button } from '../components/ui/Button';
 import { Badge, Callout, EmptyState, Skeleton } from '../components/ui/Feedback';
 import { SearchInput, Segmented } from '../components/ui/Form';
 import { PageHeader, Pagination } from '../components/ui/Layout';
-import { cx, plural, relativeTime } from '../lib/format';
+import { cx, formatDuration, plural, relativeTime } from '../lib/format';
 import { automationType, filterInventory, type InventoryView, type ListedAutomation } from '../lib/inventory';
 import { CLOUD_AGENT_MODELS, findModel } from '../lib/models';
 import { isRunActive, runStateLabel, runStateTone } from '../lib/runState';
 import { useSession } from '../state/session';
 import type { AutomationInventory } from '../state/useAutomationInventory';
 import { useLatestRuns } from '../state/useLatestRuns';
+import { useNow } from '../state/useNow';
 import styles from './pages.module.scss';
 
 const PAGE_SIZE = 50;
@@ -78,6 +79,23 @@ export function AutomationsPage({
   const { org, check, items, scanErrors } = inventory;
   const [runsKey, setRunsKey] = useState(0);
   const scanning = check.state.status === 'full';
+  const loadingYours = check.state.status === 'quick';
+  const { loading, direct } = inventory;
+  const now = useNow(loading !== null || (direct !== null && !direct.finished));
+  const waited = loading ? formatDuration(now - loading.since) : '';
+  const checkedDirectly = direct
+    ? `${direct.checked.toLocaleString()} of ${plural(direct.total, 'repository', 'repositories')} checked directly`
+    : '';
+  // What's happening while GitHub's list of yours loads: how long it's taken, and what has shown up meanwhile.
+  const loadingLine = !loading
+    ? undefined
+    : direct?.finished
+      ? `Every repository checked directly: ${plural(items.length, 'automation')} of yours (${waited}). GitHub’s list, still loading, can add ones in repositories that can’t be changed.`
+      : loading.pages === 0
+        ? direct
+          ? `Asking GitHub for your automations (${waited}). Meanwhile, ${plural(items.length, 'automation')} of yours found so far, ${checkedDirectly}.`
+          : `Asking GitHub for your automations (${waited}). With thousands, GitHub takes about 2 minutes to send the first ones.`
+        : `Loading your automations: ${items.length.toLocaleString()} so far (${waited}). GitHub sends them in batches, about every 2 minutes with thousands${direct ? `; ${checkedDirectly}` : ''}.`;
   const isSelected = (item: ListedAutomation) => !item.blocked && selected.has(item.automation.id);
 
   const sharedCount = items.filter((item) => automationType(item.automation) === 'shared').length;
@@ -137,20 +155,38 @@ export function AutomationsPage({
       />
 
       <div className={styles.stack}>
-        <RepoCheckStatus
-          state={check.state}
-          total={inventory.eligibleCount}
-          quickTitle={`Showing ${plural(items.length, 'automation')} you created`}
-          quickNote="GitHub lists your own automations in one request. Shared automations other people created only show up when each repository is checked."
-          quickLoading="Loading your agent automations…"
-          fullLabel={inventory.reposLoading ? 'Loading repositories…' : 'Check every repository'}
-          fullDisabled={inventory.reposLoading}
-          errorTitle="Couldn’t load your automations"
-          offerFullCheckOnError
-          onFullCheck={inventory.checkEveryRepository}
-          onStop={inventory.stopFull}
-          onRetry={inventory.refresh}
-        />
+        {check.state.status === 'error' && direct ? (
+          <Callout
+            tone={direct.finished ? 'info' : 'warning'}
+            live
+            title={direct.finished ? 'Listed by checking each repository' : 'Checking each repository instead'}
+            action={
+              <Button size="sm" icon={<SyncIcon size={16} />} onClick={inventory.refresh}>
+                Try again
+              </Button>
+            }
+          >
+            GitHub’s list of your automations stopped: {check.state.message}{' '}
+            {direct.finished
+              ? `So every repository was checked directly instead: ${plural(items.length, 'automation')} of yours.`
+              : `So repositories are being checked directly instead: ${plural(items.length, 'automation')} of yours so far, ${checkedDirectly}.`}
+          </Callout>
+        ) : (
+          <RepoCheckStatus
+            state={check.state}
+            total={inventory.eligibleCount}
+            quickTitle={`Showing ${plural(items.length, 'automation')} you created`}
+            quickNote="GitHub lists the automations you created. Shared automations other people created only show up when each repository is checked."
+            quickLoading={loadingLine}
+            fullLabel={inventory.reposLoading ? 'Loading repositories…' : 'Check every repository'}
+            fullDisabled={inventory.reposLoading}
+            errorTitle={items.length > 0 ? `Stopped after ${plural(items.length, 'automation')}` : 'Couldn’t load your automations'}
+            offerFullCheckOnError
+            onFullCheck={inventory.checkEveryRepository}
+            onStop={inventory.stopFull}
+            onRetry={inventory.refresh}
+          />
+        )}
         {scanErrors.length > 0 ? (
           <Callout tone="warning" title={`Couldn’t check ${plural(scanErrors.length, 'repository', 'repositories')}`}>
             Shared automations there may be missing. For example, {scanErrors[0]?.repo.full_name}: {scanErrors[0]?.error}
@@ -327,7 +363,7 @@ export function AutomationsPage({
           </div>
         ) : null}
 
-        {check.state.status === 'quick' || (scanning && items.length === 0) ? (
+        {(loadingYours || scanning) && items.length === 0 ? (
           <div className={styles.planProgress} aria-busy="true" aria-label="Loading automations">
             <Skeleton width="50%" />
             <Skeleton width="80%" />

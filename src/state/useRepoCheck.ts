@@ -13,7 +13,8 @@ const FULL_CHECK_CONCURRENCY = BACKGROUND_CONNECTIONS;
 
 export type CheckState<Row> =
   | { status: 'idle' }
-  | { status: 'quick' }
+  /** `rows`: what a quick pass that reports as it goes has found so far. `startedAt`: when it began, in epoch ms. */
+  | { status: 'quick'; rows: Row[]; startedAt: number }
   | { status: 'ready'; mode: 'quick' | 'full'; rows: Row[]; note?: string }
   | {
       status: 'full';
@@ -23,7 +24,8 @@ export type CheckState<Row> =
       total: number;
       waiting: boolean;
     }
-  | { status: 'error'; message: string };
+  /** `rows`: what was found before it stopped, to show, never to act on. */
+  | { status: 'error'; message: string; rows: Row[] };
 
 export type RepoCheck<Row> = (repo: Repository, call: CallOptions) => Promise<Row>;
 
@@ -71,25 +73,36 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
       );
       setState({ status: 'ready', mode: 'full', rows: [...rows].sort(byRepoName), note });
     } catch (error) {
-      if (!isAbortError(error)) setState({ status: 'error', message: describeError(error) });
+      if (!isAbortError(error)) setState({ status: 'error', message: describeError(error), rows: [...rows].sort(byRepoName) });
     }
   }, []);
 
   /**
-   * Runs the quick pass. With a fallback, a quick pass GitHub can't serve for this token falls back to checking each
-   * repository; without one, it reports the error so the person can choose.
+   * Runs the quick pass, which can report what it has found so far through `progress`. With a fallback, a quick pass
+   * GitHub can't serve for this token falls back to checking each repository; without one, it reports the error so the
+   * person can choose.
    */
   const runQuick = useCallback(
-    async (quick: (signal: AbortSignal) => Promise<Row[]>, fallback?: { targets: Repository[]; check: RepoCheck<Row> }) => {
+    async (
+      quick: (signal: AbortSignal, progress: (rows: Row[]) => void) => Promise<Row[]>,
+      fallback?: { targets: Repository[]; check: RepoCheck<Row> },
+    ) => {
       const signal = restart(controller);
-      setState({ status: 'quick' });
+      const startedAt = Date.now();
+      let found: Row[] = [];
+      setState({ status: 'quick', rows: [], startedAt });
+      const progress = (rows: Row[]) => {
+        if (signal.aborted) return;
+        found = [...rows].sort(byRepoName);
+        setState({ status: 'quick', rows: found, startedAt });
+      };
       try {
-        const rows = await quick(signal);
+        const rows = await quick(signal, progress);
         if (!signal.aborted) setState({ status: 'ready', mode: 'quick', rows: [...rows].sort(byRepoName) });
       } catch (error) {
-        if (isAbortError(error)) return;
+        if (isAbortError(error) || signal.aborted) return;
         if (!fallback) {
-          setState({ status: 'error', message: describeError(error) });
+          setState({ status: 'error', message: describeError(error), rows: found });
           return;
         }
         await runFull(

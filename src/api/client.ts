@@ -3,6 +3,7 @@ export const API_BASE = '/api/github';
 /** Same-origin path where the companion asks Copilot for help (see server/copilotPrompt.ts). */
 const COPILOT_BASE = '/api/copilot';
 const AGENT_SESSIONS_BASE = '/api/agent-sessions';
+const USER_AUTOMATIONS_BASE = '/api/user-automations';
 
 export type HttpMethod = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 export type QueryValue = string | number | boolean | undefined;
@@ -348,6 +349,73 @@ export class GitHubClient {
    */
   async agentSessions<T>(path: string, signal?: AbortSignal): Promise<T> {
     return this.#local<T>(`${AGENT_SESSIONS_BASE}${path}`, 'GET', undefined, signal);
+  }
+
+  /**
+   * Every automation the signed-in user created, as the local companion reads them from GitHub, many pages at once.
+   * Each page goes to `onPage` as it arrives, in any order; this resolves with the number of pages once all are in.
+   * GitHub can take minutes a page for someone with thousands of automations, so the stream holds one of the
+   * connections kept for background reads, leaving the rest of the app free. A rate limit GitHub reports pauses every
+   * request, as anywhere else.
+   */
+  async userAutomations(
+    type: string | undefined,
+    onPage: (page: number, automations: unknown) => void,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    await this.#backgroundTurn(signal);
+    try {
+      while (this.#pausedUntil > Date.now()) await sleep(this.#pausedUntil - Date.now(), signal);
+      await this.#freshToken();
+      let response: Response;
+      try {
+        response = await fetch(`${USER_AUTOMATIONS_BASE}${type ? `?type=${encodeURIComponent(type)}` : ''}`, {
+          headers: { Accept: 'application/x-ndjson', Authorization: `Bearer ${this.#token}`, 'X-Automation-Console': '1' },
+          signal,
+          cache: 'no-store',
+          credentials: 'same-origin',
+          referrerPolicy: 'no-referrer',
+        });
+      } catch (error) {
+        if (isAbortError(error) || signal?.aborted) throw error;
+        throw new CompanionUnavailableError();
+      }
+      if (!response.ok || !response.body) throw new GitHubApiError(response.status, response.headers, parseBody(await response.text()));
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffered = '';
+      for (;;) {
+        let chunk: ReadableStreamReadResult<string>;
+        try {
+          chunk = await reader.read();
+        } catch (error) {
+          if (isAbortError(error) || signal?.aborted) throw error;
+          throw new CompanionUnavailableError();
+        }
+        if (chunk.done) break;
+        buffered += chunk.value;
+        for (let end = buffered.indexOf('\n'); end >= 0; end = buffered.indexOf('\n')) {
+          const event = parseBody(buffered.slice(0, end));
+          buffered = buffered.slice(end + 1);
+          if (!isRecord(event)) continue;
+          if (typeof event.page === 'number') onPage(event.page, event.automations);
+          else if (event.done === true && typeof event.pages === 'number') return event.pages;
+          else if (isRecord(event.error)) {
+            const { status, headers, body } = event.error;
+            const error = new GitHubApiError(
+              typeof status === 'number' ? status : 502,
+              new Headers(isRecord(headers) ? (headers as Record<string, string>) : {}),
+              body,
+            );
+            if (error.isRateLimited && !error.fromCompanion) this.#pauseAfterRateLimit(error);
+            throw error;
+          }
+        }
+      }
+      // The list ended without saying it was complete: the local server or the connection went away.
+      throw new CompanionUnavailableError();
+    } finally {
+      this.#endBackgroundTurn();
+    }
   }
 
   async #local<T>(url: string, method: 'GET' | 'POST', body: unknown, signal?: AbortSignal): Promise<T> {

@@ -1,18 +1,53 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BACKGROUND_CONNECTIONS, sleep } from '../api/client';
 import type { Automation } from '../api/types';
 import { repoEligibility } from '../lib/eligibility';
-import { flattenInventory, type InventoryRow, type ListedAutomation, quickInventory, repoKey, scanRepository } from '../lib/inventory';
+import {
+  createdBy,
+  flattenInventory,
+  type InventoryRow,
+  type ListedAutomation,
+  quickInventory,
+  repoKey,
+  scanRepository,
+} from '../lib/inventory';
 import { useSession } from './session';
 import { useRepoCheck } from './useRepoCheck';
 
 /**
+ * How long GitHub's list of your automations may stay silent before repositories are checked directly. With thousands,
+ * GitHub takes about two minutes to send any of that list; one repository's list takes under a second.
+ */
+const EARLY_CHECK_AFTER_MS = 3_000;
+/**
+ * Repositories checked directly at once, on top of the connections kept for background reads: the two a browser has
+ * left for the page itself. Each check takes under a second, so anything else the page asks for waits no longer.
+ */
+const DIRECT_CHECK_FOREGROUND = 2;
+
+/** Your automations found by checking repositories directly, while GitHub's list of them loads or after it fails. */
+interface DirectCheck {
+  rows: InventoryRow[];
+  /** Repositories checked so far. */
+  checked: number;
+  /** Every repository has been checked. */
+  finished: boolean;
+}
+
+const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false };
+
+/**
  * The organization's agent automations, straight from GitHub's automation API, so only automations that exist are
- * listed: the caller's own in one request, and on request every repository checked for shared automations others made.
+ * listed: the caller's own from GitHub's list of them, and on request every repository checked for shared automations
+ * others made. That list can take minutes with thousands, so they show as they arrive. Meanwhile repositories are
+ * checked directly, several at once, so yours start showing within seconds; if GitHub's list fails, as it can with
+ * thousands, the direct check goes on through every repository so the list still completes.
  */
 export function useAutomationInventory() {
   const { session, repos } = useSession();
   const { client } = session;
   const org = session.org.login;
+  const userId = session.user.id;
   const check = useRepoCheck<InventoryRow>();
   const { runQuick, runFull, stopFull } = check;
   // Your automations stay listed while every repository is checked, including ones in repositories the check skips.
@@ -20,22 +55,89 @@ export function useAutomationInventory() {
   // Changes made here show right away, without asking GitHub for the whole list again.
   const [updates, setUpdates] = useState<ReadonlyMap<string, Automation>>(() => new Map());
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
+  // Pages of GitHub's list of yours that have arrived, and what checking repositories directly has found.
+  const [pages, setPages] = useState(0);
+  const [direct, setDirect] = useState<DirectCheck>(NO_DIRECT_CHECK);
+  // Starting over, with Refresh, starts the direct check over too.
+  const [generation, setGeneration] = useState(0);
 
   const knownRepos = useMemo(() => new Map(repos.repos.map((repo) => [repoKey(repo.full_name), repo])), [repos.repos]);
   const eligibleRepos = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible), [repos.repos]);
+  // The early check works through repositories as they load, without starting over each time more arrive.
+  const reposRef = useRef({ eligible: eligibleRepos, loading: repos.status === 'loading' });
+  useEffect(() => {
+    reposRef.current = { eligible: eligibleRepos, loading: repos.status === 'loading' };
+  }, [eligibleRepos, repos.status]);
 
   const load = useCallback(() => {
-    void runQuick((signal) => quickInventory(client, org, { signal }));
+    void runQuick((signal, progress) =>
+      quickInventory(client, org, {
+        signal,
+        onRows: (rows, pagesLoaded) => {
+          progress(rows);
+          if (!signal.aborted) setPages(pagesLoaded);
+        },
+      }),
+    );
   }, [client, org, runQuick]);
 
   useEffect(() => {
     load();
   }, [load]);
 
+  // The direct check runs while GitHub's list of yours loads, stopping once it's complete, and after it fails.
+  const listStatus = check.state.status;
+  const checkingDirectly = listStatus === 'quick' || listStatus === 'error';
+  useEffect(() => {
+    if (!checkingDirectly) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const found: InventoryRow[] = [];
+    let checked = 0;
+    let next = 0;
+    let working = DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS;
+    const work = async (background: boolean) => {
+      try {
+        while (!signal.aborted) {
+          const repo = reposRef.current.eligible[next];
+          if (!repo) {
+            if (!reposRef.current.loading) break;
+            await sleep(1_000, signal);
+            continue;
+          }
+          next += 1;
+          const row = await scanRepository(client, repo, { signal, background });
+          if (signal.aborted) return;
+          checked += 1;
+          const mine = createdBy(row, userId);
+          if (mine) found.push(mine);
+          setDirect({ rows: [...found], checked, finished: false });
+        }
+      } finally {
+        working -= 1;
+        if (working === 0 && !signal.aborted) setDirect({ rows: [...found], checked, finished: true });
+      }
+    };
+    // A list that comes back within a few seconds needs no direct check. Otherwise, as many at once as the browser's
+    // connections allow; the client's pacing keeps them within GitHub's limits.
+    const timer = setTimeout(() => {
+      for (let worker = 0; worker < DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS; worker += 1) {
+        work(worker >= DIRECT_CHECK_FOREGROUND).catch(() => undefined);
+      }
+    }, EARLY_CHECK_AFTER_MS);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [checkingDirectly, generation, client, userId]);
+
   const refresh = () => {
     setQuickRows([]);
     setUpdates(new Map());
     setDeleted(new Set());
+    setPages(0);
+    setDirect(NO_DIRECT_CHECK);
+    setGeneration((value) => value + 1);
     load();
   };
 
@@ -48,14 +150,18 @@ export function useAutomationInventory() {
   }, []);
 
   const checkEveryRepository = () => {
-    const quick = check.state.status === 'ready' && check.state.mode === 'quick' ? check.rows : null;
+    const state = check.state;
+    // Your automations found so far stay listed, even if loading them hadn't finished.
+    const full = state.status === 'full' || (state.status === 'ready' && state.mode === 'full');
+    const quick = !full && 'rows' in state ? [...state.rows, ...direct.rows] : null;
     setQuickRows(quick ?? []);
     void runFull(eligibleRepos, (target, call) => scanRepository(client, target, call), quick);
   };
 
   const items = useMemo<ListedAutomation[]>(() => {
-    const live = check.state.status === 'ready' || check.state.status === 'full' ? check.state.rows : [];
-    return flattenInventory(live, quickRows)
+    // Rows found so far show while your automations load, and stay if loading stops.
+    const live = 'rows' in check.state ? check.state.rows : [];
+    return flattenInventory(live, quickRows, direct.rows)
       .filter(({ automation }) => !deleted.has(automation.id))
       .map(({ automation, repo }) => {
         const known = knownRepos.get(repoKey(repo.full_name));
@@ -67,13 +173,19 @@ export function useAutomationInventory() {
           blocked: eligibility.eligible ? undefined : eligibility.reason,
         };
       });
-  }, [check.state, quickRows, knownRepos, updates, deleted]);
+  }, [check.state, quickRows, direct.rows, knownRepos, updates, deleted]);
   const scanErrors = check.state.status === 'ready' && check.state.mode === 'full' ? check.state.rows.filter((row) => row.error) : [];
 
   return {
     org,
     check,
     items,
+    /** Whether the list has finished loading, so it holds every automation it's going to. */
+    loaded: check.state.status === 'ready',
+    /** While your automations load: when loading started, and how many pages of GitHub's list have arrived. */
+    loading: check.state.status === 'quick' ? { since: check.state.startedAt, pages } : null,
+    /** Checking repositories directly for yours, while GitHub's list of them loads or after it fails. */
+    direct: checkingDirectly && direct.checked > 0 ? { checked: direct.checked, total: eligibleRepos.length, finished: direct.finished } : null,
     scanErrors,
     eligibleCount: eligibleRepos.length,
     reposLoading: repos.status === 'loading',

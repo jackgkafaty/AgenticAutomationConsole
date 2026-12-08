@@ -12,8 +12,7 @@ describe('resolveTarget', () => {
       search: '?per_page=100&page=2&type=all',
     });
     expect(resolveTarget('POST', '/api/github/agents/repos/octo-org/.github/automations')).toMatchObject({ ok: true });
-    expect(resolveTarget('GET', '/api/github/agents/automations?type=shared&per_page=100&page=3')).toMatchObject({ ok: true });
-    expect(resolveTarget('POST', '/api/github/agents/automations')).toMatchObject({ ok: false, status: 405 });
+    expect(resolveTarget('POST', '/api/github/user')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('DELETE', '/api/github/agents/repos/octo-org/app/automations/abc_123')).toMatchObject({ ok: true });
     expect(resolveTarget('POST', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks')).toMatchObject({ ok: true });
     expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/automations/abc_123/tasks?per_page=10')).toMatchObject({

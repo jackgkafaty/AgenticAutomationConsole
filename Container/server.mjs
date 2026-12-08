@@ -1,7 +1,8 @@
 // The production server, used by the container and by `npm run prod`. It serves the app's build from dist/ and mounts
-// the app's own GitHub proxy, GitHub sign-in, Copilot prompt improvement, run log reader, and security policy
-// (server/githubProxy.ts, server/githubSignIn.ts, server/copilotPrompt.ts, server/agentSessions.ts, and
-// server/contentSecurityPolicy.ts, loaded as TypeScript by Node), so it behaves like `vite preview` without Vite. The only npm package it uses at run time is the Copilot SDK, loaded
+// the app's own GitHub proxy, GitHub sign-in, Copilot prompt improvement, run log reader, list of your automations, and
+// security policy (server/githubProxy.ts, server/githubSignIn.ts, server/copilotPrompt.ts, server/agentSessions.ts,
+// server/userAutomations.ts, and server/contentSecurityPolicy.ts, loaded as TypeScript by Node), so it behaves like
+// `vite preview` without Vite. The only npm package it uses at run time is the Copilot SDK, loaded
 // when a prompt is improved. It sits in Container/ next to server/ and dist/ in the repository and in the image alike.
 //
 //   node Container/server.mjs [--host 127.0.0.1] [--port 4173]
@@ -24,6 +25,7 @@ const { API_PREFIX, createGitHubProxy } = await import('../server/githubProxy.ts
 const { COPILOT_PREFIX, createPromptImprover } = await import('../server/copilotPrompt.ts');
 const { AGENT_SESSIONS_PREFIX, createAgentSessions } = await import('../server/agentSessions.ts');
 const { SIGN_IN_PREFIX, createGitHubSignIn } = await import('../server/githubSignIn.ts');
+const { USER_AUTOMATIONS_PREFIX, createUserAutomations } = await import('../server/userAutomations.ts');
 
 const { values: options } = parseArgs({
   options: { host: { type: 'string', default: '127.0.0.1' }, port: { type: 'string', default: '4173' } },
@@ -61,6 +63,7 @@ const proxy = createGitHubProxy();
 const improvePrompt = createPromptImprover();
 const readRunLog = createAgentSessions();
 const signIn = createGitHubSignIn();
+const listUserAutomations = createUserAutomations();
 
 // Like Vite's host check: only localhost names and IP addresses, so a rebinding DNS name can't reach the app.
 function allowedHost(host) {
@@ -144,6 +147,10 @@ async function handle(request, response) {
   }
   if (url === AGENT_SESSIONS_PREFIX || url.startsWith(`${AGENT_SESSIONS_PREFIX}/`)) {
     await readRunLog(request, response);
+    return;
+  }
+  if (url === USER_AUTOMATIONS_PREFIX || url.startsWith(`${USER_AUTOMATIONS_PREFIX}?`) || url.startsWith(`${USER_AUTOMATIONS_PREFIX}/`)) {
+    await listUserAutomations(request, response);
     return;
   }
   if (request.method !== 'GET' && request.method !== 'HEAD') {

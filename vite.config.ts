@@ -5,6 +5,7 @@ import { contentSecurityPolicy, securityHeaders } from './server/contentSecurity
 import { copilotPromptImprover } from './server/copilotPrompt.ts';
 import { githubApiProxy } from './server/githubProxy.ts';
 import { githubSignIn } from './server/githubSignIn.ts';
+import { userAutomations } from './server/userAutomations.ts';
 
 // Both servers bind to loopback only: the API companion relays user tokens to api.github.com.
 export default defineConfig({
@@ -16,6 +17,7 @@ export default defineConfig({
     githubSignIn(),
     copilotPromptImprover(),
     agentSessions(),
+    userAutomations(),
     contentSecurityPolicy(),
   ],
   server: { host: '127.0.0.1', port: 5173, strictPort: true },

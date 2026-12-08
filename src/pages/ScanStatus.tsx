@@ -56,6 +56,15 @@ export function ScanStatus({ inventory }: { inventory: AutomationInventory }) {
           ) : null}
         </span>
       ) : null}
+      {check.status === 'quick' || (check.status === 'error' && inventory.direct && !inventory.direct.finished) ? (
+        <span className={styles.scanItem}>
+          <Spinner size="sm" />
+          Your automations: {inventory.items.length.toLocaleString()} so far
+          {inventory.direct
+            ? ` · ${inventory.direct.checked.toLocaleString()} of ${inventory.direct.total.toLocaleString()} repositories checked`
+            : ''}
+        </span>
+      ) : null}
       {check.status === 'full' ? (
         <span className={styles.scanItem}>
           <Spinner size="sm" />

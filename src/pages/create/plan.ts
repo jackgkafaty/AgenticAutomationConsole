@@ -5,6 +5,7 @@ import type { Automation, AutomationPayload, AutomationType, Repository } from '
 import { COPILOT_CLOUD_AGENT, type CopilotBypassOptions, type CopilotBypassResult, setCopilotBypass } from '../../lib/copilotBypass';
 import { type AutomationDraft, referencedAutomationIds } from '../../lib/draft';
 import { plural } from '../../lib/format';
+import type { InventoryItem } from '../../lib/inventory';
 import type { JobTask, TaskResult } from '../../state/useJobRunner';
 
 export type CreatePlanAction = 'create' | 'exists' | 'blocked';
@@ -58,21 +59,28 @@ function localBlock(repo: Repository, draft: AutomationDraft, sourceRepo: string
 }
 
 /**
- * Quick plan: one paginated request lists every automation the user created across all repositories, instead of
- * one request per repository. Shared automations other people created aren't visible here, so each repository is
- * checked again right before anything is created (see createAutomationTask).
+ * Quick plan: the automations this organization's list already holds (`known`), or else one listing of every
+ * automation the user created across all repositories, instead of one request per repository. Shared automations other
+ * people created aren't in either unless every repository was checked, so each repository is checked again right
+ * before anything is created (see createAutomationTask).
  */
 export async function quickPlanCreate(
   client: GitHubClient,
   targets: readonly Repository[],
   draft: AutomationDraft,
   sourceRepo: string,
-  options: CallOptions = {},
+  options: CallOptions & { known?: readonly InventoryItem[] | null } = {},
 ): Promise<CreatePlanRow[]> {
+  const { known, ...call } = options;
   const name = draft.name.trim();
   const existing = new Map<number, Automation[]>();
-  for (const automation of await listUserAutomations(client, { ...options, type: draft.type })) {
-    const repoId = automation.repository?.id;
+  const found = known
+    ? known.map(({ automation, repo }) => ({ automation, repoId: repo.id }))
+    : (await listUserAutomations(client, { ...call, type: draft.type })).map((automation) => ({
+        automation,
+        repoId: automation.repository?.id,
+      }));
+  for (const { automation, repoId } of found) {
     if (repoId === undefined || !isSameAutomation(automation, name, draft.type)) continue;
     existing.set(repoId, [...(existing.get(repoId) ?? []), automation]);
   }

@@ -223,20 +223,29 @@ export function listOrgRepositories(
 }
 
 /**
- * Every automation the signed-in user created, across all repositories they can read, in one paginated list.
- * Far cheaper than listing each repository, but it excludes shared automations other people created.
+ * Every automation the signed-in user created, across all repositories they can read. The local server reads GitHub's
+ * pages many at once and streams them, since GitHub can take minutes a page for someone with thousands; `onPage` gets
+ * each page as it arrives, in any order. Far cheaper than listing each repository, but it excludes shared automations
+ * other people created.
  */
-export function listUserAutomations(client: GitHubClient, options: CallOptions & { type?: AutomationType } = {}) {
-  return paginate<Automation>(client, '/agents/automations', {
-    ...options,
-    parallel: 4,
-    query: { type: options.type },
-    extract: (data) => {
-      if (Array.isArray(data)) return data as Automation[];
-      if (isRecord(data) && Array.isArray(data.automations)) return data.automations as Automation[];
-      throw new UnexpectedResponseError('your automations');
+export async function listUserAutomations(
+  client: GitHubClient,
+  options: CallOptions & { type?: AutomationType; onPage?: (items: Automation[], progress: PageProgress) => void } = {},
+): Promise<Automation[]> {
+  const pages = new Map<number, Automation[]>();
+  let itemsLoaded = 0;
+  await client.userAutomations(
+    options.type,
+    (page, data) => {
+      if (!Array.isArray(data)) throw new UnexpectedResponseError('your automations');
+      const items = data.filter((automation): automation is Automation => isRecord(automation) && typeof automation.id === 'string');
+      pages.set(page, items);
+      itemsLoaded += items.length;
+      options.onPage?.(items, { page, pagesLoaded: pages.size, itemsLoaded });
     },
-  });
+    options.signal,
+  );
+  return [...pages].sort(([a], [b]) => a - b).flatMap(([, items]) => items);
 }
 
 export function listRepoAutomations(

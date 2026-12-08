@@ -62,7 +62,7 @@ const ROUTES: readonly Route[] = [
   { methods: ['GET'], segments: ['orgs', account] },
   { methods: ['GET'], segments: ['orgs', account, 'repos'], query: [...LIST_QUERY, 'type', 'sort', 'direction'] },
   { methods: ['GET'], segments: ['orgs', account, 'copilot', 'model-policies'] },
-  { methods: ['GET'], segments: ['agents', 'automations'], query: [...LIST_QUERY, 'type'] },
+  // The automations you created are listed by the local server many pages at once (server/userAutomations.ts).
   {
     methods: ['GET', 'POST'],
     segments: ['agents', 'repos', account, repository, 'automations'],
@@ -135,7 +135,10 @@ export function resolveTarget(method: string | undefined, url: string | undefine
   const path = parsed.pathname.slice(API_PREFIX.length);
   const segments = path.split('/').slice(1);
   const route = ROUTES.find((candidate) => matchesRoute(candidate, segments));
-  if (!route) return deny(404, 'This GitHub API route is not available through the app’s local server.');
+  // A page left open across an update can still ask for a route the new version dropped; reloading picks up the new one.
+  if (!route) {
+    return deny(404, 'This GitHub API route is not available through the app’s local server. If the console was just updated, reload the page.');
+  }
 
   const verb = (method ?? '').toUpperCase() as Method;
   if (!route.methods.includes(verb)) return deny(405, `${verb || 'This method'} is not allowed for this route.`);

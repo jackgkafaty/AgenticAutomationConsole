@@ -231,6 +231,7 @@ export function Workspace({
             ) : null}
             {route.page === 'create' ? (
               <CreateFlow
+                known={inventory.loaded ? inventory.items : null}
                 onExit={(created) => {
                   if (created) inventory.refresh();
                   toList();

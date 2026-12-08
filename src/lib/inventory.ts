@@ -77,9 +77,31 @@ export function groupByRepository(automations: readonly Automation[], org: strin
   return [...rows.values()];
 }
 
-/** One paginated request for every automation the user created, narrowed to this organization. */
-export async function quickInventory(client: GitHubClient, org: string, options: CallOptions = {}): Promise<InventoryRow[]> {
-  return groupByRepository(await listUserAutomations(client, options), org);
+/**
+ * Every automation the user created, narrowed to this organization and grouped by repository. GitHub can take minutes
+ * for thousands, so `onRows` gets the groups found so far, and how many pages have arrived, as each page does.
+ */
+export async function quickInventory(
+  client: GitHubClient,
+  org: string,
+  options: CallOptions & { onRows?: (rows: InventoryRow[], pagesLoaded: number) => void } = {},
+): Promise<InventoryRow[]> {
+  const { onRows, ...call } = options;
+  const found: Automation[] = [];
+  const automations = await listUserAutomations(client, {
+    ...call,
+    onPage: (items, progress) => {
+      found.push(...items);
+      onRows?.(groupByRepository(found, org), progress.pagesLoaded);
+    },
+  });
+  return groupByRepository(automations, org);
+}
+
+/** The automations in a repository's list that `userId` created, as a row, or null when there are none. */
+export function createdBy(row: InventoryRow, userId: number): InventoryRow | null {
+  const mine = row.automations.filter((automation) => automation.created_by?.id === userId);
+  return mine.length > 0 ? { repo: row.repo, automations: mine } : null;
 }
 
 /** One repository's list: every shared automation, including other people's, plus the caller's personal ones. */

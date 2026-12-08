@@ -117,7 +117,9 @@ export function OverviewPage({
               {check.status === 'quick' ? (
                 <>
                   <Spinner size="sm" />
-                  Loading your automations
+                  {inventory.items.length > 0
+                    ? `Loading your automations: ${inventory.items.length.toLocaleString()} so far`
+                    : 'Loading your automations'}
                 </>
               ) : check.status === 'full' ? (
                 <>
@@ -127,8 +129,18 @@ export function OverviewPage({
                 </>
               ) : check.status === 'error' ? (
                 <>
-                  <AlertIcon size={16} className={styles.summaryWarning} />
-                  Couldn’t load your automations
+                  {inventory.direct && !inventory.direct.finished ? (
+                    <Spinner size="sm" />
+                  ) : (
+                    <AlertIcon size={16} className={styles.summaryWarning} />
+                  )}
+                  {inventory.direct
+                    ? inventory.direct.finished
+                      ? `${plural(inventory.items.length, 'automation')} you created, from checking each repository`
+                      : `${plural(inventory.items.length, 'automation')} so far · checking repositories`
+                    : inventory.items.length > 0
+                      ? `${plural(inventory.items.length, 'automation')} · stopped loading`
+                      : 'Couldn’t load your automations'}
                 </>
               ) : (
                 <>
