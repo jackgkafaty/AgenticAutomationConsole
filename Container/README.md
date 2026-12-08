@@ -24,7 +24,7 @@ Install [Docker Desktop](https://docs.docker.com/get-started/get-docker/) (Windo
    docker run --rm -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
    ```
 
-3. Open <http://127.0.0.1:4173> and connect with your organization and token, as usual. Stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
+3. Open <http://127.0.0.1:4173>, then choose **Login with GitHub** or **Login with a token**. Stop it with <kbd>Ctrl</kbd>+<kbd>C</kbd>.
 
 The same commands work in Windows PowerShell, macOS Terminal, and Linux shells. No GitHub sign-in is needed to pull: the image is public.
 
@@ -40,13 +40,14 @@ docker rm -f agentic-automation-console   # remove it
 - **Windows:** Docker Desktop must run Linux containers, its default with the WSL 2 backend. If Docker Desktop is set to Windows containers, choose **Switch to Linux containers** from its tray icon.
 - **Platforms:** the image is published for `linux/amd64` (Windows PCs, Intel Macs, most Linux machines) and `linux/arm64` (Apple silicon Macs, Windows on Arm, Arm Linux). Docker picks the right one automatically.
 - **A different port:** change only the first number, for example `-p 127.0.0.1:8080:4173`, then open <http://127.0.0.1:8080>.
+- **Your own OAuth App:** Login with GitHub uses the console's OAuth App. To use one your organization registers instead, with **Enable Device Flow** checked, add `-e AAC_GITHUB_CLIENT_ID=<its client ID>` to `docker run`. It needs no client secret.
 - **Updating:** pull the image again, then start it again. A background container has to be removed and started anew to use the new image.
 
 ### Why `127.0.0.1`
 
 The app's local server relays your token to `api.github.com`. Publishing the port on `127.0.0.1` keeps it reachable only from your own computer, the same as running the app without a container. Open it as `127.0.0.1` or `localhost`: the app's proxy refuses requests addressed to any other host name.
 
-The container keeps nothing. Your token stays in the browser tab's memory, and the container runs as an unprivileged user.
+The container keeps nothing. Your token, including one from Login with GitHub, stays in the browser tab's memory, and the container runs as an unprivileged user.
 
 ## Build it yourself
 

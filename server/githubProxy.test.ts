@@ -27,6 +27,8 @@ describe('resolveTarget', () => {
     expect(resolveTarget('GET', task)).toMatchObject({ ok: true });
     expect(resolveTarget('PATCH', task)).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/app/tasks/latest')).toMatchObject({ ok: false, status: 404 });
+    expect(resolveTarget('GET', '/api/github/user/orgs?per_page=100&page=2')).toMatchObject({ ok: true });
+    expect(resolveTarget('GET', '/api/github/user/repos')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('DELETE', '/api/github/repos/octo-org/app')).toMatchObject({ ok: false, status: 404 });
     expect(resolveTarget('PUT', '/api/github/agents/repos/octo-org/app/automations')).toMatchObject({ ok: false, status: 405 });
     expect(resolveTarget('GET', '/api/github/repos/octo-org/app/branches?protected=true&per_page=1')).toMatchObject({ ok: true });

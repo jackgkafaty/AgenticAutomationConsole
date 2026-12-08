@@ -15,6 +15,14 @@ export interface GitHubOrg {
   html_url: string;
 }
 
+/** An organization the signed-in user belongs to, as GitHub lists them. */
+export interface OrganizationSummary {
+  login: string;
+  id: number;
+  avatar_url: string;
+  description?: string | null;
+}
+
 export interface RepoPermissions {
   admin?: boolean;
   maintain?: boolean;

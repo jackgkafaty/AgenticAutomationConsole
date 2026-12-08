@@ -62,12 +62,14 @@ export function Workspace({
   onToggleTheme,
   busy,
   start,
+  onSwitchOrganization,
   onSignOut,
 }: {
   theme: Theme;
   onToggleTheme: () => void;
   busy: boolean;
   start: Destination;
+  onSwitchOrganization: () => void;
   onSignOut: () => void;
 }) {
   const { session, repos, reloadRepos } = useSession();
@@ -141,6 +143,7 @@ export function Workspace({
         session={session}
         busy={busy}
         onHome={() => go({ page: 'overview' })}
+        onSwitchOrganization={onSwitchOrganization}
         onSignOut={onSignOut}
         nav={
           <div className={styles.tabRow}>

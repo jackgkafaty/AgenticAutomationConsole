@@ -49,6 +49,9 @@ export function describeError(error: unknown, context: ErrorContext = 'general')
   if (error.status === 401) return 'GitHub rejected the token. It may be invalid, expired, or revoked.';
   if (error.ssoUrl) return 'Authorize this token for SAML single sign-on in this organization, then try again.';
   if (error.isRateLimited) return rateLimitMessage(error);
+  if (error.status === 403 && /OAuth App access restrictions/i.test(error.message)) {
+    return 'This organization hasn’t approved the console’s GitHub sign-in. An organization owner can approve Agentic Automation Console under Third-party access in the organization’s settings, or you can sign in with a token.';
+  }
   if (error.status === 403 && error.acceptedPermissions) {
     return `The token is missing permissions: ${formatPermissions(error.acceptedPermissions)}.`;
   }

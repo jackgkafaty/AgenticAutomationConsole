@@ -1,4 +1,4 @@
-import { DownloadIcon, MoonIcon, SignOutIcon, SunIcon } from '@primer/octicons-react';
+import { ArrowSwitchIcon, DownloadIcon, MoonIcon, SignOutIcon, SunIcon } from '@primer/octicons-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { avatarUrl, cx } from '../lib/format';
@@ -18,8 +18,18 @@ export function BrandMark({ large = false, className }: { large?: boolean; class
   );
 }
 
-/** The signed-in user's avatar, opening who is signed in, with which token, and Sign out. */
-function UserMenu({ session, busy, onSignOut }: { session: Session; busy: boolean; onSignOut: () => void }) {
+/** The signed-in user's avatar, opening who is signed in and how, Switch organization, and Sign out. */
+function UserMenu({
+  session,
+  busy,
+  onSwitchOrganization,
+  onSignOut,
+}: {
+  session: Session;
+  busy: boolean;
+  onSwitchOrganization?: () => void;
+  onSignOut: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
@@ -66,9 +76,25 @@ function UserMenu({ session, busy, onSignOut }: { session: Session; busy: boolea
             </div>
           </div>
           <p className={styles.userMeta}>
-            {TOKEN_KIND_LABELS[session.tokenKind]}, kept in this tab’s memory only.
+            {session.via === 'github' ? 'Signed in with GitHub' : TOKEN_KIND_LABELS[session.tokenKind]}, kept in this tab’s memory
+            only.
           </p>
           <div className={styles.userDivider} role="presentation" />
+          {onSwitchOrganization ? (
+            <button
+              type="button"
+              className={styles.userAction}
+              disabled={busy}
+              title={busy ? 'Finish or stop the current run first' : undefined}
+              onClick={() => {
+                setOpen(false);
+                onSwitchOrganization();
+              }}
+            >
+              <ArrowSwitchIcon size={16} />
+              Switch organization
+            </button>
+          ) : null}
           <button
             type="button"
             className={styles.userAction}
@@ -95,6 +121,7 @@ export function AppHeader({
   session = null,
   busy = false,
   onHome,
+  onSwitchOrganization,
   onSignOut,
   nav,
 }: {
@@ -103,6 +130,7 @@ export function AppHeader({
   session?: Session | null;
   busy?: boolean;
   onHome?: () => void;
+  onSwitchOrganization?: () => void;
   onSignOut?: () => void;
   /** The tab bar shown under the header row. */
   nav?: ReactNode;
@@ -146,7 +174,9 @@ export function AppHeader({
             icon={theme === 'dark' ? <SunIcon size={16} /> : <MoonIcon size={16} />}
             onClick={onToggleTheme}
           />
-          {session && onSignOut ? <UserMenu session={session} busy={busy} onSignOut={onSignOut} /> : null}
+          {session && onSignOut ? (
+            <UserMenu session={session} busy={busy} onSwitchOrganization={onSwitchOrganization} onSignOut={onSignOut} />
+          ) : null}
         </div>
       </div>
       {nav}

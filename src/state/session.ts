@@ -21,13 +21,19 @@ export const TOKEN_KIND_LABELS: Record<TokenKind, string> = {
   unknown: 'Token',
 };
 
-export interface Session {
+/** Who is signed in and how, before an organization is chosen. */
+export interface Account {
   client: GitHubClient;
   user: GitHubUser;
-  org: GitHubOrg;
   tokenKind: TokenKind;
   /** OAuth scopes reported by GitHub, or `null` for tokens without scopes (fine-grained). */
   oauthScopes: string[] | null;
+  /** Signed in with GitHub, or with a pasted token. */
+  via: 'github' | 'token';
+}
+
+export interface Session extends Account {
+  org: GitHubOrg;
 }
 
 export interface RepoState {

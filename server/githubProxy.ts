@@ -83,6 +83,8 @@ const ROUTES: readonly Route[] = [
   // One run, with the session its live log comes from.
   { methods: ['GET'], segments: ['agents', 'repos', account, repository, 'tasks', taskId] },
   { methods: ['GET'], segments: ['repos', account, repository, 'branches'], query: [...LIST_QUERY, 'protected'] },
+  // The organizations to choose from after signing in with GitHub.
+  { methods: ['GET'], segments: ['user', 'orgs'], query: LIST_QUERY },
   { methods: ['GET'], segments: ['repos', account, repository, 'rulesets'], query: [...LIST_QUERY, 'includes_parents', 'targets'] },
   { methods: ['GET', 'PUT'], segments: ['repos', account, repository, 'rulesets', rulesetId] },
   { methods: ['GET', 'PUT'], segments: ['orgs', account, 'rulesets', rulesetId] },

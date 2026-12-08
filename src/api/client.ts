@@ -203,9 +203,25 @@ export const MAX_REQUESTS_PER_SECOND = POINTS_PER_SECOND;
  */
 export const BACKGROUND_CONNECTIONS = 4;
 
+/** Renews this sign-in's token shortly before it expires, for an OAuth App that issues expiring tokens. */
+export interface TokenRenewal {
+  refreshToken: string;
+  /** When the current token stops working, in epoch milliseconds. */
+  expiresAt: number;
+  renew: (refreshToken: string) => Promise<{ token: string; refreshToken?: string; expiresIn?: number }>;
+}
+
+/** How long before a token expires the next request renews it. */
+const RENEW_BEFORE_MS = 5 * 60_000;
+/** After a renewal fails for a reason that can pass, such as a dropped connection, how long until the next try. */
+const RENEWAL_RETRY_MS = 30_000;
+
 /** Calls GitHub through the local companion. The token lives only in this object's private field. */
 export class GitHubClient {
-  readonly #token: string;
+  #token: string;
+  #renewal: TokenRenewal | null = null;
+  #renewing: Promise<void> | null = null;
+  #renewAfter = 0;
   /** When the point budget is used up to, in epoch milliseconds (the generic cell rate algorithm). */
   #budgetUsedUntil = 0;
   /** Set when GitHub reports a rate limit, so every request waits, not only the one that hit it. */
@@ -267,6 +283,42 @@ export class GitHubClient {
     else this.#backgroundInFlight -= 1;
   }
 
+  /**
+   * Keeps an expiring token fresh: the first request within five minutes of expiry renews it, once for every request
+   * waiting on it, and all later requests use the new token. Renewing replaces the old token and refresh token, so
+   * nothing else may hold them. Requests never fail because of renewal: they go out with the current token, and once
+   * GitHub rejects that, the usual handling of a rejected token applies, such as stopping a bulk run.
+   */
+  renewWith(renewal: TokenRenewal): void {
+    this.#renewal = renewal;
+  }
+
+  async #freshToken(): Promise<void> {
+    const renewal = this.#renewal;
+    const now = Date.now();
+    if (!renewal || now < renewal.expiresAt - RENEW_BEFORE_MS || now < this.#renewAfter) return;
+    this.#renewing ??= (async () => {
+      try {
+        const next = await renewal.renew(renewal.refreshToken);
+        this.#token = next.token;
+        this.#renewal =
+          next.refreshToken && next.expiresIn
+            ? { ...renewal, refreshToken: next.refreshToken, expiresAt: Date.now() + next.expiresIn * 1000 }
+            : null;
+      } catch (error) {
+        if (error instanceof GitHubApiError && error.status >= 400 && error.status < 500 && !error.isRateLimited) {
+          // GitHub refused the refresh token, and always will, so renewal stops.
+          this.#renewal = null;
+        } else {
+          this.#renewAfter = Date.now() + RENEWAL_RETRY_MS;
+        }
+      } finally {
+        this.#renewing = null;
+      }
+    })();
+    await this.#renewing;
+  }
+
   #pauseAfterRateLimit(error: GitHubApiError) {
     this.#pausedUntil = Math.max(this.#pausedUntil, Date.now() + rateLimitDelay(error, 0));
     // Pick up again at the steady pace rather than with a fresh burst.
@@ -299,6 +351,7 @@ export class GitHubClient {
   }
 
   async #local<T>(url: string, method: 'GET' | 'POST', body: unknown, signal?: AbortSignal): Promise<T> {
+    await this.#freshToken();
     let response: Response;
     let text: string;
     try {
@@ -338,6 +391,7 @@ export class GitHubClient {
 
   async #send<T>(method: HttpMethod, path: string, options: RequestOptions): Promise<ApiResponse<T>> {
     if (!options.reserved) await this.#throttle(options.readOnly ? 'GET' : method, options.waitSignal ?? options.signal);
+    await this.#freshToken();
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github+json',
       Authorization: `Bearer ${this.#token}`,

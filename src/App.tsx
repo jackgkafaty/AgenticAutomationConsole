@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { AppHeader } from './pages/AppHeader';
-import { ConnectPage } from './pages/ConnectPage';
+import { ConnectPage } from './pages/connect/ConnectPage';
 import { DisclaimerFooter } from './pages/DisclaimerFooter';
 import styles from './pages/shell.module.scss';
 import { type Destination, Workspace } from './pages/Workspace';
-import type { Session } from './state/session';
+import type { Account, Session } from './state/session';
 import { SessionProvider } from './state/SessionProvider';
 import { useTheme } from './state/theme';
 
@@ -19,6 +19,8 @@ function launchDestination(): Destination | null {
 export default function App() {
   const { theme, toggle } = useTheme();
   const [session, setSession] = useState<Session | null>(null);
+  // Signed in but not yet in an organization: right after signing in with GitHub, or when switching organizations.
+  const [account, setAccount] = useState<Account | null>(null);
   const [launch, setLaunch] = useState<Destination | null>(launchDestination);
   const [busy, setBusy] = useState(false);
   // Closing the notice lasts until the next sign-in or sign-out; it always comes back after either.
@@ -33,14 +35,25 @@ export default function App() {
   }, [busy]);
 
   const connect = (next: Session) => {
+    setAccount(null);
     setSession(next);
     setNoticeOpen(true);
   };
 
   const signOut = () => {
     setSession(null);
+    setAccount(null);
     setLaunch(null);
     setNoticeOpen(true);
+  };
+
+  // The same sign-in, another organization: back to choosing one, without signing in again.
+  const switchOrganization = () => {
+    if (!session) return;
+    const { client, user, tokenKind, oauthScopes, via } = session;
+    setAccount({ client, user, tokenKind, oauthScopes, via });
+    setSession(null);
+    setLaunch(null);
   };
 
   return (
@@ -50,13 +63,20 @@ export default function App() {
       </a>
       {session ? (
         <SessionProvider key={`${session.user.login}@${session.org.login}`} session={session} setBusy={setBusy}>
-          <Workspace theme={theme} onToggleTheme={toggle} busy={busy} start={launch ?? 'overview'} onSignOut={signOut} />
+          <Workspace
+            theme={theme}
+            onToggleTheme={toggle}
+            busy={busy}
+            start={launch ?? 'overview'}
+            onSwitchOrganization={switchOrganization}
+            onSignOut={signOut}
+          />
         </SessionProvider>
       ) : (
         <>
           <AppHeader theme={theme} onToggleTheme={toggle} />
           <main id="main" className={styles.connectMain} tabIndex={-1}>
-            <ConnectPage onConnected={connect} />
+            <ConnectPage account={account} onAccount={setAccount} onConnected={connect} />
           </main>
         </>
       )}

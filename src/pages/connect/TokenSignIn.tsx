@@ -1,17 +1,17 @@
 import { ArrowRightIcon, EyeClosedIcon, EyeIcon, LinkExternalIcon, LockIcon, OrganizationIcon } from '@primer/octicons-react';
 import { type FormEvent, useState } from 'react';
-import { GitHubApiError, GitHubClient } from '../api/client';
-import { describeError } from '../api/errors';
-import { getAuthenticatedUser, getOrganization } from '../api/github';
-import { Button } from '../components/ui/Button';
-import { Callout } from '../components/ui/Feedback';
-import { Field, TextInput } from '../components/ui/Form';
-import { Disclosure } from '../components/ui/Layout';
-import { cx } from '../lib/format';
-import { parseOrgInput } from '../lib/org';
-import { type Session, tokenKind } from '../state/session';
-import { BrandMark } from './AppHeader';
-import styles from './shell.module.scss';
+import { GitHubApiError, GitHubClient } from '../../api/client';
+import { describeError } from '../../api/errors';
+import { getAuthenticatedUser, getOrganization } from '../../api/github';
+import { Button } from '../../components/ui/Button';
+import { Callout } from '../../components/ui/Feedback';
+import { Field, TextInput } from '../../components/ui/Form';
+import { Disclosure } from '../../components/ui/Layout';
+import { cx } from '../../lib/format';
+import { parseOrgInput } from '../../lib/org';
+import { type Session, tokenKind } from '../../state/session';
+import styles from './Connect.module.scss';
+import { Handshake } from './Handshake';
 
 function tokenHint(token: string): string {
   const kind = tokenKind(token.trim());
@@ -21,8 +21,8 @@ function tokenHint(token: string): string {
   return 'Paste a fine-grained or classic personal access token.';
 }
 
-/** Two steps: the organization, then a token. Both are verified with GitHub before the app opens. */
-export function ConnectPage({ onConnected }: { onConnected: (session: Session) => void }) {
+/** Signing in with a token: the organization, then a token for it. Both are checked with GitHub before the console opens. */
+export function TokenSignIn({ onConnected, onBack }: { onConnected: (session: Session) => void; onBack: () => void }) {
   const [step, setStep] = useState<'org' | 'token'>('org');
   const [orgInput, setOrgInput] = useState('');
   const [org, setOrg] = useState('');
@@ -66,7 +66,7 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
       const { user, oauthScopes } = await getAuthenticatedUser(client, { rateLimitRetries: 0 });
       const organization = await getOrganization(client, org, { rateLimitRetries: 0 });
       setToken('');
-      onConnected({ client, user, org: organization, tokenKind: tokenKind(value), oauthScopes });
+      onConnected({ client, user, org: organization, tokenKind: tokenKind(value), oauthScopes, via: 'token' });
     } catch (error) {
       setFailure({
         message: describeError(error, 'organization'),
@@ -77,32 +77,29 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
   };
 
   return (
-    <div className={styles.connect}>
-      <div className={styles.connectIntro}>
-        <BrandMark large />
-        <h1>Connect to an organization</h1>
-        <p>View, create, edit, run, and delete Copilot agent automations across its repositories.</p>
-      </div>
+    <div className={styles.page}>
+      <header className={styles.header}>
+        <Handshake />
+        <h1 className={styles.title}>Login with a token</h1>
+        <p className={styles.lede}>Enter the organization, then a personal access token for it.</p>
+      </header>
 
-      <section className={styles.connectPanel} aria-label="Connect to GitHub">
-        <ol className={styles.connectSteps} aria-label="Connection steps">
+      <section className={styles.panel} aria-label="Login with a token">
+        <ol className={styles.steps} aria-label="Sign-in steps">
           <li
-            className={cx(styles.connectStep, step === 'org' ? styles.connectStepActive : styles.connectStepDone)}
+            className={cx(styles.step, step === 'org' ? styles.stepActive : styles.stepDone)}
             aria-current={step === 'org' ? 'step' : undefined}
           >
             Organization
           </li>
-          <li
-            className={cx(styles.connectStep, step === 'token' && styles.connectStepActive)}
-            aria-current={step === 'token' ? 'step' : undefined}
-          >
+          <li className={cx(styles.step, step === 'token' && styles.stepActive)} aria-current={step === 'token' ? 'step' : undefined}>
             Token
           </li>
         </ol>
 
         {step === 'org' ? (
-          <form className={styles.connectForm} onSubmit={submitOrg} noValidate>
-            <div className={styles.connectHeading}>
+          <form className={styles.form} onSubmit={submitOrg} noValidate>
+            <div className={styles.formHeading}>
               <h2>Which organization?</h2>
               <p>Enter its name or paste its GitHub URL.</p>
             </div>
@@ -127,8 +124,8 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
             </div>
           </form>
         ) : (
-          <form className={styles.connectForm} onSubmit={(event) => void submitToken(event)} noValidate>
-            <div className={styles.connectHeading}>
+          <form className={styles.form} onSubmit={(event) => void submitToken(event)} noValidate>
+            <div className={styles.formHeading}>
               <h2>Add a token</h2>
               <p>
                 For{' '}
@@ -224,9 +221,12 @@ export function ConnectPage({ onConnected }: { onConnected: (session: Session) =
 
       <p className={styles.privacy}>
         <LockIcon size={16} aria-hidden="true" />
-        Your token stays in this tab’s memory and is never saved. The app’s local server forwards it only to
-        api.github.com. Refreshing the page signs you out.
+        Your token stays in this tab’s memory and is never saved.
       </p>
+
+      <button type="button" className={styles.textButton} disabled={verifying} onClick={onBack}>
+        Other ways to sign in
+      </button>
     </div>
   );
 }

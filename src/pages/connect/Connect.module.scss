@@ -1,0 +1,504 @@
+@use '../../styles/mixins' as *;
+
+// Sign-in in the manner of GitHub's own: one narrow column in the middle of the page, the console and GitHub side by
+// side joined by a dotted line, a light heading, and full-width buttons, the GitHub one in GitHub's inverted black
+// (white in the dark theme) with its mark. The one motion: the dots travel toward GitHub while sign-in waits.
+
+.page {
+  display: grid;
+  justify-items: center;
+  gap: $space-6;
+  width: 100%;
+  max-width: 22.5rem;
+  margin: auto;
+}
+
+.header {
+  display: grid;
+  justify-items: center;
+  gap: $space-4;
+  text-align: center;
+}
+
+.title {
+  font-size: $text-2xl;
+  font-weight: 300;
+  line-height: 1.25;
+  letter-spacing: -0.5px;
+  text-wrap: balance;
+}
+
+.lede {
+  max-width: 20rem;
+  color: var(--cp-text-muted);
+  text-wrap: balance;
+}
+
+// The console and GitHub, joined
+.handshake {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+}
+
+.tile {
+  display: grid;
+  place-items: center;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  color: var(--cp-text);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-large);
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+}
+
+.dots {
+  display: flex;
+  gap: 0.375rem;
+
+  > span {
+    width: 0.25rem;
+    height: 0.25rem;
+    background: var(--cp-border-strong);
+    border-radius: 50%;
+  }
+}
+
+.linking .dots > span {
+  animation: dot-travel 1.5s $ease-out infinite;
+
+  @for $i from 2 through 5 {
+    &:nth-child(#{$i}) {
+      animation-delay: ($i - 1) * 0.12s;
+    }
+  }
+
+  @include reduced-motion {
+    animation: none;
+  }
+}
+
+.linked .dots > span {
+  background: var(--cp-success-emphasis);
+}
+
+@keyframes dot-travel {
+  0%,
+  50%,
+  100% {
+    opacity: 0.4;
+    transform: none;
+  }
+
+  20% {
+    opacity: 1;
+    transform: scale(1.6);
+    background: var(--cp-text);
+  }
+}
+
+// Choices
+.actions {
+  display: grid;
+  gap: $space-3;
+  width: 100%;
+}
+
+.actions .wide {
+  width: 100%;
+  height: 2.75rem;
+  font-size: $text-base;
+}
+
+.actions .github {
+  color: var(--cp-bg);
+  background: var(--cp-text);
+  border-color: var(--cp-text);
+
+  svg {
+    color: currentColor;
+  }
+
+  &:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--cp-text) 85%, var(--cp-bg));
+  }
+
+  &:active:not(:disabled) {
+    background: color-mix(in srgb, var(--cp-text) 75%, var(--cp-bg));
+  }
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+
+  &::before,
+  &::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--cp-border);
+  }
+}
+
+// What to set up before Login with GitHub works
+.setupSteps {
+  display: grid;
+  gap: $space-3;
+  width: 100%;
+  margin: 0;
+  padding: $space-4 $space-4 $space-4 $space-8;
+  color: var(--cp-text-muted);
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-large);
+
+  strong {
+    font-weight: 600;
+    color: var(--cp-text);
+  }
+}
+
+.privacy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: $space-2;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  text-align: center;
+
+  svg {
+    flex: none;
+  }
+}
+
+.textButton {
+  padding: 0;
+  font: inherit;
+  color: var(--cp-link);
+  background: none;
+  border: 0;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:disabled {
+    color: var(--cp-text-muted);
+    cursor: not-allowed;
+    text-decoration: none;
+  }
+}
+
+// The code to enter on GitHub
+.codeCard {
+  display: grid;
+  justify-items: center;
+  gap: $space-4;
+  width: 100%;
+  padding: $space-5 $space-4;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-large);
+}
+
+.code {
+  display: flex;
+  align-items: center;
+  gap: 0.3125rem;
+}
+
+.codeChar {
+  display: grid;
+  place-items: center;
+  width: 2.125rem;
+  height: 2.75rem;
+  font-family: var(--cp-mono);
+  font-size: 1.375rem;
+  font-weight: 600;
+  color: var(--cp-text);
+  background: var(--cp-bg);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius);
+}
+
+.codeDash {
+  width: 0.625rem;
+  height: 2px;
+  margin: 0 0.125rem;
+  background: var(--cp-border-strong);
+}
+
+.codePlaceholder {
+  width: 18rem;
+  max-width: 100%;
+}
+
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: $space-1 $space-2;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  text-align: center;
+}
+
+.waiting {
+  display: inline-flex;
+  font-weight: 600;
+  color: var(--cp-text);
+}
+
+.expiry {
+  font-variant-numeric: tabular-nums;
+}
+
+// Organizations to choose from
+.who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: $space-1 $space-2;
+  color: var(--cp-text-muted);
+
+  strong {
+    font-weight: 600;
+    color: var(--cp-text);
+  }
+}
+
+.orgCard {
+  width: 100%;
+  overflow: hidden;
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-large);
+}
+
+.orgFilter {
+  padding: $space-3 $space-3 0;
+}
+
+.orgList {
+  display: grid;
+  max-height: 22rem;
+  margin: 0;
+  padding: $space-2;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.orgRow {
+  display: flex;
+  align-items: center;
+  gap: $space-3;
+  width: 100%;
+  padding: $space-2;
+  text-align: left;
+  color: var(--cp-text);
+  background: none;
+  border: 0;
+  border-radius: var(--cp-radius);
+  cursor: pointer;
+
+  img {
+    flex: none;
+    border-radius: var(--cp-radius);
+  }
+
+  > svg {
+    flex: none;
+    color: var(--cp-text-muted);
+  }
+
+  &:hover:not(:disabled) {
+    background: var(--cp-hover);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.orgText {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+
+.orgLogin,
+.orgDescription {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.orgLogin {
+  font-weight: 600;
+}
+
+.orgDescription {
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+}
+
+.orgEmpty {
+  padding: $space-4 $space-3;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  text-align: center;
+}
+
+.orgLoading {
+  display: grid;
+  gap: $space-3;
+  padding: $space-4 $space-3;
+}
+
+.manual {
+  display: grid;
+  gap: $space-2;
+  padding: $space-3;
+  background: var(--cp-surface-soft);
+  border-top: 1px solid var(--cp-border);
+}
+
+.manualLabel {
+  font-size: $text-sm;
+  font-weight: 600;
+}
+
+.manualRow {
+  display: flex;
+  gap: $space-2;
+
+  > :first-child {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.manualError {
+  font-size: $text-sm;
+  color: var(--cp-danger-text);
+}
+
+// Signing in with an organization name and a token
+.panel {
+  display: grid;
+  gap: $space-4;
+  width: 100%;
+  padding: $space-4;
+  background: var(--cp-surface-soft);
+  border: 1px solid var(--cp-border);
+  border-radius: var(--cp-radius-large);
+}
+
+.steps {
+  display: flex;
+  gap: $space-2;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  flex: 1;
+  display: grid;
+  gap: $space-1;
+  font-size: $text-xs;
+  font-weight: 500;
+  color: var(--cp-text-muted);
+
+  &::before {
+    content: '';
+    height: 0.25rem;
+    background: var(--cp-control-track);
+    border-radius: var(--cp-radius);
+  }
+}
+
+.stepActive {
+  color: var(--cp-text);
+
+  &::before {
+    background: var(--cp-accent);
+  }
+}
+
+.stepDone::before {
+  background: var(--cp-success-emphasis);
+}
+
+.form {
+  display: grid;
+  gap: $space-4;
+}
+
+.formHeading {
+  display: grid;
+  gap: $space-1;
+
+  h2 {
+    font-size: $text-md;
+  }
+
+  p {
+    color: var(--cp-text-muted);
+  }
+}
+
+.orgPill {
+  display: inline-flex;
+  align-items: center;
+  gap: $space-1;
+  font-weight: 600;
+  color: var(--cp-text);
+}
+
+.tokenRow {
+  display: flex;
+  gap: $space-2;
+}
+
+.formActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: $space-2;
+}
+
+.requirements {
+  display: grid;
+  gap: $space-2;
+  margin: 0;
+  padding-left: $space-5;
+  color: var(--cp-text-muted);
+
+  strong {
+    color: var(--cp-text);
+  }
+}

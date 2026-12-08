@@ -4,6 +4,7 @@
 
 A local web app for viewing, creating, editing, running, and deleting GitHub Copilot agent automations across the repositories in an organization. It follows GitHub's own interface (Primer) in light and dark themes, and it's built with React, TypeScript, Vite, and Sass.
 
+- **Login:** **Login with GitHub** shows a code to enter at github.com/login/device, as GitHub CLI does; once you authorize the console, choose one of your organizations. **Login with a token** takes an organization name and a personal access token instead. Either way the token stays in the tab's memory only, and **Switch organization** in the account menu changes organization without logging in again.
 - **Overview:** The landing page introduces the app and shows what the token can see: repositories (with loading progress), how many are eligible, and your automations.
 - **View automations:** One list of the organization's agent automations from GitHub's automation API: your own in one request, plus shared ones from others when you check every repository. From any row, edit the automation (only changed fields are sent), run it with optional context, or delete it. Select rows to run or delete many at once after a review grouped by name; deleting needs the organization name typed in.
 - **Follow a run:** **View run** on a row, or on a run you just started, opens the run as it happens: its state, model, AI credits used, and branch, then a timeline of what Copilot did, step by step, with each command, file, and edit and its output. While the run is going the page follows the newest step, and an automation with a run going shows **Running** in the list. A run's activity comes from the Copilot API and needs a token it accepts, such as the one `gh auth token` prints; with other tokens the page still shows the run's state and links to it on GitHub.
@@ -14,7 +15,7 @@ A local web app for viewing, creating, editing, running, and deleting GitHub Cop
 
 The tab bar shows repository loading, branch protection, and repository-check progress from every page, and the sidebar collapses to an icon rail. An educational-content notice stays at the bottom of every page until you close it, and comes back each time you sign in.
 
-All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview. Prompt improvement and a run's activity use Copilot instead, through the app's local server.
+All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview. Prompt improvement and a run's activity use Copilot instead, through the app's local server, and Login with GitHub uses GitHub's device flow for the console's OAuth App.
 
 ## Documentation
 
@@ -35,7 +36,7 @@ docker pull ghcr.io/jackgkafaty/agentic-automation-console:latest
 docker run --rm -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
 ```
 
-Open <http://127.0.0.1:4173>, enter the organization name or URL, then a token. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it. On Windows, Docker Desktop must run Linux containers, its default. [Container/README.md](Container/README.md) covers running it in the background, using another port, updating, building the image yourself, and how it's published.
+Open <http://127.0.0.1:4173>, then choose **Login with GitHub** or **Login with a token**. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it. On Windows, Docker Desktop must run Linux containers, its default. [Container/README.md](Container/README.md) covers running it in the background, using another port, updating, building the image yourself, and how it's published.
 
 ## Run it locally
 
@@ -46,7 +47,7 @@ npm install
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>, enter the organization name or URL, then a token.
+Open <http://127.0.0.1:5173>, then choose **Login with GitHub** or **Login with a token**.
 
 | Command | What it does |
 | --- | --- |

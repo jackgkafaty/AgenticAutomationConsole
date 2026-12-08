@@ -548,154 +548,16 @@
   }
 }
 
-// Connect: GitHub's sign-in grammar, a narrow centered column with the form in a Box.
+// Signing in: the column sits in the middle of the window, between the header and the notice.
 .connectMain {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   width: 100%;
-  padding: $space-10 $space-4 $space-12;
+  padding: $space-8 $space-4 $space-10;
 
   &:focus {
     outline: none;
-  }
-}
-
-.connect {
-  display: grid;
-  justify-items: center;
-  gap: $space-4;
-  width: 100%;
-  max-width: 27rem;
-  margin: 0 auto;
-}
-
-.connectIntro {
-  display: grid;
-  justify-items: center;
-  gap: $space-3;
-  margin-bottom: $space-2;
-  text-align: center;
-
-  h1 {
-    font-size: $text-2xl;
-    font-weight: 300;
-    letter-spacing: -0.5px;
-  }
-
-  p {
-    color: var(--cp-text-muted);
-  }
-}
-
-.connectPanel {
-  display: grid;
-  gap: $space-4;
-  width: 100%;
-  padding: $space-4;
-  background: var(--cp-surface-soft);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius);
-}
-
-.connectSteps {
-  display: flex;
-  gap: $space-2;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.connectStep {
-  flex: 1;
-  display: grid;
-  gap: $space-1;
-  font-size: $text-xs;
-  font-weight: 500;
-  color: var(--cp-text-muted);
-
-  &::before {
-    content: '';
-    height: 0.25rem;
-    background: var(--cp-control-track);
-    border-radius: var(--cp-radius);
-  }
-}
-
-.connectStepActive {
-  color: var(--cp-text);
-
-  &::before {
-    background: var(--cp-accent);
-  }
-}
-
-.connectStepDone::before {
-  background: var(--cp-success-emphasis);
-}
-
-.connectForm {
-  display: grid;
-  gap: $space-4;
-}
-
-.connectHeading {
-  display: grid;
-  gap: $space-1;
-
-  h2 {
-    font-size: $text-md;
-  }
-
-  p {
-    color: var(--cp-text-muted);
-  }
-}
-
-.orgPill {
-  display: inline-flex;
-  align-items: center;
-  gap: $space-1;
-  font-weight: 600;
-  color: var(--cp-text);
-}
-
-.tokenRow {
-  display: flex;
-  gap: $space-2;
-}
-
-.formActions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: $space-2;
-}
-
-.requirements {
-  display: grid;
-  gap: $space-2;
-  margin: 0;
-  padding-left: $space-5;
-  color: var(--cp-text-muted);
-
-  strong {
-    color: var(--cp-text);
-  }
-}
-
-.privacy {
-  display: flex;
-  align-items: flex-start;
-  gap: $space-2;
-  width: 100%;
-  padding: $space-4;
-  font-size: $text-sm;
-  color: var(--cp-text-muted);
-  border: 1px solid var(--cp-border);
-  border-radius: var(--cp-radius);
-
-  svg {
-    flex: none;
-    margin-top: 0.125rem;
   }
 }
 

@@ -15,6 +15,7 @@ import type {
   GitHubOrg,
   GitHubUser,
   ModelPolicies,
+  OrganizationSummary,
   Repository,
   Ruleset,
   RulesetSummary,
@@ -189,6 +190,19 @@ export async function getOrganization(client: GitHubClient, org: string, options
     throw new UnexpectedResponseError('the organization');
   }
   return response.data as unknown as GitHubOrg;
+}
+
+/** The organizations the signed-in user belongs to, to choose one after signing in. */
+export function listUserOrganizations(client: GitHubClient, options: CallOptions = {}) {
+  return paginate<OrganizationSummary>(client, '/user/orgs', {
+    ...options,
+    extract: (data) => {
+      if (!Array.isArray(data)) throw new UnexpectedResponseError('your organizations');
+      return data.filter(
+        (org): org is OrganizationSummary => isRecord(org) && typeof org.login === 'string' && typeof org.avatar_url === 'string',
+      );
+    },
+  });
 }
 
 export function listOrgRepositories(
