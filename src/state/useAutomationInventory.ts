@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BACKGROUND_CONNECTIONS, sleep } from '../api/client';
+import { BACKGROUND_CONNECTIONS, isAbortError, sleep } from '../api/client';
+import { describeError } from '../api/errors';
 import type { Automation, Repository } from '../api/types';
 import { repoEligibility } from '../lib/eligibility';
 import {
@@ -45,6 +46,8 @@ interface DirectCheck {
   /** Repositories that couldn't be checked, even on a second try, such as `octo/repo: why` for the first of them. */
   failed: number;
   firstFailure: string | null;
+  /** Why checking stopped before every repository was checked, such as GitHub rejecting the token. */
+  stoppedBy: string | null;
 }
 
 const NO_DIRECT_CHECK: DirectCheck = {
@@ -56,6 +59,7 @@ const NO_DIRECT_CHECK: DirectCheck = {
   perSecond: 0,
   failed: 0,
   firstFailure: null,
+  stoppedBy: null,
 };
 
 /**
@@ -125,6 +129,7 @@ export function useAutomationInventory(search = '') {
     let checked = 0;
     let failed = 0;
     let firstFailure: string | null = null;
+    let stoppedBy: string | null = null;
     const order = new SearchFirstOrder<Repository>();
     let working = DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS;
     let startedAt = 0;
@@ -168,14 +173,28 @@ export function useAutomationInventory(search = '') {
             perSecond: pace(),
             failed,
             firstFailure,
+            stoppedBy,
           });
         }
+      } catch (error) {
+        // Such as GitHub rejecting the token, which fails every repository alike, so it ends the check.
+        if (!isAbortError(error)) stoppedBy ??= describeError(error, 'automations');
       } finally {
         working -= 1;
         if (working === 0) {
           release?.();
           if (!signal.aborted) {
-            setDirect({ rows: [...found], checked, finished: true, startedAt, searchFirst: null, perSecond: 0, failed, firstFailure });
+            setDirect({
+              rows: [...found],
+              checked,
+              finished: true,
+              startedAt,
+              searchFirst: null,
+              perSecond: 0,
+              failed,
+              firstFailure,
+              stoppedBy,
+            });
           }
         }
       }
@@ -261,6 +280,7 @@ export function useAutomationInventory(search = '') {
             perSecond: direct.perSecond,
             failed: direct.failed,
             firstFailure: direct.firstFailure,
+            stoppedBy: direct.stoppedBy,
             /** Repositories are still listing, so the total isn't known yet. */
             listing: repos.status === 'loading',
             /** Repositories that aren't eligible, so aren't checked: public, archived, disabled, or read-only for you. */

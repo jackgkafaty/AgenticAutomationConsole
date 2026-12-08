@@ -1,6 +1,7 @@
 import { AgentIcon, EyeIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
 import { useEffect, useRef, useState } from 'react';
 import { DirectCheckStatus } from '../components/run/DirectCheckStatus';
+import { directCheckSummary } from '../lib/directCheckSummary';
 import { RepoCheckStatus } from '../components/run/RepoCheckStatus';
 import { Button } from '../components/ui/Button';
 import { Badge, Callout, EmptyState, Skeleton } from '../components/ui/Feedback';
@@ -99,7 +100,9 @@ export function AutomationsPage({
   const loadingLine = !loading
     ? undefined
     : direct?.finished
-      ? `Every eligible repository checked directly: ${plural(items.length, 'automation')} of yours (${waited}). GitHub’s list, still loading, can add ones in repositories that aren’t eligible.`
+      ? direct.stoppedBy !== null || direct.checked < direct.total
+        ? `Checking repositories directly stopped after ${direct.checked.toLocaleString()} of ${direct.total.toLocaleString()}${direct.stoppedBy ? `: ${direct.stoppedBy}` : '.'} Still waiting for GitHub’s list (${waited}).`
+        : `Every eligible repository checked directly: ${plural(items.length, 'automation')} of yours (${waited})${direct.failed > 0 ? `, though ${direct.failed.toLocaleString()} couldn’t be checked` : ''}. GitHub’s list, still loading, can add ones in repositories that aren’t eligible.`
       : loading.pages === 0
         ? `Asking GitHub for your automations (${waited}). With thousands, GitHub takes about 2 minutes to send the first ones.`
         : `Loading your automations: ${items.length.toLocaleString()} so far (${waited}). GitHub sends them in batches, about every 2 minutes with thousands.`;
@@ -114,6 +117,7 @@ export function AutomationsPage({
       } Meanwhile each repository is checked directly, so yours show up as they’re found.`;
   // More automations can still show up, so a search or filter only covers the ones found so far.
   const filling = loading !== null || (direct !== null && !direct.finished) || scanning;
+  const directSummary = direct?.finished ? directCheckSummary({ ...direct, found: items.length }) : null;
   const isSelected = (item: ListedAutomation) => !item.blocked && selected.has(item.automation.id);
 
   const sharedCount = items.filter((item) => automationType(item.automation) === 'shared').length;
@@ -190,14 +194,8 @@ export function AutomationsPage({
             why={directWhy}
           />
         ) : check.state.status === 'error' && direct ? (
-          <Callout tone={direct.failed > 0 ? 'warning' : 'info'} live title="Listed by checking each repository">
-            {failure}{' '}
-            {direct.failed > 0
-              ? `So the ${plural(direct.total, 'eligible repository', 'eligible repositories')} were checked directly: ${plural(items.length, 'automation')} of yours, but ${direct.failed.toLocaleString()} couldn’t be checked, even on a second try, so automations there may be missing. For example, ${direct.firstFailure}`
-              : `So all ${plural(direct.total, 'eligible repository', 'eligible repositories')} were checked directly: ${plural(items.length, 'automation')} of yours.`}
-            {direct.skipped > 0
-              ? ` The other ${direct.skipped.toLocaleString()} aren’t eligible, because they’re public, archived, disabled, or read-only for you, so they weren’t checked.`
-              : ''}
+          <Callout tone={directSummary?.tone} live title="Listed by checking each repository">
+            {failure} {directSummary?.text}
           </Callout>
         ) : (
           <RepoCheckStatus
