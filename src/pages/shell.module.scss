@@ -590,13 +590,12 @@
   border-top: 1px solid var(--cp-notice-border);
 }
 
+// Full width, like the header above, so the text uses the whole page and the close button sits at the edge.
 .disclaimerInner {
   display: flex;
   align-items: center;
   gap: $space-2;
   width: 100%;
-  max-width: 80rem;
-  margin: 0 auto;
   padding: $space-1 $space-4;
 
   @include from($bp-md) {
