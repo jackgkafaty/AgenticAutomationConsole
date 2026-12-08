@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BACKGROUND_CONNECTIONS, sleep } from '../api/client';
-import type { Automation } from '../api/types';
+import type { Automation, Repository } from '../api/types';
 import { repoEligibility } from '../lib/eligibility';
 import {
   createdBy,
@@ -11,6 +11,7 @@ import {
   repoKey,
   scanRepository,
 } from '../lib/inventory';
+import { SearchFirstOrder, type SearchFirstProgress } from '../lib/searchFirstOrder';
 import { useSession } from './session';
 import { useRepoCheck } from './useRepoCheck';
 
@@ -34,18 +35,21 @@ interface DirectCheck {
   finished: boolean;
   /** When checking began, in epoch milliseconds. */
   startedAt: number;
+  /** Repositories matching the list's search go first: how far those have got. */
+  searchFirst: SearchFirstProgress | null;
 }
 
-const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false, startedAt: 0 };
+const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false, startedAt: 0, searchFirst: null };
 
 /**
  * The organization's agent automations, straight from GitHub's automation API, so only automations that exist are
  * listed: the caller's own from GitHub's list of them, and on request every repository checked for shared automations
  * others made. That list can take minutes with thousands, so they show as they arrive. Meanwhile repositories are
  * checked directly, several at once, so yours start showing within seconds; if GitHub's list fails, as it can with
- * thousands, the direct check goes on through every repository so the list still completes.
+ * thousands, the direct check goes on through every repository so the list still completes. Repositories whose names
+ * match `search`, the list's search, are checked first, so a search fills in within seconds.
  */
-export function useAutomationInventory() {
+export function useAutomationInventory(search = '') {
   const { session, repos, protection } = useSession();
   const { hold: holdProtection } = protection;
   const { client } = session;
@@ -66,11 +70,16 @@ export function useAutomationInventory() {
 
   const knownRepos = useMemo(() => new Map(repos.repos.map((repo) => [repoKey(repo.full_name), repo])), [repos.repos]);
   const eligibleRepos = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible), [repos.repos]);
-  // The early check works through repositories as they load, without starting over each time more arrive.
+  // The early check works through repositories as they load, without starting over each time more arrive or the
+  // search changes.
   const reposRef = useRef({ eligible: eligibleRepos, loading: repos.status === 'loading' });
+  const searchRef = useRef(search);
   useEffect(() => {
     reposRef.current = { eligible: eligibleRepos, loading: repos.status === 'loading' };
   }, [eligibleRepos, repos.status]);
+  useEffect(() => {
+    searchRef.current = search;
+  }, [search]);
 
   const load = useCallback(() => {
     void runQuick((signal, progress) =>
@@ -97,7 +106,7 @@ export function useAutomationInventory() {
     const { signal } = controller;
     const found: InventoryRow[] = [];
     let checked = 0;
-    let next = 0;
+    const order = new SearchFirstOrder<Repository>();
     let working = DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS;
     let startedAt = 0;
     // The background branch protection check waits meanwhile, so this gets the connections and GitHub's request rate.
@@ -105,25 +114,25 @@ export function useAutomationInventory() {
     const work = async (background: boolean) => {
       try {
         while (!signal.aborted) {
-          const repo = reposRef.current.eligible[next];
+          const repo = order.take(reposRef.current.eligible, searchRef.current);
           if (!repo) {
             if (!reposRef.current.loading) break;
             await sleep(1_000, signal);
             continue;
           }
-          next += 1;
           const row = await scanRepository(client, repo, { signal, background });
           if (signal.aborted) return;
+          order.finish(repo);
           checked += 1;
           const mine = createdBy(row, userId);
           if (mine) found.push(mine);
-          setDirect({ rows: [...found], checked, finished: false, startedAt });
+          setDirect({ rows: [...found], checked, finished: false, startedAt, searchFirst: order.progress() });
         }
       } finally {
         working -= 1;
         if (working === 0) {
           release?.();
-          if (!signal.aborted) setDirect({ rows: [...found], checked, finished: true, startedAt });
+          if (!signal.aborted) setDirect({ rows: [...found], checked, finished: true, startedAt, searchFirst: null });
         }
       }
     };
@@ -199,7 +208,13 @@ export function useAutomationInventory() {
     /** Checking repositories directly for yours, while GitHub's list of them loads or after it fails. */
     direct:
       checkingDirectly && direct.checked > 0
-        ? { checked: direct.checked, total: eligibleRepos.length, finished: direct.finished, startedAt: direct.startedAt }
+        ? {
+            checked: direct.checked,
+            total: eligibleRepos.length,
+            finished: direct.finished,
+            startedAt: direct.startedAt,
+            searchFirst: direct.searchFirst,
+          }
         : null,
     scanErrors,
     eligibleCount: eligibleRepos.length,

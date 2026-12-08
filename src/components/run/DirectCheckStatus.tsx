@@ -1,4 +1,5 @@
 import { plural } from '../../lib/format';
+import type { SearchFirstProgress } from '../../lib/searchFirstOrder';
 import { ProgressBar } from '../ui/Feedback';
 import styles from './Run.module.scss';
 
@@ -17,6 +18,7 @@ export function DirectCheckStatus({
   total,
   startedAt,
   now,
+  searchFirst,
   why,
 }: {
   /** Your automations found so far. */
@@ -26,6 +28,8 @@ export function DirectCheckStatus({
   /** When checking began, in epoch milliseconds. */
   startedAt: number;
   now: number;
+  /** Repositories matching the list's search go first: how far those have got. */
+  searchFirst?: SearchFirstProgress | null;
   /** Why repositories are being checked one by one. */
   why: string;
 }) {
@@ -47,6 +51,18 @@ export function DirectCheckStatus({
         </p>
         {left !== null ? <p className={styles.checkFigures}>{timeLeft(left)}</p> : null}
       </div>
+      {searchFirst && searchFirst.total > 0 ? (
+        <p className={styles.checkFigures}>
+          {searchFirst.checked < searchFirst.total ? (
+            <>
+              Repositories matching “{searchFirst.query}” go first: <strong>{searchFirst.checked.toLocaleString()}</strong> of{' '}
+              {searchFirst.total.toLocaleString()} checked
+            </>
+          ) : (
+            `All ${plural(searchFirst.total, 'repository', 'repositories')} matching “${searchFirst.query}” checked`
+          )}
+        </p>
+      ) : null}
       <p className={styles.checkNote}>{why}</p>
     </div>
   );

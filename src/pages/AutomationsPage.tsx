@@ -112,6 +112,8 @@ export function AutomationsPage({
           ? `GitHub is still sending its list of your automations in batches (${waited} so far).`
           : `GitHub is still putting together its list of your automations (${waited} so far; with thousands that can take several minutes).`
       } Meanwhile each repository is checked directly, so yours show up as they’re found.`;
+  // More automations can still show up, so a search or filter only covers the ones found so far.
+  const filling = loading !== null || (direct !== null && !direct.finished) || scanning;
   const isSelected = (item: ListedAutomation) => !item.blocked && selected.has(item.automation.id);
 
   const sharedCount = items.filter((item) => automationType(item.automation) === 'shared').length;
@@ -178,6 +180,7 @@ export function AutomationsPage({
             total={direct.total}
             startedAt={direct.startedAt}
             now={now}
+            searchFirst={direct.searchFirst}
             why={directWhy}
           />
         ) : check.state.status === 'error' && direct ? (
@@ -241,7 +244,11 @@ export function AutomationsPage({
                   onChange={(on) => setSelection(pageSelectable, on)}
                 />
                 <span className={styles.boxHeaderText} aria-live="polite">
-                  {chosen.length > 0 ? `${plural(chosen.length, 'automation')} selected` : plural(visible.length, 'automation')}
+                  {chosen.length > 0
+                    ? `${plural(chosen.length, 'automation')} selected`
+                    : narrowed && view.filter !== 'selected'
+                      ? `${visible.length.toLocaleString()} of ${plural(items.length, 'automation')} match${filling ? ' so far' : ''}`
+                      : plural(visible.length, 'automation')}
                 </span>
                 <div className={styles.boxHeaderActions}>
                   {offerSelectAll ? (
@@ -269,7 +276,11 @@ export function AutomationsPage({
 
               {visible.length === 0 ? (
                 <p className={styles.boxEmpty}>
-                  {view.filter === 'selected' && chosen.length === 0 ? 'Nothing is selected yet.' : 'No automations match these filters.'}
+                  {view.filter === 'selected' && chosen.length === 0
+                    ? 'Nothing is selected yet.'
+                    : filling
+                      ? 'None of the automations found so far match. More show up as the rest load.'
+                      : 'No automations match these filters.'}
                 </p>
               ) : (
                 <ul className={styles.boxList}>

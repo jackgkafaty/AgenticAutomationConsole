@@ -73,10 +73,11 @@ export function Workspace({
   onSignOut: () => void;
 }) {
   const { session, repos, reloadRepos } = useSession();
-  const inventory = useAutomationInventory();
   const [route, setRoute] = useState<Route>(() => ({ page: start }));
   // The list's filters and selection survive a trip to edit, run, or delete and back.
   const [view, setView] = useState<InventoryView>(INITIAL_INVENTORY_VIEW);
+  // While your automations load, repositories matching the list's search are checked first.
+  const inventory = useAutomationInventory(view.query);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(savedCollapsed);
   const area = route.page === 'overview' ? 'overview' : 'automations';
