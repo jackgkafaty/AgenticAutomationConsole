@@ -1,94 +1,95 @@
 # Agentic Automation Console
 
-> **Educational content:** This application is provided “as is” for educational purposes. It isn’t an official GitHub application, GitHub doesn’t provide support for it, and you use it at your own risk. For GitHub’s official documentation, pricing and offerings, please visit [GitHub Docs](https://docs.github.com).
+Manage and mass deploy GitHub Copilot agent automations across your organization's repositories.
 
-A local web app for viewing, creating, editing, running, and deleting GitHub Copilot agent automations across the repositories in an organization. It follows GitHub's own interface (Primer) in light and dark themes, and it's built with React, TypeScript, Vite, and Sass.
+> [!NOTE]
+> This is an independent open-source project. GitHub doesn't make, maintain, or support it. See [Disclaimer and trademarks](#disclaimer-and-trademarks).
 
-- **Login:** **Login with GitHub** shows a code to enter at github.com/login/device, as GitHub CLI does; once you authorize the console, choose one of your organizations. **Login with a token** takes an organization name and a personal access token instead. Either way the token stays in the tab's memory only, and **Switch organization** in the account menu changes organization without logging in again.
-- **Overview:** The landing page introduces the app and shows what the token can see: repositories (with loading progress), how many are eligible, and your automations.
-- **View automations:** One list of the organization's agent automations from GitHub's automation API: your own in one request, plus shared ones from others when you check every repository. From any row, edit the automation (only changed fields are sent), run it with optional context, or delete it. Select rows to run or delete many at once after a review grouped by name; deleting needs the organization name typed in.
-- **Follow a run:** **View run** on a row, or on a run you just started, opens the run as it happens: its state, model, AI credits used, and branch, then a timeline of what Copilot did, step by step, with each command, file, and edit and its output. While the run is going the page follows the newest step, and an automation with a run going shows **Running** in the list. A run's activity comes from the Copilot API and needs a token it accepts, such as the one `gh auth token` prints; with other tokens the page still shows the run's state and links to it on GitHub.
-- **Create automation:** Start from **New automation** on the list. Configure an automation once, select repositories 50 at a time or select every eligible repository, review a per-repository plan, then deploy with a live progress bar. The model picker offers the Copilot cloud agent models the organization's model policy enables, and grays out the ones it disables.
-- **Markdown prompt editor:** You type the prompt in Markdown and see it styled as GitHub renders it, in place: the marks show only on the lines you're editing, and the text is saved exactly as typed. GitHub's shortcuts work (<kbd>⌘</kbd><kbd>B</kbd>, <kbd>⌘</kbd><kbd>I</kbd>, <kbd>⌘</kbd><kbd>E</kbd>, <kbd>⌘</kbd><kbd>K</kbd>), lists continue on <kbd>Enter</kbd>, and pasting a link over selected text makes it a link.
-- **Improve prompt with GitHub Copilot:** The Copilot head at the right of the prompt box, in Create and Edit, asks GitHub Copilot through the [Copilot SDK](https://github.com/microsoft/copilot-sdk) to rewrite the prompt so the cloud agent can follow it reliably, and to suggest the permissions the new prompt needs that the automation doesn’t have yet: the tools for every step, including ones a tool can’t work without, such as pushing the branch a pull request comes from, and letting event-triggered runs change anything in the repository when the prompt reaches beyond the item that started them. You review both before anything changes: replacing the prompt applies the suggestions you keep checked and never removes a permission. Each improvement consumes AI credits from your Copilot plan, and needs a token Copilot accepts: an OAuth token, such as the one `gh auth token` prints, or a fine-grained token owned by your account with the **Copilot Requests** permission. Classic tokens can't use it.
-- **Repositories:** In the Agent Automation sidebar. Every repository the token can see, with its visibility, your access, its branch protection (checked for every repository in the background after sign-in), and whether it can hold automations. **Export CSV** downloads the filtered list.
+![Overview page with buttons to view and create automations, and a summary of the organization's repositories and automations](.github/screenshots/overview.png)
 
-The tab bar shows repository loading, branch protection, and repository-check progress from every page, and the sidebar collapses to an icon rail. An educational-content notice stays at the bottom of every page until you close it, and comes back each time you sign in.
+The console runs on your own computer. With it you can:
 
-All data comes live from the GitHub REST API (version `2026-03-10`). The agent automation endpoints are in public preview. Prompt improvement and a run's activity use Copilot instead, through the app's local server, and Login with GitHub uses GitHub's device flow for the console's OAuth App.
+- See every agent automation in an organization in one list, with how each one's last run went.
+- Create an automation once and deploy it to the repositories you pick, or to every eligible one, after reviewing a plan for each repository.
+- Edit an automation, or run or delete any number of them at once. Deleting asks you to type the organization name first.
+- Follow a run as it happens: each step Copilot takes, with its commands, edits, and output.
+- Have GitHub Copilot rewrite a prompt and suggest the permissions it needs. You review both before anything changes.
+- Check which repositories can hold automations and how their branches are protected, and export the list to CSV.
 
-## Documentation
+Before a bulk change starts, you see what it will do in each repository. When it finishes, you get a result for each one.
 
-The [wiki](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki) covers the app in detail:
+## Screenshots
 
-- [What the app does](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/What-the-app-does): every screen, flow, and safety check.
-- [API reference](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/API-reference): every GitHub endpoint the app calls, its purpose, the token permission it needs, and a direct link to GitHub's documentation.
-- [Architecture](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Architecture): the browser app, the local server, rate limiting, and security.
-- [User guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide): tokens, walkthroughs, and troubleshooting.
-- [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, the container image and how it’s published, and adding endpoints.
+Sign in with GitHub or with a token. Either way, your sign-in stays in the tab's memory and is never saved.
 
-## Run it with Docker
+![Sign-in screen with Login with GitHub and Login with a token buttons](.github/screenshots/sign-in.png)
 
-No Node.js or npm needed: pull the published image and start it. It runs on Windows (Docker Desktop), macOS (Intel and Apple silicon), and Linux.
+Every automation is in one list, with Edit, Run, and Delete on each row.
+
+![Automations list with five automations, each with Edit, Run, and Delete buttons](.github/screenshots/automations.png)
+
+A run's timeline shows what Copilot did, step by step.
+
+![A completed run: cloning the repository, connecting to MCP servers, the automation's instructions, and Copilot's reply](.github/screenshots/run.png)
+
+GitHub Copilot can improve a prompt right from the automation form.
+
+![The Improve prompt with GitHub Copilot dialog open over the automation form](.github/screenshots/improve-prompt.png)
+
+## Get started
+
+### With Docker
 
 ```sh
 docker pull ghcr.io/jackgkafaty/agentic-automation-console:latest
 docker run --rm -p 127.0.0.1:4173:4173 ghcr.io/jackgkafaty/agentic-automation-console:latest
 ```
 
-Open <http://127.0.0.1:4173>, then choose **Login with GitHub** or **Login with a token**. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it. On Windows, Docker Desktop must run Linux containers, its default. [Container/README.md](Container/README.md) covers running it in the background, using another port, updating, building the image yourself, and how it's published.
+Open <http://127.0.0.1:4173> and sign in. Press <kbd>Ctrl</kbd>+<kbd>C</kbd> to stop it. [Container/README.md](Container/README.md) covers running it in the background, using another port, and updating.
 
-## Run it locally
+### From source
 
-Requires Node.js 22.12 or later.
+You need Node.js 22.12 or later.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>, then choose **Login with GitHub** or **Login with a token**.
+Open <http://127.0.0.1:5173> and sign in.
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Starts the app and its local server with hot reload |
-| `npm run local` | Builds for production and serves the build with `vite preview` at <http://127.0.0.1:4173> |
-| `npm run prod` | Builds for production and serves it with the container's production server, [`Container/server.mjs`](Container/server.mjs), at <http://127.0.0.1:4173> (needs Node.js 22.18 or later; add `-- --port 8080` for another port) |
-| `npm test` | Runs the unit and local server tests |
-| `npm run lint` / `npm run typecheck` | Runs ESLint and TypeScript checks |
-| `npm run icons` | Regenerates the PWA icons from the brand mark |
+## What you need
 
-If npm 12 refuses tarballs from your registry's storage host with `EALLOWREMOTE`, run `npm install --allow-remote=all` for that install. `npm install` also brings the Copilot SDK's runtime for your platform, about 200 MB, which the local server uses only when you improve a prompt.
+- A GitHub organization with Copilot cloud agent and automations enabled. Automations work only in private and internal repositories.
+- Write access to the repositories you manage.
+- **Login with GitHub**, or a token. A fine-grained token needs **Agent tasks: Read and write** on those repositories, and a classic token needs the `repo` scope. If your organization uses SAML single sign-on, authorize the token for it.
 
-## Install it as an app
+Following a run's live activity, improving prompts, and reading the organization's model policy each need more. The [user guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide) explains what.
 
-The production build is a progressive web app. Run `npm run local`, open <http://127.0.0.1:4173>, then choose **Install app** in the header (Chrome or Edge) or **File > Add to Dock** (Safari).
+## Documentation
 
-- The installed app opens in its own window, with shortcuts for View automations and Create automation.
-- The app has no service worker and caches nothing for offline use, so keep the server running while you use it. A service worker stays registered for its address after the server stops, and would answer for whatever app runs on that port next.
-- Earlier builds registered one. Opening a current build unregisters it and deletes its caches.
+The [wiki](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki) has the details:
 
-## Token permissions
+- [User guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide): tokens, walkthroughs, and troubleshooting.
+- [What the app does](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/What-the-app-does): every screen, flow, and safety check.
+- [API reference](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/API-reference): every GitHub endpoint the console calls, and the permission each one needs.
+- [Architecture](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Architecture): the browser app, the local server, rate limits, and security.
+- [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, and the container image.
 
-Use a token for a user with write access to the target repositories.
+## Contributing
 
-- **Fine-grained token (recommended):** Set the resource owner to the organization, give it access to the repositories you manage, and grant **Agent tasks: Read and write**.
-- **Classic token:** Grant the `repo` scope.
-- If the organization uses SAML single sign-on, authorize the token for it.
-- Reading the organization's model policy, which grays out disabled models in the model picker, needs an organization owner's token. Fine-grained tokens also need **Administration: Read and write** under organization permissions; the classic `repo` scope covers it. Otherwise the picker lists every model Copilot cloud agent supports.
-- The policy is read once, when the organization loads. The picker offers only models the policy names, and sends each one's name exactly as GitHub's policy gives it.
-- When GitHub doesn't return the organization's policy, the picker lists every model the cloud agent supports, and a notice quotes GitHub's answer. GitHub doesn't return it, for example, when the organization's enterprise sets model policy through enterprise teams.
+Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and follow the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](SECURITY.md) explains.
 
-Automations work only in private or internal repositories where Copilot cloud agent and automations are enabled.
+## License
 
-## How it talks to GitHub
+[MIT License](LICENSE).
 
-GitHub's agent automation endpoints reject browser cross-origin requests, so the app calls a small local server (`server/githubProxy.ts`) that the Vite dev and preview servers run, as does the production server behind `npm run prod` and the container:
+## Disclaimer and trademarks
 
-- It listens on `127.0.0.1` only, and accepts requests only from this app's own page.
-- It forwards only an allowlist of routes and query parameters to `https://api.github.com`, with the API version pinned.
-- It never stores or logs tokens. The browser keeps the token in memory, so refreshing the page signs you out.
+Agentic Automation Console is an independent open-source project. It follows GitHub's Primer design, so it looks like GitHub, but it isn't affiliated with, endorsed by, or maintained by GitHub, Inc. GitHub doesn't provide support for it. If something goes wrong, [open an issue](https://github.com/jackgkafaty/AgenticAutomation_CLI/issues) here.
 
-Bulk writes go to up to six repositories at once, within GitHub's limit of 900 REST points a minute (a write costs 5 points, a read 1), and each repository is checked again right before its write so nothing is duplicated. They wait out GitHub’s rate limits for as long as GitHub asks instead of failing repositories, keep the screen awake while they run, and stop for review when GitHub rejects the configuration. Uncertain results are verified with a fresh read before any retry. Runs are never retried, because a retry could start a second run; a dropped connection is reported as unconfirmed.
+The console comes "as is", without warranty of any kind, as the [MIT License](LICENSE) says. It makes real changes in your organization. It creates, edits, runs, and deletes automations, and runs and prompt improvements use AI credits. Check what each change will do before you confirm it. You use the console at your own risk.
 
-Reviews are fast even for thousands of repositories. A quick check uses one paginated call to the list of automations you created, instead of one call per repository. An optional full check covers shared automations other people created, checking each repository in parallel at up to 12 requests per second, within GitHub's secondary rate limits.
+The agent automation endpoints it calls are in public preview. GitHub can change them, and a change can break the console until it's updated. For GitHub's official documentation, pricing, and offerings, see [GitHub Docs](https://docs.github.com).
+
+GitHub, the GitHub and Octocat logos, GitHub Copilot, and the Copilot logo are trademarks of GitHub, Inc. This project uses them only to refer to GitHub's products, and they remain GitHub's property. The MIT License covers only this project's own code, so it gives you no rights to GitHub's names, logos, or artwork. The Copilot animation and the AI model logos load from GitHub's servers and aren't stored in this repository. The console uses GitHub's open-source [Primer Octicons](https://github.com/primer/octicons) (MIT License) and the [Mona Sans](https://github.com/github/mona-sans) typeface (SIL Open Font License 1.1) under their own licenses. Model names and logos belong to their owners, including Anthropic, Google, Microsoft, OpenAI, and xAI.
