@@ -6,10 +6,10 @@ import styles from './Connect.module.scss';
 // GitHub's form for a new OAuth App, filled in with the console's name and address.
 const REGISTER_URL = `https://github.com/settings/applications/new?${new URLSearchParams({
   'oauth_application[name]': 'Agentic Automation Console',
-  'oauth_application[url]': 'https://github.com/jackgkafaty/AgenticAutomation_CLI',
+  'oauth_application[url]': 'https://github.com/jackgkafaty/AgenticAutomationConsole',
   'oauth_application[callback_url]': 'http://127.0.0.1:4173',
 })}`;
-const GUIDE_URL = 'https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide#set-up-login-with-github';
+const GUIDE_URL = 'https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/User-guide#set-up-login-with-github';
 
 /** Login with GitHub before this console has an OAuth App: what to register on GitHub, and where its client ID goes. */
 export function GitHubSetup({ onBack }: { onBack: () => void }) {

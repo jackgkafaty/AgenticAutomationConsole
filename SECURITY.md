@@ -2,7 +2,7 @@
 
 ## Report a vulnerability
 
-Please don't report a security problem in a public issue, pull request, or discussion. Report it privately on the repository's **Security** tab with **Report a vulnerability**, or go straight to the [report form](https://github.com/jackgkafaty/AgenticAutomation_CLI/security/advisories/new).
+Please don't report a security problem in a public issue, pull request, or discussion. Report it privately on the repository's **Security** tab with **Report a vulnerability**, or go straight to the [report form](https://github.com/jackgkafaty/AgenticAutomationConsole/security/advisories/new).
 
 Include:
 

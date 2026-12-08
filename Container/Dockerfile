@@ -45,7 +45,7 @@ RUN --mount=type=secret,id=npmrc,target=/root/.npmrc,required=false \
 FROM node:${NODE_VERSION}-alpine
 LABEL org.opencontainers.image.title="Agentic Automation Console" \
       org.opencontainers.image.description="View, create, edit, run, and delete GitHub Copilot agent automations across an organization's repositories." \
-      org.opencontainers.image.source="https://github.com/jackgkafaty/AgenticAutomation_CLI" \
+      org.opencontainers.image.source="https://github.com/jackgkafaty/AgenticAutomationConsole" \
       org.opencontainers.image.licenses="MIT"
 ENV NODE_ENV=production
 WORKDIR /app

@@ -64,17 +64,17 @@ Open <http://127.0.0.1:5173> and sign in.
 - Write access to the repositories you manage.
 - **Login with GitHub**, or a token. A fine-grained token needs **Agent tasks: Read and write** on those repositories, and a classic token needs the `repo` scope. If your organization uses SAML single sign-on, authorize the token for it.
 
-Following a run's live activity, improving prompts, and reading the organization's model policy each need more. The [user guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide) explains what.
+Following a run's live activity, improving prompts, and reading the organization's model policy each need more. The [user guide](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/User-guide) explains what.
 
 ## Documentation
 
-The [wiki](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki) has the details:
+The [wiki](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki) has the details:
 
-- [User guide](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/User-guide): tokens, walkthroughs, and troubleshooting.
-- [What the app does](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/What-the-app-does): every screen, flow, and safety check.
-- [API reference](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/API-reference): every GitHub endpoint the console calls, and the permission each one needs.
-- [Architecture](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Architecture): the browser app, the local server, rate limits, and security.
-- [Development](https://github.com/jackgkafaty/AgenticAutomation_CLI/wiki/Development): scripts, tests, conventions, and the container image.
+- [User guide](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/User-guide): tokens, walkthroughs, and troubleshooting.
+- [What the app does](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/What-the-app-does): every screen, flow, and safety check.
+- [API reference](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/API-reference): every GitHub endpoint the console calls, and the permission each one needs.
+- [Architecture](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/Architecture): the browser app, the local server, rate limits, and security.
+- [Development](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/Development): scripts, tests, conventions, and the container image.
 
 ## Contributing
 
@@ -86,7 +86,7 @@ Bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBU
 
 ## Disclaimer and trademarks
 
-Agentic Automation Console is an independent open-source project. It follows GitHub's Primer design, so it looks like GitHub, but it isn't affiliated with, endorsed by, or maintained by GitHub, Inc. GitHub doesn't provide support for it. If something goes wrong, [open an issue](https://github.com/jackgkafaty/AgenticAutomation_CLI/issues) here.
+Agentic Automation Console is an independent open-source project. It follows GitHub's Primer design, so it looks like GitHub, but it isn't affiliated with, endorsed by, or maintained by GitHub, Inc. GitHub doesn't provide support for it. If something goes wrong, [open an issue](https://github.com/jackgkafaty/AgenticAutomationConsole/issues) here.
 
 The console comes "as is", without warranty of any kind, as the [MIT License](LICENSE) says. It makes real changes in your organization. It creates, edits, runs, and deletes automations, and runs and prompt improvements use AI credits. Check what each change will do before you confirm it. You use the console at your own risk.
 
