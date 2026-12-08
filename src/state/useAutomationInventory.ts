@@ -6,6 +6,7 @@ import { repoEligibility } from '../lib/eligibility';
 import {
   createdBy,
   flattenInventory,
+  type InventoryItem,
   type InventoryRow,
   type ListedAutomation,
   quickInventory,
@@ -83,6 +84,8 @@ export function useAutomationInventory(search = '') {
   // Changes made here show right away, without asking GitHub for the whole list again.
   const [updates, setUpdates] = useState<ReadonlyMap<string, Automation>>(() => new Map());
   const [deleted, setDeleted] = useState<ReadonlySet<string>>(() => new Set());
+  // Automations created here, or found while creating, join the list as they are, without loading it again.
+  const [added, setAdded] = useState<InventoryRow[]>([]);
   // Pages of GitHub's list of yours that have arrived, and what checking repositories directly has found.
   const [pages, setPages] = useState(0);
   const [direct, setDirect] = useState<DirectCheck>(NO_DIRECT_CHECK);
@@ -219,6 +222,7 @@ export function useAutomationInventory(search = '') {
     setQuickRows([]);
     setUpdates(new Map());
     setDeleted(new Set());
+    setAdded([]);
     setPages(0);
     setDirect(NO_DIRECT_CHECK);
     setGeneration((value) => value + 1);
@@ -233,6 +237,11 @@ export function useAutomationInventory(search = '') {
     setDeleted((previous) => new Set([...previous, ...ids]));
   }, []);
 
+  const addFound = useCallback((found: readonly InventoryItem[]) => {
+    if (found.length === 0) return;
+    setAdded((previous) => [...found.map(({ repo, automation }) => ({ repo, automations: [automation] })), ...previous]);
+  }, []);
+
   const checkEveryRepository = () => {
     const state = check.state;
     // Your automations found so far stay listed, even if loading them hadn't finished.
@@ -245,7 +254,8 @@ export function useAutomationInventory(search = '') {
   const items = useMemo<ListedAutomation[]>(() => {
     // Rows found so far show while your automations load, and stay if loading stops.
     const live = 'rows' in check.state ? check.state.rows : [];
-    return flattenInventory(live, quickRows, direct.rows)
+    // What was just created comes first, so its copy is the one listed.
+    return flattenInventory(added, live, quickRows, direct.rows)
       .filter(({ automation }) => !deleted.has(automation.id))
       .map(({ automation, repo }) => {
         const known = knownRepos.get(repoKey(repo.full_name));
@@ -257,7 +267,7 @@ export function useAutomationInventory(search = '') {
           blocked: eligibility.eligible ? undefined : eligibility.reason,
         };
       });
-  }, [check.state, quickRows, direct.rows, knownRepos, updates, deleted]);
+  }, [added, check.state, quickRows, direct.rows, knownRepos, updates, deleted]);
   const scanErrors = check.state.status === 'ready' && check.state.mode === 'full' ? check.state.rows.filter((row) => row.error) : [];
 
   return {
@@ -295,6 +305,7 @@ export function useAutomationInventory(search = '') {
     stopFull,
     applyUpdate,
     markDeleted,
+    addFound,
   };
 }
 

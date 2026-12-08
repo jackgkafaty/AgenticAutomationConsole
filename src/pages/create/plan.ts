@@ -128,7 +128,8 @@ const creatorOf = (automation: Automation) => {
  * One create request, preceded by a fresh read of this repository so nothing is ever duplicated, even after a quick
  * plan. Each task touches only its own repository, so tasks for different repositories can run in parallel.
  * `userId` is the signed-in user's, to point at an automation they created when a dropped connection leaves the
- * result unconfirmed.
+ * result unconfirmed. `onFound` receives each automation of theirs the task finds here, created or already there, so
+ * the automation list can add it without loading again.
  */
 export function createAutomationTask(
   client: GitHubClient,
@@ -137,6 +138,7 @@ export function createAutomationTask(
   type: AutomationType,
   userId: number,
   bypass?: CopilotBypassOptions,
+  onFound?: (automation: Automation) => void,
 ): JobTask {
   const owner = repo.owner.login;
   const name = repo.name;
@@ -187,6 +189,7 @@ export function createAutomationTask(
     }
     const [only] = existing;
     if (only && existing.length === 1 && creatorOf(only) === userId) {
+      onFound?.(only);
       return {
         status: 'uncertain',
         detail:
@@ -227,6 +230,7 @@ export function createAutomationTask(
     try {
       const [existing] = await findExisting(call);
       if (existing) {
+        if (creatorOf(existing) === userId) onFound?.(existing);
         return {
           status: 'skipped',
           detail: 'An automation with this name already exists here, so nothing was created.',
@@ -241,6 +245,7 @@ export function createAutomationTask(
 
     try {
       const { created, leftOut } = await createAllowed(call);
+      onFound?.(created);
       return { status: 'succeeded', detail: createdDetail(created.enabled, leftOut), resultId: created.id };
     } catch (error) {
       if (isAbortError(error)) throw error;

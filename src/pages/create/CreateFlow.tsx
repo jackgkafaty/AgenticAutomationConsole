@@ -1,5 +1,5 @@
 import { AlertFillIcon, ArrowLeftIcon, ArrowRightIcon, RocketIcon, SyncIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Repository } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import { AutomationSummary } from '../../components/automation/AutomationSummary';
@@ -54,15 +54,15 @@ function focusFirstProblem() {
 }
 
 /**
- * Creates one automation across selected repositories. Leaving reports whether anything was created, so the
- * automations list can refresh. `known` is that list once it has finished loading, so the review's quick check needn't
- * ask GitHub for it again.
+ * Creates one automation across selected repositories. Leaving hands back the automations of yours it created or found,
+ * so the automations list adds them without loading again. `known` is that list once it has finished loading, so the
+ * review's quick check needn't ask GitHub for it again.
  */
 export function CreateFlow({
   onExit,
   known = null,
 }: {
-  onExit: (created: boolean) => void;
+  onExit: (found: InventoryItem[]) => void;
   known?: readonly InventoryItem[] | null;
 }) {
   const { session, repos, setBusy, protection } = useSession();
@@ -77,13 +77,11 @@ export function CreateFlow({
   const [bypass, setBypass] = useState(false);
   const [bypassOrganization, setBypassOrganization] = useState(false);
   const [bypassEnterprise, setBypassEnterprise] = useState(false);
-  // Runs started over with "Create another" still count when leaving. A create whose bypass step failed or needs review
-  // still created, and an unconfirmed one may have.
-  const [createdEarlier, setCreatedEarlier] = useState(false);
-  const createdNow = runner.state.items.some(
-    (item) => item.status === 'succeeded' || item.status === 'uncertain' || (item.status === 'failed' && item.resultId !== undefined),
-  );
-  const exit = () => onExit(createdEarlier || createdNow);
+  // Every automation of yours that deploys created or found, by ID, including runs started over with "Create another".
+  // A create whose bypass step then failed still counts; one a dropped connection left unconfirmed shows up on the next
+  // Refresh all.
+  const found = useRef(new Map<string, InventoryItem>());
+  const exit = () => onExit([...found.current.values()]);
 
   const eligibleRepos = useMemo(() => repos.repos.filter((repo) => repoEligibility(repo).eligible), [repos.repos]);
   // GitHub lists triggers and tools per repository, and they match across repositories. The first eligible repository
@@ -203,7 +201,11 @@ export function CreateFlow({
       ? newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise, actorId: session.user.id })
       : undefined;
     const tasks = [
-      ...creates.map((row) => createAutomationTask(client, row.repo, payload, draft.type, session.user.id, options)),
+      ...creates.map((row) =>
+        createAutomationTask(client, row.repo, payload, draft.type, session.user.id, options, (automation) =>
+          found.current.set(automation.id, { automation, repo: row.repo }),
+        ),
+      ),
       ...(options ? bypassOnly.map((row) => copilotBypassTask(client, row.repo, row.existingId, options)) : []),
     ];
     setStep(3);
@@ -222,7 +224,6 @@ export function CreateFlow({
   };
 
   const startOver = () => {
-    if (createdNow) setCreatedEarlier(true);
     setBypass(false);
     setBypassOrganization(false);
     setBypassEnterprise(false);

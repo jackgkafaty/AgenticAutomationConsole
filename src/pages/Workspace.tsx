@@ -233,8 +233,8 @@ export function Workspace({
             {route.page === 'create' ? (
               <CreateFlow
                 known={inventory.loaded ? inventory.items : null}
-                onExit={(created) => {
-                  if (created) inventory.refresh();
+                onExit={(found) => {
+                  inventory.addFound(found);
                   toList();
                 }}
               />
