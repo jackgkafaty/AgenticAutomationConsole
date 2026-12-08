@@ -173,7 +173,8 @@ function asFailure(error: unknown): ListFailure {
  * arrives, in any order. GitHub's list doesn't say how many pages there are, so pages are asked for in turn until one
  * comes back short; the few already asked for past the end come back empty and are dropped. Page 1 goes first, and the
  * rest join it once it comes back full, or once it has taken a few seconds, the sign of a long list. Reading stops at
- * the first page that can't be read.
+ * the first page that can't be read, and the list fails only if that page is part of it: one asked for past the end,
+ * which GitHub can fail as slowly as a real one, doesn't count once a short page shows where the end is.
  */
 export async function readAllPages(options: {
   fetchImpl: FetchLike;
@@ -190,7 +191,7 @@ export async function readAllPages(options: {
   let allowed = 1;
   let next = 1;
   let last = Number.POSITIVE_INFINITY;
-  let failure: ListFailure | null = null;
+  let failure: { page: number; reason: ListFailure } | null = null;
 
   const read = async (page: number) => {
     const automations = await readPageOnceMore(fetchImpl, authorization, type, page, signal);
@@ -204,7 +205,8 @@ export async function readAllPages(options: {
       next += 1;
       const task: Promise<void> = read(page)
         .catch((error: unknown) => {
-          failure ??= asFailure(error);
+          // The lowest page that failed decides.
+          if (failure === null || page < failure.page) failure = { page, reason: asFailure(error) };
         })
         .finally(() => {
           tasks.delete(task);
@@ -224,7 +226,8 @@ export async function readAllPages(options: {
   } finally {
     clearTimeout(speculate);
   }
-  if (failure) return { failure };
+  const failed = failure as { page: number; reason: ListFailure } | null;
+  if (failed !== null && failed.page <= last) return { failure: failed.reason };
   if (last > MAX_PAGES) {
     return { failure: localFailure(502, `You have more than ${(MAX_PAGES * PAGE_SIZE).toLocaleString('en-US')} automations; the console lists that many.`) };
   }

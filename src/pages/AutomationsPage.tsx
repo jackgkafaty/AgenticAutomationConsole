@@ -51,17 +51,6 @@ function PageCheckbox({
   );
 }
 
-/** Why GitHub's list of your automations didn't load, as a sentence. */
-function listFailure(httpStatus: number | undefined, message: string): string {
-  if (httpStatus === 504) {
-    return 'GitHub timed out putting together its list of your automations (HTTP 504), which can happen with thousands of them.';
-  }
-  if (httpStatus !== undefined && httpStatus >= 500) {
-    return `GitHub couldn’t finish its list of your automations (HTTP ${httpStatus}).`;
-  }
-  return `GitHub’s list of your automations didn’t load: ${message}`;
-}
-
 /** Every automation in the organization in one list, with edit, run, and delete on each, and run and delete for a selection. */
 export function AutomationsPage({
   inventory,
@@ -106,15 +95,11 @@ export function AutomationsPage({
       : loading.pages === 0
         ? `Asking GitHub for your automations (${waited}). With thousands, GitHub takes about 2 minutes to send the first ones.`
         : `Loading your automations: ${items.length.toLocaleString()} so far (${waited}). GitHub sends them in batches, about every 2 minutes with thousands.`;
-  // Checking each repository goes on while GitHub's list loads, and through every repository if that list fails.
-  const failure = check.state.status === 'error' ? listFailure(check.state.httpStatus, check.state.message) : '';
-  const directWhy = failure
-    ? `${failure} So each repository is being checked instead. That finds every automation of yours the console can change, and finishes on its own.`
-    : `${
-        loading && loading.pages > 0
-          ? `GitHub is still sending its list of your automations in batches (${waited} so far).`
-          : `GitHub is still putting together its list of your automations (${waited} so far; with thousands that can take several minutes).`
-      } Meanwhile each repository is checked directly, so yours show up as they’re found.`;
+  // Checking each eligible repository finds every automation of yours the console can change, whether or not GitHub's
+  // own list of them, which can take minutes with thousands, comes through. Its result is what the person sees.
+  const directWhy = `Each eligible repository is checked directly, so yours show up as they’re found, and this finishes on its own.${
+    loading ? ` GitHub’s own list of them is loading too (${waited} so far); with thousands it can take several minutes.` : ''
+  }`;
   // More automations can still show up, so a search or filter only covers the ones found so far.
   const filling = loading !== null || (direct !== null && !direct.finished) || scanning;
   const directSummary = direct?.finished ? directCheckSummary({ ...direct, found: items.length }) : null;
@@ -194,8 +179,8 @@ export function AutomationsPage({
             why={directWhy}
           />
         ) : check.state.status === 'error' && direct ? (
-          <Callout tone={directSummary?.tone} live title="Listed by checking each repository">
-            {failure} {directSummary?.text}
+          <Callout tone={directSummary?.tone} live title={directSummary?.title}>
+            {directSummary?.text}
           </Callout>
         ) : (
           <RepoCheckStatus

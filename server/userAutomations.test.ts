@@ -96,6 +96,33 @@ describe('readAllPages', () => {
   });
 });
 
+describe('readAllPages past the end', () => {
+  // A page asked for ahead of knowing where the list ends can fail without the list failing.
+  const list = (failing: number) =>
+    readAllPages({
+      fetchImpl: async (url) => {
+        const page = pageOf(url);
+        if (page === failing) return Response.json({ message: 'Not Found' }, { status: 404 });
+        if (page === 3) await wait(20);
+        return Response.json(automations(page, page < 3 ? PAGE_SIZE : page === 3 ? 30 : 0));
+      },
+      authorization: 'Bearer token_value',
+      type: null,
+      signal: new AbortController().signal,
+      onPage: () => {},
+      parallel: 4,
+      speculateAfterMs: 60_000,
+    });
+
+  it('completes when only a page past the end fails', async () => {
+    await expect(list(4)).resolves.toEqual({ pages: 3 });
+  });
+
+  it('fails when a page within the list fails', async () => {
+    await expect(list(2)).resolves.toMatchObject({ failure: { status: 404 } });
+  });
+});
+
 describe('createUserAutomations', () => {
   let server: Server | undefined;
   afterEach(() => new Promise<void>((resolve) => (server ? server.close(() => resolve()) : resolve())));
