@@ -181,6 +181,8 @@ export function AutomationsPage({
             found={items.length}
             checked={direct.checked}
             total={direct.total}
+            listing={direct.listing}
+            perSecond={direct.perSecond}
             startedAt={direct.startedAt}
             now={now}
             searchFirst={direct.searchFirst}

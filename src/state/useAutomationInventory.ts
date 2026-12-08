@@ -25,6 +25,9 @@ const EARLY_CHECK_AFTER_MS = 3_000;
  * left for the page itself. Each check takes under a second, so anything else the page asks for waits no longer.
  */
 const DIRECT_CHECK_FOREGROUND = 2;
+// The pace over this long sets the estimate of what's left, so a slow start, such as while repositories still list,
+// doesn't skew it.
+const PACE_WINDOW_MS = 30_000;
 
 /** Your automations found by checking repositories directly, while GitHub's list of them loads or after it fails. */
 interface DirectCheck {
@@ -37,9 +40,11 @@ interface DirectCheck {
   startedAt: number;
   /** Repositories matching the list's search go first: how far those have got. */
   searchFirst: SearchFirstProgress | null;
+  /** Repositories checked a second, recently. */
+  perSecond: number;
 }
 
-const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false, startedAt: 0, searchFirst: null };
+const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false, startedAt: 0, searchFirst: null, perSecond: 0 };
 
 /**
  * The organization's agent automations, straight from GitHub's automation API, so only automations that exist are
@@ -109,6 +114,13 @@ export function useAutomationInventory(search = '') {
     const order = new SearchFirstOrder<Repository>();
     let working = DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS;
     let startedAt = 0;
+    // When recent checks finished, for the current pace.
+    const recent: number[] = [];
+    const pace = () => {
+      const now = Date.now();
+      while ((recent[0] ?? now) < now - PACE_WINDOW_MS) recent.shift();
+      return recent.length / (Math.max(1_000, Math.min(PACE_WINDOW_MS, now - startedAt)) / 1000);
+    };
     // The background branch protection check waits meanwhile, so this gets the connections and GitHub's request rate.
     let release: (() => void) | undefined;
     const work = async (background: boolean) => {
@@ -124,15 +136,16 @@ export function useAutomationInventory(search = '') {
           if (signal.aborted) return;
           order.finish(repo);
           checked += 1;
+          recent.push(Date.now());
           const mine = createdBy(row, userId);
           if (mine) found.push(mine);
-          setDirect({ rows: [...found], checked, finished: false, startedAt, searchFirst: order.progress() });
+          setDirect({ rows: [...found], checked, finished: false, startedAt, searchFirst: order.progress(), perSecond: pace() });
         }
       } finally {
         working -= 1;
         if (working === 0) {
           release?.();
-          if (!signal.aborted) setDirect({ rows: [...found], checked, finished: true, startedAt, searchFirst: null });
+          if (!signal.aborted) setDirect({ rows: [...found], checked, finished: true, startedAt, searchFirst: null, perSecond: 0 });
         }
       }
     };
@@ -214,6 +227,9 @@ export function useAutomationInventory(search = '') {
             finished: direct.finished,
             startedAt: direct.startedAt,
             searchFirst: direct.searchFirst,
+            perSecond: direct.perSecond,
+            /** Repositories are still listing, so the total isn't known yet. */
+            listing: repos.status === 'loading',
           }
         : null,
     scanErrors,
