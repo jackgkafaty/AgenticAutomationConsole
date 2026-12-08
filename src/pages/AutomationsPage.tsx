@@ -133,7 +133,10 @@ export function AutomationsPage({
   const pageSelectable = pageItems.filter((item) => !item.blocked);
   const pageSelected = pageSelectable.filter(isSelected).length;
   const visibleSelectable = visible.filter((item) => !item.blocked);
-  const narrowed = view.query.trim() !== '' || view.filter !== 'all';
+  const searchText = view.query.trim();
+  const narrowed = searchText !== '' || view.filter !== 'all';
+  // A search or type filter hides the rest, so the header says so and offers them all back.
+  const offerShowAll = narrowed && view.filter !== 'selected' && chosen.length === 0;
   const offerSelectAll =
     view.filter !== 'selected' &&
     visibleSelectable.length > pageSelectable.length &&
@@ -247,10 +250,15 @@ export function AutomationsPage({
                   {chosen.length > 0
                     ? `${plural(chosen.length, 'automation')} selected`
                     : narrowed && view.filter !== 'selected'
-                      ? `${visible.length.toLocaleString()} of ${plural(items.length, 'automation')} match${filling ? ' so far' : ''}`
+                      ? `${visible.length.toLocaleString()} of ${plural(items.length, 'automation')} match${searchText ? ` “${searchText}”` : ''}${filling ? ' so far' : ''}`
                       : plural(visible.length, 'automation')}
                 </span>
                 <div className={styles.boxHeaderActions}>
+                  {offerShowAll ? (
+                    <Button size="sm" variant="ghost" onClick={() => onViewChange({ ...view, query: '', filter: 'all', page: 1 })}>
+                      Show all {items.length.toLocaleString()}
+                    </Button>
+                  ) : null}
                   {offerSelectAll ? (
                     <Button size="sm" variant="ghost" onClick={() => setSelection(visibleSelectable, true)}>
                       {narrowed
