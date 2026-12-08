@@ -1,7 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
-import { copilotApiOrigin, createAgentSessions, parseEventsRequest } from './agentSessions';
+import { copilotApiOrigin, createAgentSessions, parseEventsRequest, sessionEventsUrl } from './agentSessions';
 
 const SESSION = '9e8e7778-233a-53e4-915e-4bfd7334a926';
 const EVENT = 'a1b2c3d4-0000-4000-8000-00000000abcd';
@@ -38,6 +38,18 @@ describe('copilotApiOrigin', () => {
     expect(copilotApiOrigin('https://api.githubcopilot.com/agents')).toBeNull();
     expect(copilotApiOrigin('https://user@api.githubcopilot.com')).toBeNull();
     expect(copilotApiOrigin(undefined)).toBeNull();
+  });
+});
+
+describe('sessionEventsUrl', () => {
+  it('asks only for one session’s events on a Copilot API host, with the session ID as one path segment', () => {
+    expect(sessionEventsUrl('https://api.enterprise.githubcopilot.com', SESSION, 500, EVENT)).toBe(
+      `https://api.enterprise.githubcopilot.com/agents/sessions/${SESSION}/events?page_size=500&after=${EVENT}`,
+    );
+    expect(() => sessionEventsUrl('https://api.githubcopilot.com', '../../user', 500)).toThrow();
+    expect(() => sessionEventsUrl('https://api.githubcopilot.com', `${SESSION}/../../user`, 500)).toThrow();
+    expect(() => sessionEventsUrl('https://api.githubcopilot.com', SESSION, 500, '../x')).toThrow();
+    expect(() => sessionEventsUrl('https://api.githubcopilot.com.evil.example', SESSION, 500)).toThrow();
   });
 });
 

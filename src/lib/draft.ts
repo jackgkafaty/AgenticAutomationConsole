@@ -13,6 +13,7 @@ import {
   formatTriggerValue,
   humanize,
   REPO_LOCAL_FIELD,
+  SCHEDULE_TRIGGER,
   validateTriggerConfig,
   WRITE_SCOPE_FIELD,
 } from './triggers';
@@ -117,23 +118,121 @@ function triggersEqual(a: Record<string, TriggerConfig>, b: Record<string, Trigg
   return keys.every((key) => key in b && configsEqual(a[key] ?? {}, b[key] ?? {}));
 }
 
-/** PATCH semantics: send only changed fields. Triggers and tools are replaced as a whole. */
-export function buildUpdatePayload(original: AutomationDraft, next: AutomationDraft): AutomationPayload {
+const sameConfig = (a: TriggerConfig | undefined, b: TriggerConfig | undefined) =>
+  a === undefined || b === undefined ? a === b : configsEqual(a, b);
+
+/**
+ * The triggers as `latest` has them, with only the changes from `original` to `next` made: a trigger added or removed,
+ * or one setting at a time. A schedule's settings depend on each other, so a schedule counts as one setting. Returns
+ * where `latest` changed the same trigger or setting differently since `original`, which this can't settle.
+ */
+function mergeTriggers(
+  original: Record<string, TriggerConfig>,
+  next: Record<string, TriggerConfig>,
+  latest: Record<string, TriggerConfig>,
+): { triggers: Record<string, TriggerConfig>; conflicts: string[] } {
+  const was = cleanTriggers(original);
+  const want = cleanTriggers(next);
+  const now = cleanTriggers(latest);
+  const triggers: Record<string, TriggerConfig> = {};
+  const conflicts: string[] = [];
+  for (const id of new Set([...Object.keys(now), ...Object.keys(was), ...Object.keys(want)])) {
+    const from = was[id];
+    const to = want[id];
+    const current = now[id];
+    if (sameConfig(from, to)) {
+      if (current) triggers[id] = current;
+    } else if (!to) {
+      // Removing a trigger someone else changed meanwhile would undo their change.
+      if (current && !sameConfig(current, from)) conflicts.push(id);
+    } else if (!from) {
+      if (current && !sameConfig(current, to)) conflicts.push(id);
+      triggers[id] = to;
+    } else if (!current) {
+      conflicts.push(id);
+    } else if (id === SCHEDULE_TRIGGER) {
+      if (sameConfig(current, from) || sameConfig(current, to)) triggers[id] = to;
+      else conflicts.push(id);
+    } else {
+      const config: TriggerConfig = { ...current };
+      for (const key of new Set([...Object.keys(from), ...Object.keys(to)])) {
+        if (valuesEqual(from[key], to[key]) || valuesEqual(current[key], to[key])) continue;
+        if (!valuesEqual(current[key], from[key])) {
+          conflicts.push(`${id}.${key}`);
+          continue;
+        }
+        const value = to[key];
+        if (value === undefined) delete config[key];
+        else config[key] = Array.isArray(value) ? [...value] : value;
+      }
+      triggers[id] = config;
+    }
+  }
+  return { triggers, conflicts };
+}
+
+/** The tools `latest` has, with the tools this edit added or removed since `original` added or removed. */
+function mergeTools(original: readonly string[], next: readonly string[], latest: readonly string[]): string[] {
+  const removed = new Set(original.filter((tool) => !next.includes(tool)));
+  const kept = latest.filter((tool) => !removed.has(tool));
+  return [...kept, ...next.filter((tool) => !original.includes(tool) && !kept.includes(tool))];
+}
+
+/**
+ * What an edit from `original` to `next` and changes saved to `latest` since then both changed, to different values:
+ * fields, triggers, or trigger settings. Saving over those would undo someone else's change, so the edit stops instead.
+ */
+export function editConflicts(original: AutomationDraft, next: AutomationDraft, latest: AutomationDraft): string[] {
+  const conflicts: string[] = [];
+  const both = (field: keyof AutomationPayload, from: unknown, mine: unknown, theirs: unknown) => {
+    if (mine !== from && theirs !== from && theirs !== mine) conflicts.push(field);
+  };
+  both('name', original.name, next.name.trim(), latest.name);
+  both('prompt', original.prompt, next.prompt, latest.prompt);
+  both('enabled', original.enabled, next.enabled, latest.enabled);
+  both('model', original.model, next.model, latest.model);
+  both('reasoning_effort', original.reasoningEffort, next.model ? next.reasoningEffort : '', latest.reasoningEffort);
+  if (next.actorRequirement !== 'default') {
+    both('require_actor_write_permission', original.actorRequirement, next.actorRequirement, latest.actorRequirement);
+  }
+  both('continuous_history', original.continuousHistory, next.continuousHistory, latest.continuousHistory);
+  // Tools merge one at a time, and two changes to the same tool can only be the same change, so they never conflict.
+  conflicts.push(...mergeTriggers(original.triggers, next.triggers, latest.triggers).conflicts.map((where) => `triggers.${where}`));
+  return conflicts;
+}
+
+/**
+ * The update for an edit from `original` to `next`, made to `latest`: the automation as GitHub has it right before
+ * writing, which is `original` until then. A field is sent only when this edit changed it and `latest` doesn't already
+ * hold the new value. Triggers and tools, which an update replaces whole, are sent as `latest` has them with only this
+ * edit's changes made, trigger by trigger and setting by setting. So a change someone else saved after the editor
+ * opened, such as narrowing what a trigger's runs may change, stays as they left it. Where both changed the same thing,
+ * `editConflicts` stops the edit before this is sent.
+ */
+export function buildUpdatePayload(
+  original: AutomationDraft,
+  next: AutomationDraft,
+  latest: AutomationDraft = original,
+): AutomationPayload {
   const payload: AutomationPayload = {};
+  const changed = <T>(from: T, mine: T, theirs: T) => mine !== from && mine !== theirs;
   const name = next.name.trim();
-  if (name !== original.name) payload.name = name;
-  if (next.prompt !== original.prompt) payload.prompt = next.prompt;
-  if (next.enabled !== original.enabled) payload.enabled = next.enabled;
-  const triggers = cleanTriggers(next.triggers);
-  if (!triggersEqual(cleanTriggers(original.triggers), triggers)) payload.triggers = triggers;
-  if (next.model !== original.model) payload.model = next.model;
+  if (changed(original.name, name, latest.name)) payload.name = name;
+  if (changed(original.prompt, next.prompt, latest.prompt)) payload.prompt = next.prompt;
+  if (changed(original.enabled, next.enabled, latest.enabled)) payload.enabled = next.enabled;
+  const triggers = mergeTriggers(original.triggers, next.triggers, latest.triggers).triggers;
+  if (!triggersEqual(cleanTriggers(latest.triggers), triggers)) payload.triggers = triggers;
+  if (changed(original.model, next.model, latest.model)) payload.model = next.model;
   const effort = next.model ? next.reasoningEffort : '';
-  if (effort !== original.reasoningEffort) payload.reasoning_effort = effort;
-  if (!sameSet(next.tools, original.tools)) payload.tools = [...next.tools];
-  if (next.actorRequirement !== original.actorRequirement && next.actorRequirement !== 'default') {
+  if (changed(original.reasoningEffort, effort, latest.reasoningEffort)) payload.reasoning_effort = effort;
+  const tools = mergeTools(original.tools, next.tools, latest.tools);
+  if (!sameSet(tools, latest.tools)) payload.tools = tools;
+  if (next.actorRequirement !== 'default' && changed(original.actorRequirement, next.actorRequirement, latest.actorRequirement)) {
     payload.require_actor_write_permission = next.actorRequirement === 'required';
   }
-  if (next.continuousHistory !== original.continuousHistory) payload.continuous_history = next.continuousHistory;
+  if (changed(original.continuousHistory, next.continuousHistory, latest.continuousHistory)) {
+    payload.continuous_history = next.continuousHistory;
+  }
   return payload;
 }
 
@@ -197,6 +296,99 @@ function triggerSettingValue(fieldId: string, value: TriggerValue | undefined): 
     return 'Not set';
   }
   return formatTriggerValue(fieldId, value);
+}
+
+/**
+ * One way an automation was limited: a trigger or tool taken away, a trigger's runs allowed to change less (`write_scope`)
+ * or no longer started by Copilot's activity (`allow_copilot_triggers`), write access required to start runs, or the
+ * automation turned off. `value` is the narrower setting, undefined for GitHub's default.
+ */
+export type Restriction =
+  | { kind: 'trigger'; trigger: string }
+  | { kind: 'trigger-setting'; trigger: string; field: string; value: TriggerValue | undefined }
+  | { kind: 'tool'; tool: string }
+  | { kind: 'actor' }
+  | { kind: 'disabled' };
+
+const PERMISSION_SETTINGS = [WRITE_SCOPE_FIELD, COPILOT_EVENTS_FIELD];
+/** Whether a trigger permission setting gives the wider of its two choices. */
+const widerSetting = (field: string, value: TriggerValue | undefined) => (field === WRITE_SCOPE_FIELD ? value === 'repository' : value === true);
+
+/** The ways `after` is more limited than `before`. */
+export function restrictionsBetween(before: AutomationDraft, after: AutomationDraft): Restriction[] {
+  const restrictions: Restriction[] = [];
+  for (const [trigger, config] of Object.entries(before.triggers)) {
+    const now = after.triggers[trigger];
+    if (!now) {
+      restrictions.push({ kind: 'trigger', trigger });
+      continue;
+    }
+    // A schedule's runs can always change the whole repository, so its permission settings mean nothing.
+    if (trigger === SCHEDULE_TRIGGER) continue;
+    for (const field of PERMISSION_SETTINGS) {
+      if (widerSetting(field, config[field]) && !widerSetting(field, now[field])) {
+        restrictions.push({ kind: 'trigger-setting', trigger, field, value: now[field] });
+      }
+    }
+  }
+  for (const tool of before.tools) if (!after.tools.includes(tool)) restrictions.push({ kind: 'tool', tool });
+  if (before.actorRequirement !== 'required' && after.actorRequirement === 'required') restrictions.push({ kind: 'actor' });
+  if (before.enabled && !after.enabled) restrictions.push({ kind: 'disabled' });
+  return restrictions;
+}
+
+/**
+ * `current` with each restriction made again where it no longer holds, and the restrictions that were. It only ever
+ * takes something away or narrows it.
+ */
+export function withRestrictions(
+  current: AutomationDraft,
+  restrictions: readonly Restriction[],
+): { draft: AutomationDraft; applied: Restriction[] } {
+  const draft: AutomationDraft = { ...current, triggers: cloneTriggers(current.triggers), tools: [...current.tools] };
+  const applied: Restriction[] = [];
+  for (const restriction of restrictions) {
+    if (restriction.kind === 'trigger') {
+      if (!draft.triggers[restriction.trigger]) continue;
+      delete draft.triggers[restriction.trigger];
+    } else if (restriction.kind === 'trigger-setting') {
+      const config = draft.triggers[restriction.trigger];
+      if (!config || !widerSetting(restriction.field, config[restriction.field])) continue;
+      if (restriction.value === undefined) delete config[restriction.field];
+      else config[restriction.field] = restriction.value;
+    } else if (restriction.kind === 'tool') {
+      if (!draft.tools.includes(restriction.tool)) continue;
+      draft.tools = draft.tools.filter((tool) => tool !== restriction.tool);
+    } else if (restriction.kind === 'actor') {
+      if (draft.actorRequirement === 'required') continue;
+      draft.actorRequirement = 'required';
+    } else {
+      if (!draft.enabled) continue;
+      draft.enabled = false;
+    }
+    applied.push(restriction);
+  }
+  return { draft, applied };
+}
+
+/** A restriction as a row of the change table, from the wider setting to the narrower one. */
+export function describeRestriction(restriction: Restriction, triggerTitle: (id: string) => string): ChangeRow {
+  switch (restriction.kind) {
+    case 'trigger':
+      return { field: `Trigger: ${triggerTitle(restriction.trigger)}`, before: 'Used', after: 'Removed' };
+    case 'trigger-setting':
+      return {
+        field: `${triggerTitle(restriction.trigger)}: ${TRIGGER_SETTING_LABELS[restriction.field] ?? humanize(restriction.field)}`,
+        before: triggerSettingValue(restriction.field, restriction.field === WRITE_SCOPE_FIELD ? 'repository' : true),
+        after: triggerSettingValue(restriction.field, restriction.value),
+      };
+    case 'tool':
+      return { field: `Tool: ${restriction.tool}`, before: 'Selected', after: 'Removed' };
+    case 'actor':
+      return { field: 'Who can trigger runs', before: 'Write access not required', after: actorRequirementLabel('required') };
+    case 'disabled':
+      return { field: 'Status', before: 'Enabled', after: 'Disabled' };
+  }
 }
 
 /**

@@ -9,12 +9,13 @@ import { useRepoCapabilities } from '../../components/automation/hooks';
 import { Button } from '../../components/ui/Button';
 import { Callout, Skeleton } from '../../components/ui/Feedback';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
-import { type ConcurrentSave, saveAutomationEdit } from '../../lib/automationSave';
+import { type ConcurrentSave, type Restored, saveAutomationEdit } from '../../lib/automationSave';
 import {
   type AutomationDraft,
   buildUpdatePayload,
   type ChangeRow,
   describeChanges,
+  describeRestriction,
   draftFromAutomation,
   validateDraft,
 } from '../../lib/draft';
@@ -61,10 +62,21 @@ function bypassStatus(rulesets: readonly RulesetBypass[]): string {
 type SaveState =
   | { status: 'idle' }
   | { status: 'saving' }
-  /** `automation` is null when only the Copilot cloud agent bypass changed. */
-  | { status: 'saved'; automation: Automation | null; concurrent: ConcurrentSave | null }
-  /** Someone else changed fields this edit sends after it opened, so nothing was saved. */
+  /**
+   * `automation` is null when only the Copilot cloud agent bypass changed. `kept`: the automation as the save found it,
+   * when someone else had changed it since the editor opened.
+   */
+  | {
+      status: 'saved';
+      automation: Automation | null;
+      kept: AutomationDraft | null;
+      concurrent: ConcurrentSave | null;
+      restored: Restored | null;
+    }
+  /** Someone else changed settings this edit also changes after it opened, so nothing was saved. */
   | { status: 'stale'; latest: AutomationDraft }
+  /** The connection dropped while saving, so whether it saved isn't known. */
+  | { status: 'uncertain'; why: string; restored: Restored | null }
   | { status: 'error'; message: string };
 
 const FIELD_LABELS: Record<keyof AutomationPayload, string> = {
@@ -219,22 +231,30 @@ export function EditFlow({
 
   const canSave = changes.length > 0 || bypassAction;
 
-  /** Saves the changed fields first, then adds Copilot cloud agent to, or removes it from, the rulesets' bypass list. */
+  /** Saves the changes first, then adds Copilot cloud agent to, or removes it from, the rulesets' bypass list. */
   const saveChanges = async () => {
-    if (!canSave || !original) return;
+    if (!canSave || !original || !draft) return;
     setSave({ status: 'saving' });
     setBypassResult(null);
     let updated: Automation | null = null;
+    let kept: AutomationDraft | null = null;
     let concurrent: ConcurrentSave | null = null;
+    let restored: Restored | null = null;
     if (changes.length > 0) {
       try {
-        const result = await saveAutomationEdit(client, repo, automation.id, original, payload, session.user.id);
+        const result = await saveAutomationEdit(client, repo, automation.id, original, draft, session.user.id);
         if (result.status === 'stale') {
           setSave({ status: 'stale', latest: result.latest });
           return;
         }
+        if (result.status === 'uncertain') {
+          setSave({ status: 'uncertain', why: result.why, restored: result.restored });
+          return;
+        }
         updated = result.automation;
+        kept = result.kept;
         concurrent = result.concurrent;
+        restored = result.restored;
         onSaved(updated);
       } catch (error) {
         setSave({ status: 'error', message: describeError(error, 'automations') });
@@ -256,7 +276,7 @@ export function EditFlow({
       setBypassRead({ status: 'loading' });
       setBypassReadKey((key) => key + 1);
     }
-    setSave({ status: 'saved', automation: updated, concurrent });
+    setSave({ status: 'saved', automation: updated, kept, concurrent, restored });
   };
 
   const startFromLatest = (latest: AutomationDraft) => {
@@ -271,7 +291,7 @@ export function EditFlow({
     <>
       <PageHeader
         title="Edit automation"
-        description={`“${automation.name}” in ${repo.full_name}. Only the fields you change are sent.`}
+        description={`“${automation.name}” in ${repo.full_name}. Only your changes are saved; anything someone else changes meanwhile stays.`}
         onBack={onExit}
         backLabel="Automations"
         backDisabled={save.status === 'saving'}
@@ -343,7 +363,7 @@ export function EditFlow({
           <div className={styles.stack}>
             <Panel
               title={`Changes to “${original?.name ?? draft.name}”`}
-              description={`In ${repo.full_name}. Only these fields are sent.`}
+              description={`In ${repo.full_name}. Only these changes are saved.`}
             >
               {changes.length === 0 ? (
                 <Callout tone="info">
@@ -366,6 +386,47 @@ export function EditFlow({
               {save.status === 'saved' && save.automation ? (
                 <Callout tone="success" live title="Saved" icon={<CheckIcon size={16} />}>
                   “{save.automation.name}” in {repo.full_name} is updated.
+                </Callout>
+              ) : null}
+              {save.status === 'saved' && save.kept && original ? (
+                <Callout tone="info" live title="Someone else changed it after you opened it">
+                  Your changes were made to the automation as it was when you saved, so their changes stayed. Theirs are below.
+                  <ChangeTable className={styles.calloutTable} rows={describeChanges(original, save.kept, changeContext)} />
+                </Callout>
+              ) : null}
+              {save.status === 'uncertain' ? (
+                <Callout tone="warning" live title="Couldn’t confirm the save">
+                  {save.why} Whether your changes were saved isn’t known. Check the automation on GitHub before saving again.
+                </Callout>
+              ) : null}
+              {(save.status === 'saved' || save.status === 'uncertain') && save.restored ? (
+                <Callout
+                  tone={save.restored.left || save.restored.replacedAnother ? 'warning' : 'info'}
+                  live
+                  title="Someone else limited it at the same moment"
+                >
+                  {save.restored.applied.length > 0 ? (
+                    <>
+                      Saving had undone what they took away or narrowed, so it was made again. Nothing was widened.
+                      <ChangeTable
+                        className={styles.calloutTable}
+                        rows={save.restored.applied.map((restriction) => describeRestriction(restriction, triggerTitle))}
+                      />
+                    </>
+                  ) : null}
+                  {save.restored.left && save.restored.left.restrictions.length > 0 ? (
+                    <>
+                      These couldn’t be made again: {save.restored.left.why}. Make them again on GitHub now.
+                      <ChangeTable
+                        className={styles.calloutTable}
+                        rows={save.restored.left.restrictions.map((restriction) => describeRestriction(restriction, triggerTitle))}
+                      />
+                    </>
+                  ) : null}
+                  {save.restored.left && save.restored.left.restrictions.length === 0
+                    ? `Whether that held couldn’t be confirmed: ${save.restored.left.why}. Check the automation’s history on GitHub.`
+                    : null}
+                  {save.restored.replacedAnother ? ' Another save landed while that was done; check the automation’s history on GitHub.' : null}
                 </Callout>
               ) : null}
               {bypassResult ? (
@@ -394,8 +455,8 @@ export function EditFlow({
                     </Button>
                   }
                 >
-                  Someone else changed fields this edit would replace, so nothing was saved. Their changes are below. Start from
-                  the latest version, then make your change again.
+                  Someone else changed settings this edit also changes, so nothing was saved. Their changes are below. Start
+                  from the latest version, then make your change again.
                   <ChangeTable className={styles.calloutTable} rows={describeChanges(original, save.latest, changeContext)} />
                 </Callout>
               ) : null}

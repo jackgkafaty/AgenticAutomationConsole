@@ -12,6 +12,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { isIP } from 'node:net';
 import { extname, join, resolve, sep } from 'node:path';
+import { pipeline } from 'node:stream';
 import { parseArgs } from 'node:util';
 
 if (!process.features.typescript) {
@@ -73,6 +74,15 @@ function send(response, status, message) {
   response.end(message);
 }
 
+/** The path a request names, or null when its URL can't be read, such as `//[`. */
+function requestPath(url) {
+  try {
+    return new URL(url, 'http://localhost').pathname;
+  } catch {
+    return null;
+  }
+}
+
 /** The file a request path names inside dist/, or null if it would leave it or names a dotfile. */
 function fileFor(pathname) {
   let decoded;
@@ -106,10 +116,13 @@ async function serveFile(request, response, file) {
     response.end();
     return;
   }
-  createReadStream(file).pipe(response);
+  // A file that goes away mid-response, as during a rebuild, or a client that leaves ends only this response.
+  pipeline(createReadStream(file), response, (error) => {
+    if (error) response.destroy();
+  });
 }
 
-const server = createServer(async (request, response) => {
+async function handle(request, response) {
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
   if (!allowedHost(request.headers.host)) {
     send(response, 403, 'Blocked request. This host is not allowed. Open the app at http://127.0.0.1 or http://localhost.');
@@ -139,7 +152,12 @@ const server = createServer(async (request, response) => {
     return;
   }
 
-  const file = fileFor(new URL(url, 'http://localhost').pathname);
+  const pathname = requestPath(url);
+  if (pathname === null) {
+    send(response, 400, 'Bad request: the URL can’t be read.');
+    return;
+  }
+  const file = fileFor(pathname);
   try {
     if (file && (await stat(file)).isFile()) {
       await serveFile(request, response, file);
@@ -154,6 +172,20 @@ const server = createServer(async (request, response) => {
     return;
   }
   send(response, 404, 'Not found.');
+}
+
+// Every request settles here: one that fails gets a 500, or is cut off if it had started answering, and the server
+// keeps running for everyone else. Nothing from the request is logged.
+const server = createServer((request, response) => {
+  handle(request, response).catch((error) => {
+    console.error(`A request failed (${error?.code ?? error?.name ?? 'unknown error'}).`);
+    try {
+      if (response.headersSent) response.destroy();
+      else send(response, 500, 'The local server couldn’t answer this request.');
+    } catch {
+      response.destroy();
+    }
+  });
 });
 
 server.on('error', (error) => {

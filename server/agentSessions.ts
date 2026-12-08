@@ -7,6 +7,8 @@ export const AGENT_SESSIONS_PREFIX = '/api/agent-sessions';
 const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const EVENTS_PATH = new RegExp(`^${AGENT_SESSIONS_PREFIX}/(${UUID})/events$`, 'i');
 const EVENT_ID = new RegExp(`^${UUID}$`, 'i');
+/** A session or event ID as the Copilot API URL takes it: a lowercase UUID, which can't name another path. */
+const LOWERCASE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 /** The Copilot API hosts GitHub assigns by plan: api.githubcopilot.com, or api.<plan>.githubcopilot.com. */
 export const COPILOT_API_ORIGIN = /^https:\/\/api(?:\.[a-z0-9-]+)?\.githubcopilot\.com$/;
 // The Copilot API version GitHub CLI uses for agent sessions.
@@ -58,6 +60,24 @@ class UpstreamError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/**
+ * The Copilot API URL for one page of a session's events, checked where it's built: the origin must be one of
+ * GitHub's Copilot API hosts, and the session and event IDs lowercase UUIDs. The session ID is also encoded as a single
+ * path segment, and the finished URL must still be on that origin and that one path, so nothing a request carries can
+ * point it at another host or another Copilot API route.
+ */
+export function sessionEventsUrl(origin: string, sessionId: string, pageSize: number, after?: string): string {
+  if (copilotApiOrigin(origin) !== origin) throw new UpstreamError(502, 'GitHub reported a Copilot API host the console doesn’t use.');
+  if (!LOWERCASE_ID.test(sessionId)) throw new UpstreamError(400, 'A run’s session ID is a UUID.');
+  if (after !== undefined && !LOWERCASE_ID.test(after)) throw new UpstreamError(400, 'after must be an event ID.');
+  const query = new URLSearchParams({ page_size: String(pageSize) });
+  if (after !== undefined) query.set('after', after);
+  const path = `/agents/sessions/${encodeURIComponent(sessionId)}/events`;
+  const url = new URL(`${origin}${path}?${query}`);
+  if (url.origin !== origin || url.pathname !== path) throw new UpstreamError(400, 'A run’s session ID is a UUID.');
+  return url.href;
 }
 
 class TooLargeError extends UpstreamError {
@@ -154,9 +174,7 @@ export function createAgentSessions(fetchImpl: FetchLike = fetch) {
       const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)]);
       const origin = await copilotApiFor(token, signal);
       const readPage = async (pageSize: number) => {
-        const query = new URLSearchParams({ page_size: String(pageSize) });
-        if (parsed.after) query.set('after', parsed.after);
-        const upstream = await fetchImpl(`${origin}/agents/sessions/${parsed.sessionId}/events?${query}`, {
+        const upstream = await fetchImpl(sessionEventsUrl(origin, parsed.sessionId, pageSize, parsed.after), {
           headers: {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,

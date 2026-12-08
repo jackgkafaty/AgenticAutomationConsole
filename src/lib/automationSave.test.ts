@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Automation, AutomationRevision } from '../api/types';
-import { isThisSave, replacedBetween } from './automationSave';
+import { isThisSave, replacedBetween, restrictionsSince } from './automationSave';
 
 const ME = 1;
 const SOMEONE_ELSE = 2;
@@ -45,5 +45,31 @@ describe('replacedBetween', () => {
     const same = revision(2, SOMEONE_ELSE, automation({ prompt: 'Close stale issues', updated_at: '2026-01-01T00:00:02Z' }));
 
     expect(replacedBetween([ours, same, start], start, ours, ['prompt'])).toBeNull();
+  });
+});
+
+describe('restrictionsSince', () => {
+  const wide = { issue_opened: { query: 'is:open', write_scope: 'repository' } };
+  const narrow = { issue_opened: { query: 'is:open' } };
+  const start = revision(1, SOMEONE_ELSE, automation({ triggers: wide, updated_at: '2026-01-01T00:00:01Z' }));
+  const theirs = revision(2, SOMEONE_ELSE, automation({ triggers: narrow, updated_at: '2026-01-01T00:00:02Z' }));
+  const ours = revision(3, ME, automation({ triggers: wide, prompt: 'Close stale issues', updated_at: '2026-01-01T00:00:03Z' }));
+  const later = revision(4, SOMEONE_ELSE, automation({ triggers: wide, enabled: false, updated_at: '2026-01-01T00:00:04Z' }));
+
+  it('finds what someone else narrowed between the read and this save, which the save undid', () => {
+    expect(restrictionsSince([later, ours, theirs, start], start, ours)).toEqual([
+      { kind: 'trigger-setting', trigger: 'issue_opened', field: 'write_scope', value: undefined },
+    ]);
+  });
+
+  it('counts every later revision when this save’s own isn’t found', () => {
+    expect(restrictionsSince([later, ours, theirs, start], start).map((restriction) => restriction.kind)).toEqual(['disabled', 'trigger-setting']);
+  });
+
+  it('doesn’t report a restriction that was made again as replaced', () => {
+    expect(replacedBetween([ours, theirs, start], start, ours, ['prompt', 'triggers'])).toMatchObject({ fields: ['triggers'] });
+    expect(
+      replacedBetween([ours, theirs, start], start, ours, ['prompt', 'triggers'], restrictionsSince([ours, theirs, start], start, ours)),
+    ).toBeNull();
   });
 });
