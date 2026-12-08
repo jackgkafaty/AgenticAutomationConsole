@@ -154,7 +154,7 @@ export function AutomationsPage({
     <>
       <PageHeader
         title="Automations"
-        description={`Agent automations GitHub’s automation API returns for ${org}. Edit, run, or delete them here.`}
+        description={`Copilot agent automations in ${org}. Edit, run, or delete them here.`}
         aside={
           <div className={styles.headerActions}>
             <Button
@@ -172,13 +172,13 @@ export function AutomationsPage({
             <Button
               icon={<SyncIcon size={16} />}
               disabled={check.state.status === 'quick' || scanning || (direct !== null && !direct.finished)}
-              title="Load the whole list from GitHub again"
+              title={inventory.everyRepository ? 'Check every repository again' : 'Load your automations from GitHub again'}
               onClick={() => {
-                inventory.refresh();
+                inventory.reload();
                 setRunsKey((value) => value + 1);
               }}
             >
-              Refresh all
+              Reload list
             </Button>
             <span className="visually-hidden" role="status">
               {statusState.status === 'done' && statusState.recent
@@ -213,8 +213,8 @@ export function AutomationsPage({
           <RepoCheckStatus
             state={check.state}
             total={inventory.eligibleCount}
-            quickTitle={`Showing ${plural(items.length, 'automation')} you created`}
-            quickNote="GitHub lists the automations you created. Shared automations other people created only show up when each repository is checked."
+            quickTitle={`${plural(items.length, 'automation')} you created`}
+            quickNote="Shared automations other people created show up when you check every repository."
             quickLoading={loadingLine}
             fullLabel={inventory.reposLoading ? 'Loading repositories…' : 'Check every repository'}
             fullDisabled={inventory.reposLoading}

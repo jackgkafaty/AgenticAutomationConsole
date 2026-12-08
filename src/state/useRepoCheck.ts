@@ -11,15 +11,24 @@ import { scanWithConcurrency } from '../lib/scan';
  */
 const FULL_CHECK_CONCURRENCY = BACKGROUND_CONNECTIONS;
 
+/** A finished check: the quick pass, or every repository checked. */
+export interface ReadyCheck<Row> {
+  status: 'ready';
+  mode: 'quick' | 'full';
+  rows: Row[];
+  note?: string;
+}
+
 export type CheckState<Row> =
   | { status: 'idle' }
   /** `rows`: what a quick pass that reports as it goes has found so far. `startedAt`: when it began, in epoch ms. */
   | { status: 'quick'; rows: Row[]; startedAt: number }
-  | { status: 'ready'; mode: 'quick' | 'full'; rows: Row[]; note?: string }
+  | ReadyCheck<Row>
   | {
       status: 'full';
       rows: Row[];
-      quickRows: Row[] | null;
+      /** What Stop goes back to: the results from before, when there were any. */
+      back: ReadyCheck<Row> | null;
       completed: number;
       total: number;
       waiting: boolean;
@@ -48,10 +57,12 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
 
   useEffect(() => () => controller.current?.abort(), []);
 
-  const runFull = useCallback(async (targets: Repository[], check: RepoCheck<Row>, quickRows: Row[] | null, note?: string) => {
+  /** Checks every repository. `before`, what Stop goes back to, is a quick pass's rows or earlier results. */
+  const runFull = useCallback(async (targets: Repository[], check: RepoCheck<Row>, before: Row[] | ReadyCheck<Row> | null, note?: string) => {
     const signal = restart(controller);
     const rows: Row[] = [];
-    setState({ status: 'full', rows: [], quickRows, completed: 0, total: targets.length, waiting: false });
+    const back: ReadyCheck<Row> | null = Array.isArray(before) ? { status: 'ready', mode: 'quick', rows: before } : before;
+    setState({ status: 'full', rows: [], back, completed: 0, total: targets.length, waiting: false });
     try {
       await scanWithConcurrency(
         targets,
@@ -116,14 +127,11 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
     [runFull],
   );
 
-  /** Stops a full check and returns to the quick results when there were any. */
+  /** Stops a full check and goes back to the results from before it, when there were any. */
   const stopFull = useCallback(() => {
     controller.current?.abort();
-    setState((previous) =>
-      previous.status === 'full' && previous.quickRows
-        ? { status: 'ready', mode: 'quick', rows: previous.quickRows }
-        : { status: 'idle' },
-    );
+    // A check that finished as Stop was pressed keeps its results.
+    setState((previous) => (previous.status === 'full' ? (previous.back ?? { status: 'idle' }) : previous));
   }, []);
 
   const reset = useCallback(() => {

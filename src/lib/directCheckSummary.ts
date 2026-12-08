@@ -28,7 +28,7 @@ export function directCheckSummary(outcome: DirectCheckOutcome): { tone: 'succes
     return {
       tone: 'warning',
       title: 'Checking stopped early',
-      text: `It stopped after ${checked.toLocaleString()} of ${plural(total, 'eligible repository', 'eligible repositories')}${stoppedBy ? `: ${stoppedBy}` : '.'} ${yours} found; ones in the rest may be missing. Refresh all to try again.`,
+      text: `It stopped after ${checked.toLocaleString()} of ${plural(total, 'eligible repository', 'eligible repositories')}${stoppedBy ? `: ${stoppedBy}` : '.'} ${yours} found; ones in the rest may be missing. Reload list to try again.`,
     };
   }
   const ineligible =
@@ -39,7 +39,7 @@ export function directCheckSummary(outcome: DirectCheckOutcome): { tone: 'succes
     return {
       tone: 'warning',
       title: `${plural(failed, 'repository', 'repositories')} couldn’t be checked`,
-      text: `${yours} in the other eligible repositories. Automations in the ${failed === 1 ? 'one' : failed.toLocaleString()} that couldn’t be checked, even on a second try, may be missing; for example, ${firstFailure ?? 'one of them'} Refresh all to try again.${ineligible}`,
+      text: `${yours} in the other eligible repositories. Automations in the ${failed === 1 ? 'one' : failed.toLocaleString()} that couldn’t be checked, even on a second try, may be missing; for example, ${firstFailure ?? 'one of them'} Reload list to try again.${ineligible}`,
     };
   }
   return {

@@ -115,6 +115,15 @@ export async function scanRepository(client: GitHubClient, repo: Repository, opt
   }
 }
 
+/**
+ * While every repository is checked again: what the check has found, then, for repositories it hasn't reached yet, what
+ * was listed before.
+ */
+export function recheckingRows<Row extends { repo: { full_name: string } }>(checked: readonly Row[], before: readonly Row[]): Row[] {
+  const done = new Set(checked.map((row) => repoKey(row.repo.full_name)));
+  return [...checked, ...before.filter((row) => !done.has(repoKey(row.repo.full_name)))];
+}
+
 /** One entry per automation ID, in the order the groups are given, sorted by name and then repository. */
 export function flattenInventory(...groups: readonly (readonly InventoryRow[])[]): InventoryItem[] {
   const items = new Map<string, InventoryItem>();

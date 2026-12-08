@@ -79,7 +79,7 @@ export function CreateFlow({
   const [bypassEnterprise, setBypassEnterprise] = useState(false);
   // Every automation of yours that deploys created or found, by ID, including runs started over with "Create another".
   // A create whose bypass step then failed still counts; one a dropped connection left unconfirmed shows up on the next
-  // Refresh all.
+  // Reload list.
   const found = useRef(new Map<string, InventoryItem>());
   const exit = () => onExit([...found.current.values()]);
 

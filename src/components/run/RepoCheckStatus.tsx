@@ -1,7 +1,7 @@
 import { SearchIcon, StopIcon, SyncIcon } from '@primer/octicons-react';
 import type { ReactNode } from 'react';
 import { MAX_REQUESTS_PER_SECOND } from '../../api/client';
-import { formatDuration, plural } from '../../lib/format';
+import { plural } from '../../lib/format';
 import type { CheckState } from '../../state/useRepoCheck';
 import { Button } from '../ui/Button';
 import { Callout, ProgressBar, Spinner } from '../ui/Feedback';
@@ -39,11 +39,13 @@ export function RepoCheckStatus<Row>({
   onStop: () => void;
   onRetry: () => void;
 }) {
-  const estimate = formatDuration((total / MAX_REQUESTS_PER_SECOND) * 1000);
+  // How long checking every repository takes, said only when it's a minute or more.
+  const estimateMs = (total / MAX_REQUESTS_PER_SECOND) * 1000;
   const fullButton =
     onFullCheck && fullLabel ? (
       <Button size="sm" icon={<SearchIcon size={16} />} disabled={fullDisabled} onClick={onFullCheck}>
-        {fullLabel} (about {estimate})
+        {fullLabel}
+        {estimateMs >= 60_000 ? ` (about ${plural(Math.round(estimateMs / 60_000), 'minute')})` : ''}
       </Button>
     ) : null;
 

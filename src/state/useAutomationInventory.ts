@@ -10,6 +10,7 @@ import {
   type InventoryRow,
   type ListedAutomation,
   quickInventory,
+  recheckingRows,
   repoKey,
   scanRepository,
 } from '../lib/inventory';
@@ -89,7 +90,7 @@ export function useAutomationInventory(search = '') {
   // Pages of GitHub's list of yours that have arrived, and what checking repositories directly has found.
   const [pages, setPages] = useState(0);
   const [direct, setDirect] = useState<DirectCheck>(NO_DIRECT_CHECK);
-  // Starting over, with Refresh, starts the direct check over too.
+  // Starting over, with Reload list, starts the direct check over too.
   const [generation, setGeneration] = useState(0);
 
   const knownRepos = useMemo(() => new Map(repos.repos.map((repo) => [repoKey(repo.full_name), repo])), [repos.repos]);
@@ -252,10 +253,13 @@ export function useAutomationInventory(search = '') {
   };
 
   const items = useMemo<ListedAutomation[]>(() => {
+    const state = check.state;
     // Rows found so far show while your automations load, and stay if loading stops.
-    const live = 'rows' in check.state ? check.state.rows : [];
+    const live = 'rows' in state ? state.rows : [];
+    // While every repository is checked again, what was listed before stays until its repository has been checked.
+    const rows = state.status === 'full' && state.back ? recheckingRows(live, state.back.rows) : live;
     // What was just created comes first, so its copy is the one listed.
-    return flattenInventory(added, live, quickRows, direct.rows)
+    return flattenInventory(added, rows, quickRows, direct.rows)
       .filter(({ automation }) => !deleted.has(automation.id))
       .map(({ automation, repo }) => {
         const known = knownRepos.get(repoKey(repo.full_name));
@@ -269,6 +273,32 @@ export function useAutomationInventory(search = '') {
       });
   }, [added, check.state, quickRows, direct.rows, knownRepos, updates, deleted]);
   const scanErrors = check.state.status === 'ready' && check.state.mode === 'full' ? check.state.rows.filter((row) => row.error) : [];
+
+  /**
+   * Loads the list again as it's shown: your automations, or, once every repository has been checked, every repository
+   * again, so a reload never quietly drops the shared automations others created.
+   */
+  const reload = () => {
+    const state = check.state;
+    if (!(state.status === 'ready' && state.mode === 'full')) {
+      refresh();
+      return;
+    }
+    // The list stays as it is while every repository is checked again: each repository's automations are replaced once
+    // it has been checked, and Stop goes back to it. Yours in repositories the check skips stay, since only GitHub's
+    // list of yours has them.
+    const shown = items.map(({ automation, repo }) => ({ repo, automations: [automation] }));
+    const checked = new Set(eligibleRepos.map((repo) => repoKey(repo.full_name)));
+    setQuickRows(shown.filter((row) => !checked.has(repoKey(row.repo.full_name))));
+    setUpdates(new Map());
+    setAdded([]);
+    setDirect(NO_DIRECT_CHECK);
+    void runFull(eligibleRepos, (target, call) => scanRepository(client, target, call), {
+      ...state,
+      // Repositories that couldn't be checked stay listed as errors if Stop goes back.
+      rows: [...shown, ...state.rows.filter((row) => row.error)],
+    });
+  };
 
   return {
     org,
@@ -301,6 +331,9 @@ export function useAutomationInventory(search = '') {
     eligibleCount: eligibleRepos.length,
     reposLoading: repos.status === 'loading',
     refresh,
+    reload,
+    /** Whether the list has every repository's automations, including shared ones others created. */
+    everyRepository: check.state.status === 'ready' && check.state.mode === 'full',
     checkEveryRepository,
     stopFull,
     applyUpdate,
