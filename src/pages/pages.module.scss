@@ -296,7 +296,8 @@
 .intro {
   display: grid;
   justify-items: center;
-  gap: $space-5;
+  // The animated Copilot head already has room around it inside its frame, so the title follows without a gap.
+  gap: 0;
   padding: $space-4 0 $space-8;
   text-align: center;
   border-bottom: 1px solid var(--cp-border);
