@@ -10,6 +10,8 @@ export interface ProtectionPause {
   summary: string;
   /** The whole explanation. */
   detail: string;
+  /** Waiting on purpose for something you're waiting for, rather than for a limit. */
+  givingWay?: boolean;
 }
 
 type Quota = NonNullable<ProtectedBranches['quota']>;

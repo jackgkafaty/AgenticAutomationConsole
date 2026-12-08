@@ -17,7 +17,15 @@ interface ProtectionQueueOptions<T> {
    * hourly quota is nearly spent. Items asked for first are never held.
    */
   holdBackground?: () => number;
+  /**
+   * Like holdBackground, but lighter: only items nobody asked for first or is waiting on with settle wait, so something
+   * the person is waiting for elsewhere gets the connections without stalling an export.
+   */
+  yieldBackground?: () => number;
 }
+
+/** Why an item is claimed: the background check, rows asked for first, or someone waiting on the answer. */
+type Claim = 'background' | 'first' | 'awaited';
 
 // A held worker looks again this often, so items asked for first aren't kept waiting.
 const HOLD_STEP_MS = 1000;
@@ -32,6 +40,8 @@ export class ProtectionQueue<T> {
   private readonly claims = new Map<number, number>();
   /** How many callers asked for each item first, such as rows on screen; these are never held. */
   private readonly firstClaims = new Map<number, number>();
+  /** How many callers are waiting on each item with settle; these go while background checks give way. */
+  private readonly awaitedClaims = new Map<number, number>();
   private readonly listeners = new Set<(key: number) => void>();
   private waiting: T[] = [];
   private active = 0;
@@ -54,6 +64,11 @@ export class ProtectionQueue<T> {
    * waiting for, such as rows on screen ahead of a background check. Returns a function that gives up this claim.
    */
   ensure(items: readonly T[], { first = false }: { first?: boolean } = {}): () => void {
+    return this.claim(items, first ? 'first' : 'background');
+  }
+
+  private claim(items: readonly T[], kind: Claim): () => void {
+    const first = kind === 'first';
     const claimed: number[] = [];
     const ahead = new Set<number>();
     let added = false;
@@ -70,6 +85,7 @@ export class ProtectionQueue<T> {
         ahead.add(key);
         this.firstClaims.set(key, (this.firstClaims.get(key) ?? 0) + 1);
       }
+      if (kind === 'awaited') this.awaitedClaims.set(key, (this.awaitedClaims.get(key) ?? 0) + 1);
       this.claims.set(key, (this.claims.get(key) ?? 0) + 1);
       claimed.push(key);
     }
@@ -95,7 +111,7 @@ export class ProtectionQueue<T> {
     return () => {
       if (released) return;
       released = true;
-      this.release(claimed, first);
+      this.release(claimed, kind);
     };
   }
 
@@ -128,7 +144,7 @@ export class ProtectionQueue<T> {
         resolve(this.answers(items));
         return;
       }
-      const release = this.ensure(items);
+      const release = this.claim(items, 'awaited');
       const stop = () => {
         this.listeners.delete(onAnswer);
         signal.removeEventListener('abort', onAbort);
@@ -158,13 +174,14 @@ export class ProtectionQueue<T> {
     return answers;
   }
 
-  private release(keys: readonly number[], first: boolean) {
+  private release(keys: readonly number[], kind: Claim) {
     const unclaimed = new Set<number>();
+    const kindClaims = kind === 'first' ? this.firstClaims : kind === 'awaited' ? this.awaitedClaims : null;
     for (const key of keys) {
-      if (first) {
-        const firstLeft = (this.firstClaims.get(key) ?? 0) - 1;
-        if (firstLeft > 0) this.firstClaims.set(key, firstLeft);
-        else this.firstClaims.delete(key);
+      if (kindClaims) {
+        const kindLeft = (kindClaims.get(key) ?? 0) - 1;
+        if (kindLeft > 0) kindClaims.set(key, kindLeft);
+        else kindClaims.delete(key);
       }
       const left = (this.claims.get(key) ?? 0) - 1;
       if (left > 0) {
@@ -194,16 +211,20 @@ export class ProtectionQueue<T> {
   }
 
   // Each worker takes items until none are waiting, from the front of the line, where items asked for first go. While
-  // background work is held, it takes only items asked for first. Only waiting items can be dropped, so an answer always
-  // lands.
+  // background work is held, it takes only items asked for first; while it gives way, items waited on with settle too.
+  // Only waiting items can be dropped, so an answer always lands.
   private async work() {
     while (this.waiting.length > 0) {
       let index = 0;
       const hold = this.options.holdBackground?.() ?? 0;
-      if (hold > 0) {
-        index = this.waiting.findIndex((item) => this.firstClaims.has(this.options.keyOf(item)));
+      const wait = hold > 0 ? hold : (this.options.yieldBackground?.() ?? 0);
+      if (wait > 0) {
+        index = this.waiting.findIndex((item) => {
+          const key = this.options.keyOf(item);
+          return this.firstClaims.has(key) || (hold <= 0 && this.awaitedClaims.has(key));
+        });
         if (index < 0) {
-          await pause(Math.min(hold, HOLD_STEP_MS));
+          await pause(Math.min(wait, HOLD_STEP_MS));
           continue;
         }
       }

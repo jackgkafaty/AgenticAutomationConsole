@@ -41,14 +41,14 @@ export function ScanStatus({ inventory }: { inventory: AutomationInventory }) {
       {repos.status !== 'loading' && protectionChecked < repos.repos.length ? (
         <span className={styles.scanItem} title={protection.pause?.detail}>
           {protection.pause ? (
-            <ClockIcon size={16} className={styles.scanWarning} aria-hidden="true" />
+            <ClockIcon size={16} className={protection.pause.givingWay ? undefined : styles.scanWarning} aria-hidden="true" />
           ) : (
             <Spinner size="sm" />
           )}
           Branch protection: {protectionChecked.toLocaleString()} of {loaded}
           {protection.pause ? (
             <>
-              <span className={styles.scanPaused} aria-hidden="true">
+              <span className={protection.pause.givingWay ? undefined : styles.scanPaused} aria-hidden="true">
                 · {protection.pause.summary}
               </span>
               <span className="visually-hidden">. {protection.pause.detail}</span>

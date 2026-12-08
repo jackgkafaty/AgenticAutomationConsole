@@ -32,9 +32,11 @@ interface DirectCheck {
   checked: number;
   /** Every repository has been checked. */
   finished: boolean;
+  /** When checking began, in epoch milliseconds. */
+  startedAt: number;
 }
 
-const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false };
+const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false, startedAt: 0 };
 
 /**
  * The organization's agent automations, straight from GitHub's automation API, so only automations that exist are
@@ -44,7 +46,8 @@ const NO_DIRECT_CHECK: DirectCheck = { rows: [], checked: 0, finished: false };
  * thousands, the direct check goes on through every repository so the list still completes.
  */
 export function useAutomationInventory() {
-  const { session, repos } = useSession();
+  const { session, repos, protection } = useSession();
+  const { hold: holdProtection } = protection;
   const { client } = session;
   const org = session.org.login;
   const userId = session.user.id;
@@ -96,6 +99,9 @@ export function useAutomationInventory() {
     let checked = 0;
     let next = 0;
     let working = DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS;
+    let startedAt = 0;
+    // The background branch protection check waits meanwhile, so this gets the connections and GitHub's request rate.
+    let release: (() => void) | undefined;
     const work = async (background: boolean) => {
       try {
         while (!signal.aborted) {
@@ -111,16 +117,21 @@ export function useAutomationInventory() {
           checked += 1;
           const mine = createdBy(row, userId);
           if (mine) found.push(mine);
-          setDirect({ rows: [...found], checked, finished: false });
+          setDirect({ rows: [...found], checked, finished: false, startedAt });
         }
       } finally {
         working -= 1;
-        if (working === 0 && !signal.aborted) setDirect({ rows: [...found], checked, finished: true });
+        if (working === 0) {
+          release?.();
+          if (!signal.aborted) setDirect({ rows: [...found], checked, finished: true, startedAt });
+        }
       }
     };
     // A list that comes back within a few seconds needs no direct check. Otherwise, as many at once as the browser's
     // connections allow; the client's pacing keeps them within GitHub's limits.
     const timer = setTimeout(() => {
+      startedAt = Date.now();
+      release = holdProtection();
       for (let worker = 0; worker < DIRECT_CHECK_FOREGROUND + BACKGROUND_CONNECTIONS; worker += 1) {
         work(worker >= DIRECT_CHECK_FOREGROUND).catch(() => undefined);
       }
@@ -128,8 +139,9 @@ export function useAutomationInventory() {
     return () => {
       clearTimeout(timer);
       controller.abort();
+      release?.();
     };
-  }, [checkingDirectly, generation, client, userId]);
+  }, [checkingDirectly, generation, client, userId, holdProtection]);
 
   const refresh = () => {
     setQuickRows([]);
@@ -185,7 +197,10 @@ export function useAutomationInventory() {
     /** While your automations load: when loading started, and how many pages of GitHub's list have arrived. */
     loading: check.state.status === 'quick' ? { since: check.state.startedAt, pages } : null,
     /** Checking repositories directly for yours, while GitHub's list of them loads or after it fails. */
-    direct: checkingDirectly && direct.checked > 0 ? { checked: direct.checked, total: eligibleRepos.length, finished: direct.finished } : null,
+    direct:
+      checkingDirectly && direct.checked > 0
+        ? { checked: direct.checked, total: eligibleRepos.length, finished: direct.finished, startedAt: direct.startedAt }
+        : null,
     scanErrors,
     eligibleCount: eligibleRepos.length,
     reposLoading: repos.status === 'loading',

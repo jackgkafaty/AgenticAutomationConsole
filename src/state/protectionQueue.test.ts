@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ProtectionQueue } from './protectionQueue';
 
 /** A queue that checks one item at a time and answers only when the test says so. */
-function controlledQueue(extra: { holdBackground?: () => number } = {}) {
+function controlledQueue(extra: { holdBackground?: () => number; yieldBackground?: () => number } = {}) {
   const answers = new Map<number, (answer: 'yes' | 'no') => void>();
   const checked: number[] = [];
   const queue = new ProtectionQueue<number>({
@@ -101,6 +101,37 @@ describe('ProtectionQueue', () => {
     await answer(1, 'no');
     await answer(2, 'no');
     expect(checked).toEqual([3, 1, 2]);
+  });
+
+  it('gives way to something else without stalling items asked for first or waited on', async () => {
+    let yielding = true;
+    let held = false;
+    const { queue, checked, answer } = controlledQueue({
+      yieldBackground: () => (yielding ? 5 : 0),
+      holdBackground: () => (held ? 5 : 0),
+    });
+    queue.ensure([1, 2, 3]);
+    const exported = queue.settle([2], new AbortController().signal);
+    queue.ensure([4], { first: true });
+    await answer(4, 'yes');
+    await answer(2, 'no');
+    await expect(exported).resolves.toEqual(new Map([[2, 'no']]));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(checked).toEqual([4, 2]);
+
+    // The hourly reserve is stricter: only items asked for first go, even ones waited on.
+    held = true;
+    const waited = queue.settle([5], new AbortController().signal);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(checked).toEqual([4, 2]);
+
+    held = false;
+    yielding = false;
+    await answer(1, 'no');
+    await answer(3, 'no');
+    await answer(5, 'yes');
+    await expect(waited).resolves.toEqual(new Map([[5, 'yes']]));
+    expect(checked).toEqual([4, 2, 1, 3, 5]);
   });
 
   it('settles from answers already on the way, and gives up its claim when aborted', async () => {

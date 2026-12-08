@@ -20,6 +20,12 @@ export interface BranchProtection {
   /** Checks these repositories again ahead of everything else, even ones already answered. Returns a release function. */
   recheck: (repos: readonly Repository[]) => () => void;
   /**
+   * Holds back the background check, so something the person is waiting for, such as their automations loading, gets
+   * its connections and GitHub's request rate. Repositories asked for first or waited on, such as for an export, still
+   * go. Returns a release function.
+   */
+  hold: () => () => void;
+  /**
    * Why checks are paused and until when: the background check keeps the last of GitHub's hourly limit for your own
    * actions, and a rate limit from GitHub pauses every request.
    */
@@ -34,6 +40,15 @@ const FLUSH_MS = 120;
 const SAVE_MS = 1000;
 // The background check waits while GitHub's hourly REST quota is this low, keeping the rest for what you do.
 const QUOTA_RESERVE = 250;
+// How long a background check giving way waits before looking again.
+const YIELD_STEP_MS = 1000;
+const GIVING_WAY: ProtectionPause = {
+  until: Number.POSITIVE_INFINITY,
+  summary: 'waiting while your automations load',
+  detail:
+    'The background check waits while your automations load, so they load as fast as GitHub allows, then carries on. Repositories you open, select, or export are still checked.',
+  givingWay: true,
+};
 
 type Validators = Map<number, ProtectedBranches>;
 
@@ -82,6 +97,8 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
     // The background check's own wait for the hourly reset, and GitHub's rate limit pause on every request.
     let reserve: ProtectionPause | null = null;
     let rateLimit: ProtectionPause | null = null;
+    // Holds taken by something the person is waiting for, such as their automations loading.
+    let holds = 0;
     let shown: ProtectionPause | null = null;
     let expiryTimer = 0;
     // A rate limit holds everything, so it's the one shown; each pause clears itself when its time comes.
@@ -89,9 +106,9 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
       const now = Date.now();
       if (rateLimit && rateLimit.until <= now) rateLimit = null;
       if (reserve && reserve.until <= now) reserve = null;
-      const next = rateLimit ?? reserve;
+      const next = rateLimit ?? reserve ?? (holds > 0 ? GIVING_WAY : null);
       window.clearTimeout(expiryTimer);
-      expiryTimer = next ? window.setTimeout(publish, next.until - now + 50) : 0;
+      expiryTimer = next && Number.isFinite(next.until) ? window.setTimeout(publish, next.until - now + 50) : 0;
       if (next?.detail === shown?.detail) return;
       shown = next;
       setPause(next);
@@ -125,11 +142,24 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
       }
       return next ? next.until - now : 0;
     };
+    const yieldBackground = () => (holds > 0 ? YIELD_STEP_MS : 0);
+    const hold = () => {
+      holds += 1;
+      publish();
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        holds -= 1;
+        publish();
+      };
+    };
     const queue: ProtectionQueue<Repository> = new ProtectionQueue<Repository>({
       keyOf: (repo) => repo.id,
       check: async (repo) => ((await checkOne(repo)).protected ? 'yes' : 'no'),
       concurrency: CONCURRENCY,
       holdBackground,
+      yieldBackground,
       onChange: () => {
         if (flushTimer) return;
         flushTimer = window.setTimeout(() => {
@@ -149,7 +179,7 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
         saveValidators(storageKey, validators);
       }
     };
-    return { queue, stop, onRateLimitPause, publish };
+    return { queue, stop, onRateLimitPause, publish, hold };
   });
 
   useEffect(() => {
@@ -171,6 +201,7 @@ export function useBranchProtection(client: GitHubClient, storageKey: string): B
     [store],
   );
   const recheck = useCallback((repos: readonly Repository[]) => store.queue.recheck(repos), [store]);
+  const hold = useCallback(() => store.hold(), [store]);
 
-  return useMemo(() => ({ statuses, ensure, settle, recheck, pause }), [statuses, ensure, settle, recheck, pause]);
+  return useMemo(() => ({ statuses, ensure, settle, recheck, hold, pause }), [statuses, ensure, settle, recheck, hold, pause]);
 }

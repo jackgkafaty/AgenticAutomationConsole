@@ -1,5 +1,6 @@
 import { AgentIcon, EyeIcon, PencilIcon, PlayIcon, PlusIcon, SearchIcon, SyncIcon, TrashIcon } from '@primer/octicons-react';
 import { useEffect, useRef, useState } from 'react';
+import { DirectCheckStatus } from '../components/run/DirectCheckStatus';
 import { RepoCheckStatus } from '../components/run/RepoCheckStatus';
 import { Button } from '../components/ui/Button';
 import { Badge, Callout, EmptyState, Skeleton } from '../components/ui/Feedback';
@@ -49,6 +50,17 @@ function PageCheckbox({
   );
 }
 
+/** Why GitHub's list of your automations didn't load, as a sentence. */
+function listFailure(httpStatus: number | undefined, message: string): string {
+  if (httpStatus === 504) {
+    return 'GitHub timed out putting together its list of your automations (HTTP 504), which can happen with thousands of them.';
+  }
+  if (httpStatus !== undefined && httpStatus >= 500) {
+    return `GitHub couldn’t finish its list of your automations (HTTP ${httpStatus}).`;
+  }
+  return `GitHub’s list of your automations didn’t load: ${message}`;
+}
+
 /** Every automation in the organization in one list, with edit, run, and delete on each, and run and delete for a selection. */
 export function AutomationsPage({
   inventory,
@@ -83,19 +95,23 @@ export function AutomationsPage({
   const { loading, direct } = inventory;
   const now = useNow(loading !== null || (direct !== null && !direct.finished));
   const waited = loading ? formatDuration(now - loading.since) : '';
-  const checkedDirectly = direct
-    ? `${direct.checked.toLocaleString()} of ${plural(direct.total, 'repository', 'repositories')} checked directly`
-    : '';
   // What's happening while GitHub's list of yours loads: how long it's taken, and what has shown up meanwhile.
   const loadingLine = !loading
     ? undefined
     : direct?.finished
-      ? `Every repository checked directly: ${plural(items.length, 'automation')} of yours (${waited}). GitHub’s list, still loading, can add ones in repositories that can’t be changed.`
+      ? `Every repository checked directly: ${plural(items.length, 'automation')} of yours (${waited}). GitHub’s list, still loading, can add ones in repositories the console can’t change.`
       : loading.pages === 0
-        ? direct
-          ? `Asking GitHub for your automations (${waited}). Meanwhile, ${plural(items.length, 'automation')} of yours found so far, ${checkedDirectly}.`
-          : `Asking GitHub for your automations (${waited}). With thousands, GitHub takes about 2 minutes to send the first ones.`
-        : `Loading your automations: ${items.length.toLocaleString()} so far (${waited}). GitHub sends them in batches, about every 2 minutes with thousands${direct ? `; ${checkedDirectly}` : ''}.`;
+        ? `Asking GitHub for your automations (${waited}). With thousands, GitHub takes about 2 minutes to send the first ones.`
+        : `Loading your automations: ${items.length.toLocaleString()} so far (${waited}). GitHub sends them in batches, about every 2 minutes with thousands.`;
+  // Checking each repository goes on while GitHub's list loads, and through every repository if that list fails.
+  const failure = check.state.status === 'error' ? listFailure(check.state.httpStatus, check.state.message) : '';
+  const directWhy = failure
+    ? `${failure} So each repository is being checked instead. That finds every automation of yours the console can change, and finishes on its own.`
+    : `${
+        loading && loading.pages > 0
+          ? `GitHub is still sending its list of your automations in batches (${waited} so far).`
+          : `GitHub is still putting together its list of your automations (${waited} so far; with thousands that can take several minutes).`
+      } Meanwhile each repository is checked directly, so yours show up as they’re found.`;
   const isSelected = (item: ListedAutomation) => !item.blocked && selected.has(item.automation.id);
 
   const sharedCount = items.filter((item) => automationType(item.automation) === 'shared').length;
@@ -139,7 +155,7 @@ export function AutomationsPage({
           <div className={styles.headerActions}>
             <Button
               icon={<SyncIcon size={16} />}
-              disabled={check.state.status === 'quick' || scanning}
+              disabled={check.state.status === 'quick' || scanning || (direct !== null && !direct.finished)}
               onClick={() => {
                 inventory.refresh();
                 setRunsKey((value) => value + 1);
@@ -155,21 +171,19 @@ export function AutomationsPage({
       />
 
       <div className={styles.stack}>
-        {check.state.status === 'error' && direct ? (
-          <Callout
-            tone={direct.finished ? 'info' : 'warning'}
-            live
-            title={direct.finished ? 'Listed by checking each repository' : 'Checking each repository instead'}
-            action={
-              <Button size="sm" icon={<SyncIcon size={16} />} onClick={inventory.refresh}>
-                Try again
-              </Button>
-            }
-          >
-            GitHub’s list of your automations stopped: {check.state.message}{' '}
-            {direct.finished
-              ? `So every repository was checked directly instead: ${plural(items.length, 'automation')} of yours.`
-              : `So repositories are being checked directly instead: ${plural(items.length, 'automation')} of yours so far, ${checkedDirectly}.`}
+        {direct && !direct.finished ? (
+          <DirectCheckStatus
+            found={items.length}
+            checked={direct.checked}
+            total={direct.total}
+            startedAt={direct.startedAt}
+            now={now}
+            why={directWhy}
+          />
+        ) : check.state.status === 'error' && direct ? (
+          <Callout tone="info" live title="Listed by checking each repository">
+            {failure} So all {plural(direct.total, 'repository', 'repositories')} were checked directly:{' '}
+            {plural(items.length, 'automation')} of yours. Ones in repositories the console can’t change may be missing.
           </Callout>
         ) : (
           <RepoCheckStatus

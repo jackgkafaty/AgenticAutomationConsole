@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BACKGROUND_CONNECTIONS, isAbortError } from '../api/client';
+import { BACKGROUND_CONNECTIONS, GitHubApiError, isAbortError } from '../api/client';
 import { describeError } from '../api/errors';
 import type { CallOptions } from '../api/github';
 import type { Repository } from '../api/types';
@@ -24,10 +24,12 @@ export type CheckState<Row> =
       total: number;
       waiting: boolean;
     }
-  /** `rows`: what was found before it stopped, to show, never to act on. */
-  | { status: 'error'; message: string; rows: Row[] };
+  /** `rows`: what was found before it stopped, to show, never to act on. `httpStatus`: GitHub's answer, if any. */
+  | { status: 'error'; message: string; rows: Row[]; httpStatus?: number };
 
 export type RepoCheck<Row> = (repo: Repository, call: CallOptions) => Promise<Row>;
+
+const httpStatusOf = (error: unknown) => (error instanceof GitHubApiError ? error.status : undefined);
 
 const byRepoName = <Row extends { repo: Repository }>(a: Row, b: Row) => a.repo.full_name.localeCompare(b.repo.full_name);
 
@@ -73,7 +75,9 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
       );
       setState({ status: 'ready', mode: 'full', rows: [...rows].sort(byRepoName), note });
     } catch (error) {
-      if (!isAbortError(error)) setState({ status: 'error', message: describeError(error), rows: [...rows].sort(byRepoName) });
+      if (!isAbortError(error)) {
+        setState({ status: 'error', message: describeError(error), rows: [...rows].sort(byRepoName), httpStatus: httpStatusOf(error) });
+      }
     }
   }, []);
 
@@ -102,7 +106,7 @@ export function useRepoCheck<Row extends { repo: Repository }>() {
       } catch (error) {
         if (isAbortError(error) || signal.aborted) return;
         if (!fallback) {
-          setState({ status: 'error', message: describeError(error), rows: found });
+          setState({ status: 'error', message: describeError(error), rows: found, httpStatus: httpStatusOf(error) });
           return;
         }
         await runFull(
