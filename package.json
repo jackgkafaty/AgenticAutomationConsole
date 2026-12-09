@@ -1,7 +1,7 @@
 {
   "name": "agentic-automation-console",
   "private": true,
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Create, edit, and bulk-manage GitHub Copilot agent automations across an organization.",
   "type": "module",
   "scripts": {
