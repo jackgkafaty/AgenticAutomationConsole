@@ -79,8 +79,11 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=ref,event=pr
+          # The metadata step would otherwise take these from the repository's name and About text, overriding the
+          # Dockerfile's labels.
           labels: |
             org.opencontainers.image.title=Agentic Automation Console
+            org.opencontainers.image.description=View, create, edit, run, and delete GitHub Copilot agent automations across an organization's repositories.
 
       - name: Build and publish
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
