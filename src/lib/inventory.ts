@@ -2,6 +2,7 @@ import { type GitHubClient, isAbortError } from '../api/client';
 import { describeError, isAuthenticationError } from '../api/errors';
 import { type CallOptions, listRepoAutomations, listUserAutomations } from '../api/github';
 import type { Automation, AutomationType, Repository } from '../api/types';
+import { NO_PROPERTY_FILTER, type PropertyFilterValue } from './customProperties';
 
 /** The automations GitHub returned for one repository. */
 export interface InventoryRow {
@@ -23,14 +24,19 @@ export interface ListedAutomation extends InventoryItem {
 
 export type InventoryFilter = 'all' | AutomationType;
 
-/** What the automation list shows: a name or repository filter, a type or selection filter, and a page. */
+/**
+ * What the automation list shows: a name or repository filter, a type or selection filter, a filter by a custom
+ * property of each automation's repository, and a page.
+ */
 export interface InventoryView {
   query: string;
   filter: InventoryFilter | 'selected';
+  /** Absent means no custom property filter. */
+  property?: PropertyFilterValue;
   page: number;
 }
 
-export const INITIAL_INVENTORY_VIEW: InventoryView = { query: '', filter: 'all', page: 1 };
+export const INITIAL_INVENTORY_VIEW: InventoryView = { query: '', filter: 'all', property: NO_PROPERTY_FILTER, page: 1 };
 
 type RepositoryReference = NonNullable<Automation['repository']>;
 

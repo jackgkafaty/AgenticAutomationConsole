@@ -12,8 +12,11 @@ const GITHUB_ORIGIN = 'https://github.com';
  */
 export const DEFAULT_CLIENT_ID = 'Ov23ctFX3mLL9hn6cXR7';
 
-/** What signing in asks for: what a classic token with the repo scope can do, and the user's organizations to pick from. */
-export const SIGN_IN_SCOPES = 'repo read:org';
+/**
+ * What signing in asks for: what a classic token with the repo scope can do, the user's organizations to pick from, and
+ * admin:org, which GitHub requires to manage custom properties.
+ */
+export const SIGN_IN_SCOPES = 'repo read:org admin:org';
 
 const CLIENT_ID = /^[A-Za-z0-9._-]{8,64}$/;
 const DEVICE_CODE = /^[A-Za-z0-9]{8,128}$/;

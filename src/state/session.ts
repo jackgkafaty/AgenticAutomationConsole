@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react';
 import type { GitHubClient } from '../api/client';
-import type { GitHubOrg, GitHubUser, Repository } from '../api/types';
+import type { CustomPropertyDefinition, GitHubOrg, GitHubUser, PropertyValue, Repository } from '../api/types';
 import type { BranchProtection } from './useBranchProtection';
 
 export type TokenKind = 'fine-grained' | 'classic' | 'oauth' | 'github-app' | 'unknown';
@@ -44,12 +44,37 @@ export interface RepoState {
   error?: string;
 }
 
+/** The organization's custom property definitions, read once per sign-in and kept current as they're changed here. */
+export interface PropertySchemaState {
+  status: 'loading' | 'ready' | 'error';
+  definitions: CustomPropertyDefinition[];
+  error?: string;
+  /** Set while values are read again from GitHub. */
+  refreshingValues: boolean;
+  valuesError?: string;
+}
+
+export interface PropertyStore {
+  schema: PropertySchemaState;
+  /** Reads the definitions again; GitHub answers 304 for free when nothing changed. */
+  refresh: () => Promise<void>;
+  /** Puts a definition GitHub just saved into the list. */
+  saved: (definition: CustomPropertyDefinition) => void;
+  /** Drops a deleted definition, and its values from every repository. */
+  removed: (name: string) => void;
+  /** Replaces the values of repositories that were just written, by repository ID. */
+  applyValues: (values: ReadonlyMap<number, Record<string, PropertyValue>>) => void;
+  /** Reads every repository's values again, for changes made outside this console or that follow from a new default. */
+  refreshValues: () => Promise<void>;
+}
+
 export interface SessionContextValue {
   session: Session;
   repos: RepoState;
   reloadRepos: () => void;
   /** Which repositories have branch protection, checked as they're shown. */
   protection: BranchProtection;
+  properties: PropertyStore;
   /** Marks a bulk run as active so the app blocks navigation away from it. */
   setBusy: (busy: boolean) => void;
 }

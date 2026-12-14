@@ -7,6 +7,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   contents: 'Contents',
   administration: 'Administration',
   members: 'Members',
+  organization_custom_properties: 'Custom properties (organization)',
 };
 
 /** Formats `x-accepted-github-permissions` (for example `agent_tasks=write`) for people. */
@@ -23,7 +24,7 @@ export function formatPermissions(header: string): string {
     .join(', ');
 }
 
-export type ErrorContext = 'general' | 'automations' | 'organization';
+export type ErrorContext = 'general' | 'automations' | 'organization' | 'properties';
 
 /** What a rate limit means for the person, and when to try again. */
 function rateLimitMessage(error: GitHubApiError): string {
@@ -34,6 +35,22 @@ function rateLimitMessage(error: GitHubApiError): string {
   }
   const wait = retryAfterSeconds !== undefined ? `${retryAfterSeconds.toLocaleString()} seconds` : 'a minute';
   return `GitHub asked for fewer requests at once. Wait ${wait}, then try again.`;
+}
+
+/**
+ * Why GitHub refused a custom property change. It answers 404, not 403, when the token lacks admin:org, and names the
+ * scope it wanted, so the person learns what to fix rather than that something wasn't found.
+ */
+function propertyAccessMessage(error: GitHubApiError): string {
+  const wanted = error.acceptedOAuthScopes ?? [];
+  const held = error.oauthScopes;
+  if (held && wanted.length > 0 && !wanted.some((scope) => held.includes(scope))) {
+    return `This sign-in doesn’t have the ${wanted.join(' or ')} scope GitHub requires to change custom properties. This console is meant for organization owners: sign out and sign in again with GitHub, or use a classic token with admin:org.`;
+  }
+  if (error.acceptedPermissions) {
+    return `The token is missing permissions: ${formatPermissions(error.acceptedPermissions)}. Changing custom properties takes an organization owner.`;
+  }
+  return 'GitHub refused the change. Only organization owners, or people granted custom property permissions in the organization, can change custom properties.';
 }
 
 /** Turns any failure into a short, actionable sentence. Never includes the token. */
@@ -49,6 +66,7 @@ export function describeError(error: unknown, context: ErrorContext = 'general')
   if (error.status === 401) return 'GitHub rejected the token. It may be invalid, expired, or revoked.';
   if (error.ssoUrl) return 'Authorize this token for SAML single sign-on in this organization, then try again.';
   if (error.isRateLimited) return rateLimitMessage(error);
+  if (context === 'properties' && (error.status === 403 || error.status === 404)) return propertyAccessMessage(error);
   if (error.status === 403 && /OAuth App access restrictions/i.test(error.message)) {
     return 'This organization hasn’t approved the console’s GitHub sign-in. An organization owner can approve Agentic Automation Console under Third-party access in the organization’s settings, or you can sign in with a token.';
   }

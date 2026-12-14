@@ -67,6 +67,14 @@ function parseSsoUrl(header: string | null): string | undefined {
   return url && url.startsWith('https://github.com/') ? url : undefined;
 }
 
+function scopeList(header: string | null): string[] | undefined {
+  if (header === null) return undefined;
+  return header
+    .split(',')
+    .map((scope) => scope.trim())
+    .filter(Boolean);
+}
+
 /** An error response from GitHub, or from the local companion when `fromCompanion` is true. */
 export class GitHubApiError extends Error {
   readonly status: number;
@@ -75,6 +83,10 @@ export class GitHubApiError extends Error {
   readonly details: string[];
   readonly ssoUrl?: string;
   readonly acceptedPermissions?: string;
+  /** Classic and OAuth scopes GitHub would have accepted for this request, such as `admin:org`. */
+  readonly acceptedOAuthScopes?: string[];
+  /** The scopes the token has, or undefined for tokens without scopes. */
+  readonly oauthScopes?: string[];
   readonly rateLimit: RateLimitInfo;
 
   constructor(status: number, headers: Headers, body: unknown) {
@@ -88,6 +100,8 @@ export class GitHubApiError extends Error {
     this.details = extractDetails(record.errors);
     this.ssoUrl = parseSsoUrl(headers.get('x-github-sso'));
     this.acceptedPermissions = headers.get('x-accepted-github-permissions') ?? undefined;
+    this.acceptedOAuthScopes = scopeList(headers.get('x-accepted-oauth-scopes'));
+    this.oauthScopes = scopeList(headers.get('x-oauth-scopes'));
     this.rateLimit = {
       remaining: numberHeader(headers, 'x-ratelimit-remaining'),
       limit: numberHeader(headers, 'x-ratelimit-limit'),

@@ -10,7 +10,8 @@ import {
   SyncIcon,
   TrashIcon,
 } from '@primer/octicons-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { PropertyFilter } from '../components/properties/PropertyFilter';
 import { DirectCheckStatus } from '../components/run/DirectCheckStatus';
 import { directCheckSummary } from '../lib/directCheckSummary';
 import { RepoCheckStatus } from '../components/run/RepoCheckStatus';
@@ -18,8 +19,9 @@ import { Button } from '../components/ui/Button';
 import { Badge, Callout, EmptyState, Skeleton } from '../components/ui/Feedback';
 import { SearchInput, Segmented } from '../components/ui/Form';
 import { PageHeader, Pagination } from '../components/ui/Layout';
+import { matchesPropertyFilter, NO_PROPERTY_FILTER } from '../lib/customProperties';
 import { cx, formatDuration, plural, relativeTime } from '../lib/format';
-import { automationType, filterInventory, type InventoryView, type ListedAutomation } from '../lib/inventory';
+import { automationType, filterInventory, type InventoryView, type ListedAutomation, repoKey } from '../lib/inventory';
 import { CLOUD_AGENT_MODELS, findModel } from '../lib/models';
 import { isRunActive, runStateLabel, runStateTone } from '../lib/runState';
 import { useSession } from '../state/session';
@@ -89,7 +91,8 @@ export function AutomationsPage({
   onViewRun: (item: ListedAutomation, taskId?: string) => void;
   onDelete: (items: ListedAutomation[]) => void;
 }) {
-  const { session } = useSession();
+  const { session, repos, properties } = useSession();
+  const definitions = properties.schema.definitions;
   const { org, check, items, scanErrors } = inventory;
   const [runsKey, setRunsKey] = useState(0);
   const scanning = check.state.status === 'full';
@@ -114,10 +117,17 @@ export function AutomationsPage({
 
   const sharedCount = items.filter((item) => automationType(item.automation) === 'shared').length;
   const chosen = items.filter(isSelected);
-  const visible =
+  // Custom property values come from the organization's repository list, which has the latest ones.
+  const records = useMemo(() => new Map(repos.repos.map((repo) => [repoKey(repo.full_name), repo])), [repos.repos]);
+  const recordFor = (item: ListedAutomation) => records.get(repoKey(item.repo.full_name)) ?? item.repo;
+  const itemRepos = useMemo(() => [...new Set(items.map((item) => records.get(repoKey(item.repo.full_name)) ?? item.repo))], [items, records]);
+  const propertyFilter = view.property ?? NO_PROPERTY_FILTER;
+  const filteringByProperty = definitions.some((definition) => definition.property_name === propertyFilter.property);
+  const visible = (
     view.filter === 'selected'
       ? filterInventory(items, view.query, 'all').filter(isSelected)
-      : filterInventory(items, view.query, view.filter);
+      : filterInventory(items, view.query, view.filter)
+  ).filter((item) => matchesPropertyFilter(recordFor(item), propertyFilter, definitions));
   const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
   const currentPage = Math.min(view.page, pageCount);
   const pageItems = visible.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
@@ -133,7 +143,7 @@ export function AutomationsPage({
   const pageSelected = pageSelectable.filter(isSelected).length;
   const visibleSelectable = visible.filter((item) => !item.blocked);
   const searchText = view.query.trim();
-  const narrowed = searchText !== '' || view.filter !== 'all';
+  const narrowed = searchText !== '' || view.filter !== 'all' || filteringByProperty;
   // A search or type filter hides the rest, so the header says so and offers them all back.
   const offerShowAll = narrowed && view.filter !== 'selected' && chosen.length === 0;
   const offerSelectAll =
@@ -250,15 +260,23 @@ export function AutomationsPage({
         {items.length > 0 ? (
           <div className={styles.inventory}>
             <div className={styles.inventoryToolbar}>
-              <SearchInput
-                icon={<SearchIcon size={16} />}
-                type="search"
-                name="automation-search"
-                value={view.query}
-                placeholder="Filter by automation or repository"
-                aria-label="Filter automations by name or repository"
-                onChange={(event) => onViewChange({ ...view, query: event.target.value, page: 1 })}
-              />
+              <div className={styles.inventorySearch}>
+                <SearchInput
+                  icon={<SearchIcon size={16} />}
+                  type="search"
+                  name="automation-search"
+                  value={view.query}
+                  placeholder="Filter by automation or repository"
+                  aria-label="Filter automations by name or repository"
+                  onChange={(event) => onViewChange({ ...view, query: event.target.value, page: 1 })}
+                />
+                <PropertyFilter
+                  definitions={definitions}
+                  repos={itemRepos}
+                  filter={propertyFilter}
+                  onChange={(property) => onViewChange({ ...view, property, page: 1 })}
+                />
+              </div>
               <Segmented<InventoryView['filter']>
                 label="Show automations"
                 value={view.filter}
@@ -289,7 +307,7 @@ export function AutomationsPage({
                 </span>
                 <div className={styles.boxHeaderActions}>
                   {offerShowAll ? (
-                    <Button size="sm" variant="ghost" onClick={() => onViewChange({ ...view, query: '', filter: 'all', page: 1 })}>
+                    <Button size="sm" variant="ghost" onClick={() => onViewChange({ ...view, query: '', filter: 'all', property: NO_PROPERTY_FILTER, page: 1 })}>
                       Show all {items.length.toLocaleString()}
                     </Button>
                   ) : null}
@@ -305,7 +323,7 @@ export function AutomationsPage({
                       <Button size="sm" variant="ghost" onClick={() => onSelectedChange(new Set())}>
                         Clear
                       </Button>
-                      <Button size="sm" icon={<PlayIcon size={16} />} onClick={() => onRun(chosen)}>
+                      <Button size="sm" variant="primary" icon={<PlayIcon size={16} />} onClick={() => onRun(chosen)}>
                         Run
                       </Button>
                       <Button size="sm" variant="danger" icon={<TrashIcon size={16} />} onClick={() => onDelete(chosen)}>

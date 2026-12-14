@@ -163,15 +163,17 @@ export function TokenSignIn({ onConnected, onBack }: { onConnected: (session: Se
               <ul className={styles.requirements}>
                 <li>
                   <strong>Fine-grained token (recommended):</strong> set the resource owner to {org}, give it access to the
-                  repositories you manage, and grant <strong>Agent tasks: Read and write</strong>.{' '}
+                  repositories you manage, and grant <strong>Agent tasks: Read and write</strong>. To manage custom properties,
+                  also grant <strong>Custom properties: Admin</strong> under organization permissions.{' '}
                   <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">
                     Create one <LinkExternalIcon size={12} />
                   </a>
                 </li>
                 <li>
-                  <strong>Classic token:</strong> the <code>repo</code> scope.{' '}
+                  <strong>Classic token:</strong> the <code>repo</code> scope, and <code>admin:org</code> to manage custom
+                  properties.{' '}
                   <a
-                    href="https://github.com/settings/tokens/new?scopes=repo&description=Agentic%20Automation%20Console"
+                    href="https://github.com/settings/tokens/new?scopes=repo,admin:org&description=Agentic%20Automation%20Console"
                     target="_blank"
                     rel="noopener noreferrer"
                   >

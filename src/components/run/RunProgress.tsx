@@ -12,16 +12,20 @@ import styles from './Run.module.scss';
 export function RunProgress({
   runner,
   noun,
+  nounPlural,
   activeVerb,
   doneVerb,
   onExport,
   footer,
   resultLabel = 'Automation ID',
   rowAction,
+  pace,
 }: {
   runner: JobRunner;
   /** Singular noun for the items being changed, such as "automation". */
   noun: string;
+  /** The noun's plural when adding an "s" isn't right. */
+  nounPlural?: string;
   /** For example "Creating" or "Deleting". */
   activeVerb: string;
   /** For example "created" or "deleted". */
@@ -32,6 +36,8 @@ export function RunProgress({
   resultLabel?: string;
   /** A control for one result, such as a button that opens the run it started. */
   rowAction?: (item: JobItem) => ReactNode;
+  /** How requests are paced, when it isn't one request per item. */
+  pace?: string;
 }) {
   const { state, counts, isActive } = runner;
   const now = useNow(isActive || state.wait !== null);
@@ -53,7 +59,7 @@ export function RunProgress({
           ? 'Paused'
           : state.phase === 'review'
             ? 'Waiting for your decision'
-            : `${activeVerb} ${plural(counts.total, noun)}`;
+            : `${activeVerb} ${plural(counts.total, noun, nounPlural)}`;
 
   return (
     <div className={styles.run}>
@@ -118,7 +124,7 @@ export function RunProgress({
                 {activeVerb} in {inFlight.length} repositories at once.
               </>
             )}{' '}
-            Up to {runner.concurrency} run in parallel, paced to stay within GitHub’s rate limits.
+            {pace ?? `Up to ${runner.concurrency} run in parallel, paced to stay within GitHub’s rate limits.`}
           </p>
         ) : null}
 
@@ -177,7 +183,7 @@ export function RunProgress({
             </Button>
           ) : null}
           {!isActive && state.phase !== 'idle' ? (
-            <Button icon={<DownloadIcon size={16} />} onClick={onExport}>
+            <Button variant="primary" icon={<DownloadIcon size={16} />} onClick={onExport}>
               Download report (CSV)
             </Button>
           ) : null}

@@ -12,10 +12,14 @@ import type {
   AutomationRun,
   AutomationType,
   BypassActor,
+  CustomPropertyDefinition,
   GitHubOrg,
   GitHubUser,
   ModelPolicies,
   OrganizationSummary,
+  PropertyAssignment,
+  PropertyValue,
+  PropertyValueType,
   Repository,
   Ruleset,
   RulesetSummary,
@@ -711,4 +715,131 @@ export async function getModelPolicies(client: GitHubClient, org: string, option
   const data = response.data;
   if (!isRecord(data) || !Array.isArray(data.models)) throw new UnexpectedResponseError('model policies');
   return data as unknown as ModelPolicies;
+}
+
+const VALUE_TYPES: readonly PropertyValueType[] = ['string', 'single_select', 'multi_select', 'true_false', 'url'];
+const propertySchemaPath = (org: string) => `/orgs/${enc(org)}/properties/schema`;
+
+function propertyValue(value: unknown): PropertyValue | undefined {
+  if (value === null || typeof value === 'string') return value;
+  return stringList(value);
+}
+
+export function normalizePropertyDefinition(data: unknown): CustomPropertyDefinition | null {
+  if (!isRecord(data) || typeof data.property_name !== 'string') return null;
+  const valueType = VALUE_TYPES.find((type) => type === data.value_type);
+  if (!valueType) return null;
+  const editableBy = data.values_editable_by === 'org_and_repo_actors' || data.values_editable_by === 'org_actors' ? data.values_editable_by : null;
+  return {
+    property_name: data.property_name,
+    value_type: valueType,
+    source_type: data.source_type === 'enterprise' ? 'enterprise' : 'organization',
+    required: data.required === true,
+    default_value: propertyValue(data.default_value) ?? null,
+    description: typeof data.description === 'string' ? data.description : null,
+    allowed_values: stringList(data.allowed_values) ?? null,
+    values_editable_by: editableBy,
+    regex: typeof data.regex === 'string' ? data.regex : null,
+    require_explicit_values: data.require_explicit_values === true,
+  };
+}
+
+/**
+ * The organization's custom property definitions. With the ETag of an earlier answer, GitHub replies 304 when nothing
+ * changed, which doesn't count against the rate limit, and `definitions` is then `null`.
+ */
+export async function listPropertySchema(
+  client: GitHubClient,
+  org: string,
+  options: CallOptions & { etag?: string } = {},
+): Promise<{ definitions: CustomPropertyDefinition[] | null; etag: string | null }> {
+  const response = await call<unknown>(client, 'GET', propertySchemaPath(org), { ...options, ifNoneMatch: options.etag });
+  const etag = response.headers.get('etag');
+  if (response.status === 304) return { definitions: null, etag: etag ?? options.etag ?? null };
+  if (!Array.isArray(response.data)) throw new UnexpectedResponseError('custom properties');
+  const definitions = response.data
+    .map(normalizePropertyDefinition)
+    .filter((definition): definition is CustomPropertyDefinition => definition !== null);
+  return { definitions, etag };
+}
+
+/** Creates a property or replaces its whole definition: anything left out goes back to GitHub's default. */
+export async function putPropertyDefinition(
+  client: GitHubClient,
+  org: string,
+  definition: CustomPropertyDefinition,
+  options: CallOptions = {},
+): Promise<CustomPropertyDefinition> {
+  const body = {
+    value_type: definition.value_type,
+    required: definition.required ?? false,
+    default_value: definition.default_value ?? null,
+    description: definition.description ?? null,
+    allowed_values: definition.allowed_values ?? null,
+    values_editable_by: definition.values_editable_by ?? null,
+    regex: definition.regex ?? null,
+    require_explicit_values: definition.require_explicit_values ?? false,
+  };
+  const path = `${propertySchemaPath(org)}/${enc(definition.property_name)}`;
+  const response = await call<unknown>(client, 'PUT', path, { ...options, body });
+  const saved = normalizePropertyDefinition(response.data);
+  if (!saved) throw new UnexpectedResponseError('the custom property');
+  return saved;
+}
+
+/** Deletes a property, and with it the property's value on every repository. */
+export async function deletePropertyDefinition(client: GitHubClient, org: string, name: string, options: CallOptions = {}) {
+  await call<unknown>(client, 'DELETE', `${propertySchemaPath(org)}/${enc(name)}`, options);
+}
+
+/** GitHub sets values for at most this many repositories in one request. */
+export const PROPERTY_VALUES_BATCH = 30;
+
+/**
+ * Sets the same property values on up to 30 repositories in one request. The request is all or nothing: if GitHub
+ * rejects one repository, none change.
+ */
+export async function setPropertyValues(
+  client: GitHubClient,
+  org: string,
+  repositoryNames: readonly string[],
+  properties: readonly PropertyAssignment[],
+  options: CallOptions = {},
+) {
+  await call<unknown>(client, 'PATCH', `/orgs/${enc(org)}/properties/values`, {
+    ...options,
+    body: { repository_names: repositoryNames, properties },
+  });
+}
+
+export interface RepositoryPropertyValues {
+  repository_id: number;
+  repository_name: string;
+  properties: Record<string, PropertyValue>;
+}
+
+/** Every repository's custom property values, without the rest of the repository, to refresh values already listed. */
+export function listPropertyValues(
+  client: GitHubClient,
+  org: string,
+  options: CallOptions & { onPage?: (items: RepositoryPropertyValues[], progress: PageProgress) => void } = {},
+) {
+  return paginate<RepositoryPropertyValues>(client, `/orgs/${enc(org)}/properties/values`, {
+    background: true,
+    ...options,
+    parallel: BACKGROUND_CONNECTIONS,
+    extract: (data) => {
+      if (!Array.isArray(data)) throw new UnexpectedResponseError('custom property values');
+      return data.flatMap((entry) => {
+        if (!isRecord(entry) || typeof entry.repository_id !== 'number' || !Array.isArray(entry.properties)) return [];
+        const properties: Record<string, PropertyValue> = {};
+        for (const property of entry.properties) {
+          if (!isRecord(property) || typeof property.property_name !== 'string') continue;
+          const value = propertyValue(property.value);
+          if (value !== undefined && value !== null) properties[property.property_name] = value;
+        }
+        return [{ repository_id: entry.repository_id, repository_name: text(entry.repository_name), properties }];
+      });
+    },
+  });
 }

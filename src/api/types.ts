@@ -49,6 +49,40 @@ export interface Repository {
   html_url: string;
   pushed_at?: string | null;
   permissions?: RepoPermissions;
+  /**
+   * The repository's custom property values, keyed by property name, as GitHub lists repositories. Includes values
+   * inherited from a required property's default; properties without a value are absent.
+   */
+  custom_properties?: Record<string, PropertyValue>;
+}
+
+/** A custom property's value: text, a list for multi select, or `null` to unset it. */
+export type PropertyValue = string | string[] | null;
+
+export type PropertyValueType = 'string' | 'single_select' | 'multi_select' | 'true_false' | 'url';
+
+/** A custom property the organization (or its enterprise) defines for repositories. */
+export interface CustomPropertyDefinition {
+  property_name: string;
+  value_type: PropertyValueType;
+  /** `enterprise` definitions are managed by the enterprise; the organization can only set their values. */
+  source_type?: 'organization' | 'enterprise';
+  required?: boolean;
+  /** Repositories without an explicit value inherit this; GitHub requires one for required properties. */
+  default_value?: string | string[] | null;
+  description?: string | null;
+  allowed_values?: string[] | null;
+  /** Who may set values: organization actors only, or repository actors too. */
+  values_editable_by?: 'org_actors' | 'org_and_repo_actors' | null;
+  /** RE2 pattern that text values must match. */
+  regex?: string | null;
+  require_explicit_values?: boolean;
+}
+
+/** One property's new value in a batch write. `null` unsets it, so a required property falls back to its default. */
+export interface PropertyAssignment {
+  property_name: string;
+  value: PropertyValue;
 }
 
 export type AutomationType = 'personal' | 'shared';

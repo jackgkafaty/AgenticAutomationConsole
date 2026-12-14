@@ -53,6 +53,15 @@ const automationId = (value: string) =>
 const rulesetId = (value: string) => /^[0-9]{1,12}$/.test(value);
 const taskId = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 const enterpriseSlug = (value: string) => /^[A-Za-z0-9][A-Za-z0-9-]{0,99}$/.test(value);
+/** GitHub's custom property names: letters, digits, `_`, `-`, `$`, and `#`, encoded exactly once in the path. */
+const propertyName = (value: string) => {
+  try {
+    const name = decodeURIComponent(value);
+    return /^[A-Za-z0-9_$#-]{1,75}$/.test(name) && encodeURIComponent(name) === value;
+  } catch {
+    return false;
+  }
+};
 
 const LIST_QUERY = ['per_page', 'page', 'before', 'after'];
 
@@ -102,6 +111,10 @@ const ROUTES: readonly Route[] = [
     segments: ['agents', 'repos', account, repository, 'automations', automationId, 'revisions'],
     query: ['per_page'],
   },
+  // Custom properties: the organization's definitions, one definition, and values for up to 30 repositories at a time.
+  { methods: ['GET'], segments: ['orgs', account, 'properties', 'schema'] },
+  { methods: ['PUT', 'DELETE'], segments: ['orgs', account, 'properties', 'schema', propertyName] },
+  { methods: ['GET', 'PATCH'], segments: ['orgs', account, 'properties', 'values'], query: ['per_page', 'page'] },
 ];
 
 export type ProxyDecision =

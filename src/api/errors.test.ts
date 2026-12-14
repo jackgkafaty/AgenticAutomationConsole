@@ -19,4 +19,20 @@ describe('describeError', () => {
     const slowDown = new GitHubApiError(429, new Headers({ 'retry-after': '60' }), { message: 'secondary rate limit' });
     expect(describeError(slowDown)).toBe('GitHub asked for fewer requests at once. Wait 60 seconds, then try again.');
   });
+
+  it('explains a custom property change refused for a missing admin:org scope, which GitHub reports as 404', () => {
+    const missingScope = new GitHubApiError(
+      404,
+      new Headers({ 'x-accepted-oauth-scopes': 'admin:org', 'x-oauth-scopes': 'repo, read:org' }),
+      { message: 'Not Found' },
+    );
+    expect(describeError(missingScope, 'properties')).toMatch(/doesn’t have the admin:org scope/);
+
+    const notOwner = new GitHubApiError(
+      404,
+      new Headers({ 'x-accepted-oauth-scopes': 'admin:org', 'x-oauth-scopes': 'admin:org, repo' }),
+      { message: 'Not Found' },
+    );
+    expect(describeError(notOwner, 'properties')).toMatch(/Only organization owners/);
+  });
 });

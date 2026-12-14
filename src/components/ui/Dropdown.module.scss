@@ -160,6 +160,23 @@
   color: var(--cp-text);
 }
 
+// A multi-select option's checkbox, like Primer's.
+.checkbox {
+  display: grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  color: var(--cp-accent-fg);
+  background: var(--cp-surface);
+  border: 1px solid var(--cp-border-strong);
+  border-radius: 0.25rem;
+}
+
+.checkboxChecked {
+  background: var(--cp-accent);
+  border-color: var(--cp-accent);
+}
+
 .optionText {
   display: grid;
   gap: 0.0625rem;

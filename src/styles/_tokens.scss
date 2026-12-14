@@ -155,3 +155,58 @@ html[data-theme='dark'] {
 :root {
   --cp-header-height: calc(7rem + 1px);
 }
+
+// Custom property tags: eight label colors, GitHub's light and dark label scales, one for each property in turn.
+:root {
+  --cp-tag-0-fg: #0550ae;
+  --cp-tag-0-bg: #ddf4ff;
+  --cp-tag-0-border: #54aeff66;
+  --cp-tag-1-fg: #116329;
+  --cp-tag-1-bg: #dafbe1;
+  --cp-tag-1-border: #4ac26b66;
+  --cp-tag-2-fg: #6639ba;
+  --cp-tag-2-bg: #fbefff;
+  --cp-tag-2-border: #c297ff66;
+  --cp-tag-3-fg: #953800;
+  --cp-tag-3-bg: #fff1e5;
+  --cp-tag-3-border: #fb8f4466;
+  --cp-tag-4-fg: #99286e;
+  --cp-tag-4-bg: #ffeff7;
+  --cp-tag-4-border: #ff80c866;
+  --cp-tag-5-fg: #1b6e70;
+  --cp-tag-5-bg: #dcf7f4;
+  --cp-tag-5-border: #4fc4bc66;
+  --cp-tag-6-fg: #7d4e00;
+  --cp-tag-6-bg: #fff8c5;
+  --cp-tag-6-border: #d4a72c66;
+  --cp-tag-7-fg: #a40e26;
+  --cp-tag-7-bg: #ffebe9;
+  --cp-tag-7-border: #ff818266;
+}
+
+html[data-theme='dark'] {
+  --cp-tag-0-fg: #79c0ff;
+  --cp-tag-0-bg: #388bfd26;
+  --cp-tag-0-border: #388bfd66;
+  --cp-tag-1-fg: #56d364;
+  --cp-tag-1-bg: #2ea04326;
+  --cp-tag-1-border: #2ea04366;
+  --cp-tag-2-fg: #d2a8ff;
+  --cp-tag-2-bg: #ab7df826;
+  --cp-tag-2-border: #ab7df866;
+  --cp-tag-3-fg: #ffa657;
+  --cp-tag-3-bg: #db6d2826;
+  --cp-tag-3-border: #db6d2866;
+  --cp-tag-4-fg: #ff9bce;
+  --cp-tag-4-bg: #db61a226;
+  --cp-tag-4-border: #db61a266;
+  --cp-tag-5-fg: #56d4dd;
+  --cp-tag-5-bg: #39c5cf26;
+  --cp-tag-5-border: #39c5cf66;
+  --cp-tag-6-fg: #e3b341;
+  --cp-tag-6-bg: #bb800926;
+  --cp-tag-6-border: #bb800966;
+  --cp-tag-7-fg: #ffa198;
+  --cp-tag-7-bg: #f8514926;
+  --cp-tag-7-border: #f8514966;
+}
