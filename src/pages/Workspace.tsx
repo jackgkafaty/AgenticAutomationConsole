@@ -1,16 +1,19 @@
 import {
   AgentIcon,
+  GearIcon,
   HomeIcon,
   ListUnorderedIcon,
+  PencilIcon,
   RepoIcon,
   SidebarCollapseIcon,
   SidebarExpandIcon,
   SyncIcon,
+  TagIcon,
 } from '@primer/octicons-react';
-import { type ReactNode, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useState } from 'react';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { Button } from '../components/ui/Button';
-import { Callout } from '../components/ui/Feedback';
+import { Callout, Spinner } from '../components/ui/Feedback';
 import { cx } from '../lib/format';
 import { INITIAL_INVENTORY_VIEW, type InventoryView, type ListedAutomation } from '../lib/inventory';
 import { useSession } from '../state/session';
@@ -26,16 +29,37 @@ import { RepositoriesPage } from './RepositoriesPage';
 import { RunFlow } from './run/RunFlow';
 import { RunPage } from './runs/RunPage';
 import { ScanStatus } from './ScanStatus';
+import pageStyles from './pages.module.scss';
 import styles from './shell.module.scss';
 
+// Customizations load when first opened, so they don't add to what every sign-in downloads.
+const CustomPropertiesPage = lazy(() =>
+  import('./customizations/CustomPropertiesPage').then((module) => ({ default: module.CustomPropertiesPage })),
+);
+const PropertyEditor = lazy(() => import('./customizations/PropertyEditor').then((module) => ({ default: module.PropertyEditor })));
+const SetValuesPage = lazy(() => import('./customizations/SetValuesPage').then((module) => ({ default: module.SetValuesPage })));
+
+function PageLoading() {
+  return (
+    <p className={pageStyles.infoText} role="status">
+      <Spinner size="sm" /> Loading…
+    </p>
+  );
+}
+
 /** Pages an install shortcut, the tabs, or the sidebar can open directly. */
-export type Destination = 'overview' | 'automations' | 'create' | 'repositories';
+export type Destination = 'overview' | 'automations' | 'create' | 'repositories' | 'customizations';
 
 type Route =
   | { page: 'overview' }
   | { page: 'automations' }
   | { page: 'create' }
   | { page: 'repositories' }
+  | { page: 'customizations' }
+  /** Creates a property when `name` is null, or edits the named one. */
+  | { page: 'property-edit'; name: string | null }
+  /** Sets values on repositories; `focus` lists that property first. */
+  | { page: 'property-values'; focus?: string }
   | { page: 'edit'; item: ListedAutomation }
   | { page: 'run'; items: ListedAutomation[] }
   | { page: 'runs'; item: ListedAutomation; taskId?: string }
@@ -56,7 +80,7 @@ function Counter({ children }: { children: ReactNode }) {
   return <span className={styles.counter}>{children}</span>;
 }
 
-/** The signed-in console: GitHub's header and tabs, the Automations sidebar, and the current page. */
+/** The signed-in console: GitHub's header and tabs, the current area's sidebar, and the current page. */
 export function Workspace({
   theme,
   onToggleTheme,
@@ -72,7 +96,7 @@ export function Workspace({
   onSwitchOrganization: () => void;
   onSignOut: () => void;
 }) {
-  const { session, repos, reloadRepos } = useSession();
+  const { session, repos, reloadRepos, properties } = useSession();
   const [route, setRoute] = useState<Route>(() => ({ page: start }));
   // The list's filters and selection survive a trip to edit, run, or delete and back.
   const [view, setView] = useState<InventoryView>(INITIAL_INVENTORY_VIEW);
@@ -80,9 +104,15 @@ export function Workspace({
   const inventory = useAutomationInventory(view.query);
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [collapsed, setCollapsed] = useState(savedCollapsed);
-  const area = route.page === 'overview' ? 'overview' : 'automations';
+  const area: Destination =
+    route.page === 'overview'
+      ? 'overview'
+      : route.page === 'customizations' || route.page === 'property-edit' || route.page === 'property-values'
+        ? 'customizations'
+        : 'automations';
+  const withSidebar = area === 'automations' || area === 'customizations';
   // Creating, editing, running, and deleting all start from the list, so it stays the current sidebar item.
-  const onList = route.page !== 'overview' && route.page !== 'repositories';
+  const onList = area === 'automations' && route.page !== 'repositories';
   const missingRepoScope = session.oauthScopes !== null && session.tokenKind === 'classic' && !session.oauthScopes.includes('repo');
 
   const go = (next: Route) => {
@@ -91,6 +121,7 @@ export function Workspace({
     window.scrollTo({ top: 0 });
   };
   const toList = () => go({ page: 'automations' });
+  const toProperties = () => go({ page: 'customizations' });
   const viewRun = (item: ListedAutomation, taskId?: string) => go({ page: 'runs', item, taskId });
 
   const toggleSidebar = () => {
@@ -151,6 +182,7 @@ export function Workspace({
             <nav className={styles.underlineNav} aria-label="Console">
               {tab('overview', 'Overview', <HomeIcon size={16} />)}
               {tab('automations', 'Agent Automation', <AgentIcon size={16} />, inventory.items.length)}
+              {tab('customizations', 'Customizations', <GearIcon size={16} />)}
             </nav>
             <ScanStatus inventory={inventory} />
           </div>
@@ -160,22 +192,38 @@ export function Workspace({
       <div
         className={cx(
           styles.layout,
-          area === 'automations' && styles.layoutWithSidebar,
-          area === 'automations' && collapsed && styles.layoutCollapsed,
+          withSidebar && styles.layoutWithSidebar,
+          withSidebar && collapsed && styles.layoutCollapsed,
         )}
       >
-        {area === 'automations' ? (
-          <nav className={cx(styles.sidebar, collapsed && styles.sidebarCollapsed)} aria-label="Agent Automation">
-            <ul className={styles.navList}>
-              {navItem('View automations', <ListUnorderedIcon size={16} />, onList, toList, inventory.items.length)}
-              {navItem(
-                'Repositories',
-                <RepoIcon size={16} />,
-                route.page === 'repositories',
-                () => go({ page: 'repositories' }),
-                repos.repos.length,
-              )}
-            </ul>
+        {withSidebar ? (
+          <nav
+            className={cx(styles.sidebar, collapsed && styles.sidebarCollapsed)}
+            aria-label={area === 'customizations' ? 'Customizations' : 'Agent Automation'}
+          >
+            {area === 'customizations' ? (
+              <ul className={styles.navList}>
+                {navItem(
+                  'Custom properties',
+                  <TagIcon size={16} />,
+                  route.page !== 'property-values',
+                  toProperties,
+                  properties.schema.definitions.length,
+                )}
+                {navItem('Set values', <PencilIcon size={16} />, route.page === 'property-values', () => go({ page: 'property-values' }))}
+              </ul>
+            ) : (
+              <ul className={styles.navList}>
+                {navItem('View automations', <ListUnorderedIcon size={16} />, onList, toList, inventory.items.length)}
+                {navItem(
+                  'Repositories',
+                  <RepoIcon size={16} />,
+                  route.page === 'repositories',
+                  () => go({ page: 'repositories' }),
+                  repos.repos.length,
+                )}
+              </ul>
+            )}
             <div className={styles.sidebarFooter}>
               <button
                 type="button"
@@ -212,7 +260,10 @@ export function Workspace({
             </Callout>
           ) : null}
 
-          <ErrorBoundary key={route.page} onReset={() => setRoute({ page: 'automations' })}>
+          <ErrorBoundary
+            key={route.page}
+            onReset={() => setRoute(area === 'customizations' ? { page: 'customizations' } : { page: 'automations' })}
+          >
             {route.page === 'overview' ? (
               <OverviewPage inventory={inventory} onView={toList} onCreate={() => go({ page: 'create' })} />
             ) : null}
@@ -255,6 +306,23 @@ export function Workspace({
               />
             ) : null}
             {route.page === 'repositories' ? <RepositoriesPage /> : null}
+            <Suspense fallback={<PageLoading />}>
+              {route.page === 'customizations' ? (
+                <CustomPropertiesPage
+                  onCreate={() => go({ page: 'property-edit', name: null })}
+                  onEdit={(name) => go({ page: 'property-edit', name })}
+                  onSetValues={(focus) => go({ page: 'property-values', focus })}
+                />
+              ) : null}
+              {route.page === 'property-edit' ? (
+                <PropertyEditor
+                  name={route.name}
+                  onExit={toProperties}
+                  onSetValues={(focus) => go({ page: 'property-values', focus })}
+                />
+              ) : null}
+              {route.page === 'property-values' ? <SetValuesPage key={route.focus ?? ''} focus={route.focus} /> : null}
+            </Suspense>
           </ErrorBoundary>
         </main>
       </div>

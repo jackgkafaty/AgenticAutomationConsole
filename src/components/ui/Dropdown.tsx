@@ -68,9 +68,9 @@ function reveal(list: HTMLElement | null, index: number, center = false) {
 }
 
 /**
- * Single-select dropdown that follows the WAI-ARIA select-only combobox pattern. The list renders in a portal, so
- * panels never clip it, and long lists get a filter box. Keyboard: arrows, Page Up/Down, Home/End, Enter, Space,
- * Escape, Tab, and type-to-find.
+ * Dropdown that follows the WAI-ARIA select-only combobox pattern. The list renders in a portal, so panels never clip
+ * it, and long lists get a filter box. Keyboard: arrows, Page Up/Down, Home/End, Enter, Space, Escape, Tab, and
+ * type-to-find. With `multiple`, options are checkboxes: choosing one toggles it and the list stays open.
  */
 export function Dropdown({
   id,
@@ -92,6 +92,8 @@ export function Dropdown({
   title,
   renderDetails,
   prefix,
+  multiple = false,
+  checked,
 }: {
   id?: string;
   'aria-describedby'?: string;
@@ -117,6 +119,10 @@ export function Dropdown({
   title?: string;
   /** Extra detail about an option, shown in a card beside the list while it's hovered or highlighted. */
   renderDetails?: (option: ListOption) => ReactNode;
+  /** Several options can be checked at once; `onChange` receives the option toggled, and the trigger shows `placeholder`. */
+  multiple?: boolean;
+  /** The checked options' values, with `multiple`. */
+  checked?: readonly string[];
   /** Muted text before the chosen value, as in GitHub's filter buttons, such as "Branch protection:". */
   prefix?: string;
 }) {
@@ -129,6 +135,8 @@ export function Dropdown({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(-1);
   const [showDetails, setShowDetails] = useState(false);
+  // Inside a modal dialog, only the dialog takes clicks, so the list opens within it rather than behind it.
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -165,6 +173,7 @@ export function Dropdown({
     setQuery(seed);
     setActive(index);
     setShowDetails(false);
+    setLayer(triggerRef.current?.closest('dialog') ?? null);
     setOpen(true);
   };
 
@@ -178,6 +187,10 @@ export function Dropdown({
   const commit = (index: number) => {
     const option = visible[index];
     if (!option || option.disabled) return;
+    if (multiple) {
+      onChange(option.value);
+      return;
+    }
     close(true);
     if (option.value !== value) onChange(option.value);
   };
@@ -406,7 +419,7 @@ export function Dropdown({
   const activeId = isOpen && visible[active] ? optionId(active) : undefined;
 
   const renderOption = ({ option, index }: { option: ListOption; index: number }) => {
-    const isSelected = selected === option;
+    const isSelected = multiple ? (checked ?? []).includes(option.value) : selected === option;
     return (
       <div
         key={`${index}-${option.value}`}
@@ -426,9 +439,17 @@ export function Dropdown({
         }}
         onClick={() => commit(index)}
       >
-        <span className={styles.check} aria-hidden="true">
-          {isSelected ? <CheckIcon size={16} /> : null}
-        </span>
+        {multiple ? (
+          <span className={styles.check} aria-hidden="true">
+            <span className={cx(styles.checkbox, isSelected && styles.checkboxChecked)}>
+              {isSelected ? <CheckIcon size={12} /> : null}
+            </span>
+          </span>
+        ) : (
+          <span className={styles.check} aria-hidden="true">
+            {isSelected ? <CheckIcon size={16} /> : null}
+          </span>
+        )}
         <span className={styles.optionText}>
           <span className={styles.optionLabel}>
             {option.icon ? (
@@ -536,6 +557,7 @@ export function Dropdown({
                 ref={listRef}
                 id={listboxId}
                 role="listbox"
+                aria-multiselectable={multiple || undefined}
                 aria-labelledby={ariaLabel ? undefined : `${controlId}-label`}
                 aria-label={ariaLabel}
                 className={styles.list}
@@ -576,7 +598,7 @@ export function Dropdown({
               </div>
             ) : null}
             </>,
-            document.body,
+            layer ?? document.body,
           )
         : null}
     </>

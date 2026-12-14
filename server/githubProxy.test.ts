@@ -57,6 +57,25 @@ describe('resolveTarget', () => {
     });
   });
 
+  it('allows custom property definitions and values, with names encoded exactly once', () => {
+    expect(resolveTarget('GET', '/api/github/orgs/octo-org/properties/schema')).toMatchObject({ ok: true });
+    expect(resolveTarget('PATCH', '/api/github/orgs/octo-org/properties/schema')).toMatchObject({ ok: false, status: 405 });
+    expect(resolveTarget('PUT', '/api/github/orgs/octo-org/properties/schema/Agentic-Repository')).toMatchObject({ ok: true });
+    expect(resolveTarget('DELETE', '/api/github/orgs/octo-org/properties/schema/cost%24center%23id')).toMatchObject({
+      ok: true,
+      path: '/orgs/octo-org/properties/schema/cost%24center%23id',
+    });
+    expect(resolveTarget('GET', '/api/github/orgs/octo-org/properties/schema/Agentic-Repository')).toMatchObject({ ok: false, status: 405 });
+    expect(resolveTarget('PUT', '/api/github/orgs/octo-org/properties/schema/cost$center')).toMatchObject({ ok: false, status: 404 });
+    expect(resolveTarget('PUT', '/api/github/orgs/octo-org/properties/schema/has%20space')).toMatchObject({ ok: false, status: 404 });
+    expect(resolveTarget('PUT', '/api/github/orgs/octo-org/properties/schema/a%252Fb')).toMatchObject({ ok: false, status: 404 });
+    expect(resolveTarget('PUT', `/api/github/orgs/octo-org/properties/schema/${'a'.repeat(76)}`)).toMatchObject({ ok: false });
+    expect(resolveTarget('PATCH', '/api/github/orgs/octo-org/properties/values')).toMatchObject({ ok: true });
+    expect(resolveTarget('GET', '/api/github/orgs/octo-org/properties/values?per_page=100&page=3')).toMatchObject({ ok: true });
+    expect(resolveTarget('GET', '/api/github/orgs/octo-org/properties/values?repository_query=x')).toMatchObject({ ok: false, status: 400 });
+    expect(resolveTarget('PATCH', '/api/github/repos/octo-org/app/properties/values')).toMatchObject({ ok: false, status: 404 });
+  });
+
   it('rejects traversal, encoded segments, and unexpected query parameters', () => {
     expect(resolveTarget('GET', '/api/github/agents/repos/octo-org/../../user/automations')).toMatchObject({ ok: false });
     expect(resolveTarget('GET', '/api/github/../user')).toMatchObject({ ok: false, status: 404 });

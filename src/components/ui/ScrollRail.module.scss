@@ -1,0 +1,42 @@
+.rail {
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--cp-surface);
+
+  // macOS hides scrollbars until you scroll; a styled one stays visible, so it's clear the table scrolls sideways.
+  &::-webkit-scrollbar {
+    height: 0.75rem;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: var(--cp-surface-soft);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--cp-border-strong);
+    background-clip: padding-box;
+    border: 3px solid transparent;
+    border-radius: 1rem;
+  }
+
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-color: var(--cp-border-strong) var(--cp-surface-soft);
+  }
+}
+
+.spacer {
+  height: 1px;
+}
+
+// Just above the column headings.
+.top {
+  border-bottom: 1px solid var(--cp-border);
+}
+
+// Pinned above the notice and any sticky action bar while the table runs below the window.
+.bottom {
+  position: sticky;
+  bottom: calc(var(--cp-notice-height, 0px) + var(--cp-action-bar-height, 0px));
+  z-index: 4;
+  border-top: 1px solid var(--cp-border);
+}

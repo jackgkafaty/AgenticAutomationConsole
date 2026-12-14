@@ -3,7 +3,8 @@
 .picker {
   @include panel;
   min-width: 0;
-  overflow: hidden;
+  // Clips to the rounded corners without becoming a scroll box, so the scroll rail can stay pinned to the window.
+  overflow: clip;
 }
 
 .toolbar {
@@ -12,15 +13,10 @@
   padding: $space-3 $space-4;
   background: var(--cp-surface-soft);
   border-bottom: 1px solid var(--cp-border);
-
-  @include from($bp-lg) {
-    grid-template-columns: minmax(20rem, 34rem) auto 1fr;
-    align-items: center;
-  }
 }
 
-// The search box with the branch protection filter beside it.
-.searchGroup {
+// First row: the search box, then the filters and the column chooser.
+.filterRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -28,9 +24,18 @@
   min-width: 0;
 
   > :first-child {
-    flex: 1 1 12rem;
+    flex: 1 1 16rem;
     min-width: 0;
   }
+}
+
+// Second row: which repositories to show, then the selection and its actions.
+.selectionRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: $space-2 $space-3;
 }
 
 .selectionActions {
@@ -60,6 +65,12 @@
 
 .tableWrap {
   @include scroll-x;
+  // The scroll rail below the table shows this scrollbar where it can be reached.
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 // Repositories page: Export CSV sits just above the list's box, at its right.
@@ -151,14 +162,24 @@
 }
 
 .repoCell {
-  max-width: 28rem;
+  // Never narrower than its 14rem name line: long names end in an ellipsis there, and when every column together is
+  // wider than the page, the table scrolls sideways instead of letting names run into the next column.
+  min-width: 14rem;
+}
+
+.repoLine {
+  display: flex;
+  align-items: center;
+  gap: $space-1;
+  min-width: 14rem;
 }
 
 .repoName {
-  display: inline-flex;
-  align-items: center;
-  gap: $space-2;
+  max-width: 22rem;
+  overflow: hidden;
   font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--cp-text);
   cursor: pointer;
 
@@ -170,22 +191,14 @@
 
 .externalLink {
   display: inline-grid;
+  flex: none;
   place-items: center;
-  margin-left: $space-1;
   color: var(--cp-text-soft);
   vertical-align: middle;
 
   &:hover {
     color: var(--cp-link);
   }
-}
-
-.repoDescription {
-  overflow: hidden;
-  font-size: $text-sm;
-  color: var(--cp-text-muted);
-  white-space: nowrap;
-  text-overflow: ellipsis;
 }
 
 .eligible {
@@ -197,8 +210,17 @@
   font-size: $text-sm;
 }
 
-.nowrap {
+// Every column but the repository's shrinks to its content, so the gaps between them are even and the repository's
+// name takes the rest of the width, as in GitHub's tables.
+.compact {
+  width: 1%;
   white-space: nowrap;
+}
+
+// Eligibility stays narrow; a long reason, such as missing write access, wraps rather than widening every row.
+.eligibilityCell {
+  width: 1%;
+  min-width: 7rem;
 }
 
 .skeletonRow td {
@@ -206,7 +228,8 @@
 }
 
 .protectedYes {
-  display: inline-flex;
+  // A block, so the shield icon doesn't lift it off the row's text line.
+  display: flex;
   align-items: center;
   gap: $space-1;
   color: var(--cp-text);
@@ -219,3 +242,4 @@
 .protectedNo {
   color: var(--cp-text-muted);
 }
+

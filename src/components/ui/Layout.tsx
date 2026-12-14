@@ -1,5 +1,5 @@
 import { ArrowLeftIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon } from '@primer/octicons-react';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, useEffect, useId, useRef } from 'react';
 import { cx } from '../../lib/format';
 import { Button } from './Button';
 import styles from './Layout.module.scss';
@@ -106,9 +106,22 @@ export function Stepper({ steps, current }: { steps: string[]; current: number }
   );
 }
 
+/** Pinned to the bottom of the page. Its height is published as --cp-action-bar-height, so a scroll rail stays above it. */
 export function ActionBar({ info, children }: { info?: ReactNode; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = ref.current;
+    if (!bar) return undefined;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() => root.style.setProperty('--cp-action-bar-height', `${bar.offsetHeight}px`));
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--cp-action-bar-height');
+    };
+  }, []);
   return (
-    <div className={styles.actionBar}>
+    <div ref={ref} className={styles.actionBar}>
       <div className={styles.actionBarInner}>
         <div className={styles.actionBarInfo}>{info}</div>
         <div className={styles.actionBarButtons}>{children}</div>

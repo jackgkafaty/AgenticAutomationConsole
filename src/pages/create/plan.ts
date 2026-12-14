@@ -6,7 +6,7 @@ import { COPILOT_CLOUD_AGENT, type CopilotBypassOptions, type CopilotBypassResul
 import { type AutomationDraft, referencedAutomationIds } from '../../lib/draft';
 import { plural } from '../../lib/format';
 import type { InventoryItem } from '../../lib/inventory';
-import type { JobTask, TaskResult } from '../../state/useJobRunner';
+import type { JobItem, JobTask, TaskResult } from '../../state/useJobRunner';
 
 export type CreatePlanAction = 'create' | 'exists' | 'blocked';
 
@@ -286,4 +286,20 @@ export function copilotBypassTask(
       };
     },
   };
+}
+
+/**
+ * The repositories that have the automation once a deploy finishes: those it was created in or found in, and those that
+ * already had it. Custom property values go to these. A result the connection left unconfirmed doesn't count.
+ */
+export function deployedRepositories(rows: readonly CreatePlanRow[], items: readonly JobItem[]): Repository[] {
+  const results = new Map(items.map((item) => [item.key, item]));
+  return rows
+    .filter((row) => {
+      if (row.action === 'exists') return true;
+      if (row.action !== 'create') return false;
+      const item = results.get(row.repo.full_name);
+      return item !== undefined && item.status !== 'uncertain' && item.resultId !== undefined;
+    })
+    .map((row) => row.repo);
 }

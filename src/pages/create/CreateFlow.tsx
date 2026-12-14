@@ -1,6 +1,7 @@
 import { AlertFillIcon, ArrowLeftIcon, ArrowRightIcon, RocketIcon, SyncIcon } from '@primer/octicons-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Repository } from '../../api/types';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { PROPERTY_VALUES_BATCH } from '../../api/github';
+import type { PropertyAssignment, Repository } from '../../api/types';
 import { AutomationForm } from '../../components/automation/AutomationForm';
 import { AutomationSummary } from '../../components/automation/AutomationSummary';
 import { CopilotBypassPanel } from '../../components/automation/CopilotBypassPanel';
@@ -14,6 +15,14 @@ import { Button } from '../../components/ui/Button';
 import { Badge, Callout, Spinner } from '../../components/ui/Feedback';
 import { ActionBar, CodeBlock, Disclosure, PageHeader, Panel, Stepper } from '../../components/ui/Layout';
 import { newCopilotBypassOptions } from '../../lib/copilotBypass';
+import {
+  assignmentsValid,
+  entryAssignments,
+  formatValue,
+  planValueChanges,
+  type PropertyEntry,
+  valuesAfterWrite,
+} from '../../lib/customProperties';
 import { buildCreatePayload, createEmptyDraft, validateDraft } from '../../lib/draft';
 import { repoEligibility } from '../../lib/eligibility';
 import { downloadText, plural, toCsv } from '../../lib/format';
@@ -23,6 +32,7 @@ import { useModelCatalog } from '../../state/modelCatalog';
 import { useSession } from '../../state/session';
 import { useJobRunner } from '../../state/useJobRunner';
 import { useRepoCheck } from '../../state/useRepoCheck';
+import { PARALLEL_REQUESTS, setValuesTasks, VALUES_CONCURRENCY } from '../customizations/plan';
 import styles from '../pages.module.scss';
 import {
   checkRepositoryForCreate,
@@ -30,10 +40,16 @@ import {
   type CreatePlanRow,
   copilotBypassTask,
   createAutomationTask,
+  deployedRepositories,
   quickPlanCreate,
 } from './plan';
 
 const STEPS = ['Configure', 'Repositories', 'Review', 'Deploy'];
+
+// The review's custom properties loads when the review first opens, along with the Customizations pages it shares code with.
+const CustomPropertiesPanel = lazy(() =>
+  import('../../components/properties/CustomPropertiesPanel').then((module) => ({ default: module.CustomPropertiesPanel })),
+);
 const PLAN_LABELS: Record<CreatePlanAction, string> = {
   create: 'Will create',
   exists: 'Already exists',
@@ -65,7 +81,8 @@ export function CreateFlow({
   onExit: (found: InventoryItem[]) => void;
   known?: readonly InventoryItem[] | null;
 }) {
-  const { session, repos, setBusy, protection } = useSession();
+  const { session, repos, setBusy, protection, properties } = useSession();
+  const definitions = properties.schema.definitions;
   const { client } = session;
   const [step, setStep] = useState(0);
   const [draft, setDraft] = useState(createEmptyDraft);
@@ -73,10 +90,17 @@ export function CreateFlow({
   const [selected, setSelected] = useState<Set<number>>(() => new Set());
   const check = useRepoCheck<CreatePlanRow>();
   const runner = useJobRunner();
+  // Custom property values chosen on review, then set where the automation was deployed once it's done.
+  const propertyRunner = useJobRunner({ concurrency: VALUES_CONCURRENCY });
+  const [propertyEntries, setPropertyEntries] = useState<PropertyEntry[]>([]);
+  const [deployedProperties, setDeployedProperties] = useState<PropertyAssignment[] | null>(null);
+  const [deployedPlan, setDeployedPlan] = useState<readonly CreatePlanRow[]>([]);
+  const propertiesStarted = useRef(false);
   const models = useModelCatalog(client, session.org.login);
   const [bypass, setBypass] = useState(false);
   const [bypassOrganization, setBypassOrganization] = useState(false);
   const [bypassEnterprise, setBypassEnterprise] = useState(false);
+  const [automationTasks, setAutomationTasks] = useState(0);
   // Every automation of yours that deploys created or found, by ID, including runs started over with "Create another".
   // A create whose bypass step then failed still counts; one a dropped connection left unconfirmed shows up on the next
   // Reload list.
@@ -100,9 +124,10 @@ export function CreateFlow({
     [draft, capabilities.triggers, models.options, models.disabled],
   );
 
+  const running = runner.isActive || propertyRunner.isActive;
   useEffect(() => {
-    setBusy(runner.isActive);
-  }, [runner.isActive, setBusy]);
+    setBusy(running);
+  }, [running, setBusy]);
   useEffect(() => () => setBusy(false), [setBusy]);
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -195,8 +220,45 @@ export function CreateFlow({
     : [];
   const deployable = creates.length + bypassOnly.length;
 
+  const propertyAssignments = useMemo(() => entryAssignments(propertyEntries, definitions), [propertyEntries, definitions]);
+  const propertiesValid = assignmentsValid(propertyAssignments, definitions);
+  // Values go where the automation will exist: repositories it's created in and those that already have it.
+  const propertyTargets = useMemo(() => planRows.filter((row) => row.action !== 'blocked').map((row) => row.repo), [planRows]);
+  const propertyPreview = useMemo(
+    () => (propertyAssignments.length > 0 ? planValueChanges(propertyTargets, propertyAssignments, definitions) : null),
+    [propertyTargets, propertyAssignments, definitions],
+  );
+  const propertyWork = propertiesValid && (propertyPreview?.change.length ?? 0) > 0;
+  const propertyDescription =
+    propertyAssignments.length === 0
+      ? 'Optionally set custom properties on these repositories as part of the deploy, such as marking them as using agent automations.'
+      : !propertiesValid
+        ? 'Enter a valid value for each property.'
+        : planReady && propertyPreview
+          ? `${plural(propertyPreview.change.length, 'repository', 'repositories')} will get ${propertyAssignments.length === 1 ? 'this value' : 'these values'} once the automation is deployed${propertyPreview.unchanged.length > 0 ? `; ${propertyPreview.unchanged.length.toLocaleString()} already ${propertyPreview.unchanged.length === 1 ? 'has' : 'have'} ${propertyAssignments.length === 1 ? 'it' : 'them'}` : ''}. Repositories where it isn’t deployed are left alone.`
+          : 'Values go to each repository once its automation is deployed.';
+
+  // When the automations are done, their repositories get the property values, 30 to a request.
+  const automationsDone = runner.state.phase === 'completed';
+  const deployedTargets = useMemo(
+    () => (deployedProperties && automationsDone ? deployedRepositories(deployedPlan, runner.state.items) : null),
+    [deployedProperties, automationsDone, deployedPlan, runner.state.items],
+  );
+  useEffect(() => {
+    if (!deployedProperties || !deployedTargets || deployedTargets.length === 0 || propertiesStarted.current) return;
+    propertiesStarted.current = true;
+    const { change, unchanged } = planValueChanges(deployedTargets, deployedProperties, definitions);
+    void propertyRunner.start(
+      setValuesTasks(client, session.org.login, change, unchanged, deployedProperties, (written) =>
+        properties.applyValues(
+          new Map(written.map((repo) => [repo.id, valuesAfterWrite(repo.custom_properties, deployedProperties, definitions)])),
+        ),
+      ),
+    );
+  }, [deployedProperties, deployedTargets, definitions, propertyRunner, client, session.org.login, properties]);
+
   const deploy = () => {
-    if (!planReady || deployable === 0) return;
+    if (!planReady || (deployable === 0 && !propertyWork) || (propertyAssignments.length > 0 && !propertiesValid)) return;
     const options = bypassOn
       ? newCopilotBypassOptions({ organization: bypassOrganization, enterprise: bypassEnterprise, actorId: session.user.id })
       : undefined;
@@ -208,8 +270,20 @@ export function CreateFlow({
       ),
       ...(options ? bypassOnly.map((row) => copilotBypassTask(client, row.repo, row.existingId, options)) : []),
     ];
+    setDeployedPlan(planRows);
+    propertiesStarted.current = false;
+    setDeployedProperties(propertyAssignments.length > 0 ? propertyAssignments : null);
+    setAutomationTasks(tasks.length);
     setStep(3);
     void runner.start(tasks);
+  };
+
+  const exportPropertyReport = () => {
+    const assignments = deployedProperties ?? [];
+    const report: string[][] = [['Repository', 'Result', 'Details', ...assignments.map((assignment) => assignment.property_name)]];
+    const values = assignments.map((assignment) => (assignment.value === null ? 'Unset' : formatValue(assignment.value)));
+    for (const item of propertyRunner.state.items) report.push([item.label, humanize(item.status), item.detail ?? '', ...values]);
+    downloadText(`custom-properties-${session.org.login}-${new Date().toISOString().slice(0, 10)}.csv`, `\uFEFF${toCsv(report)}`);
   };
 
   const exportReport = () => {
@@ -224,6 +298,10 @@ export function CreateFlow({
   };
 
   const startOver = () => {
+    propertyRunner.reset();
+    setPropertyEntries([]);
+    setDeployedProperties(null);
+    propertiesStarted.current = false;
     setBypass(false);
     setBypassOrganization(false);
     setBypassEnterprise(false);
@@ -235,6 +313,15 @@ export function CreateFlow({
     setStep(0);
   };
 
+  const finishButtons = (
+    <>
+      <Button onClick={startOver}>Create another</Button>
+      <Button variant="primary" onClick={exit}>
+        Back to automations
+      </Button>
+    </>
+  );
+
   return (
     <>
       <PageHeader
@@ -242,7 +329,7 @@ export function CreateFlow({
         description="Create an automation to run on a schedule or in response to events like new issues or updated pull requests, then deploy it to the repositories you choose."
         onBack={exit}
         backLabel="Automations"
-        backDisabled={runner.isActive}
+        backDisabled={running}
       >
         <Stepper steps={STEPS} current={step} />
       </PageHeader>
@@ -359,6 +446,16 @@ export function CreateFlow({
               description={protectionSummary}
             />
 
+            <Suspense fallback={null}>
+              <CustomPropertiesPanel
+                definitions={definitions}
+                repos={propertyTargets.length > 0 ? propertyTargets : selectedRepos}
+                entries={propertyEntries}
+                onChange={setPropertyEntries}
+                description={propertyDescription}
+              />
+            </Suspense>
+
             <RepoCheckStatus
               state={check.state}
               total={selected.size}
@@ -393,7 +490,7 @@ export function CreateFlow({
           <ActionBar
             info={
               planReady
-                ? `${plural(creates.length, 'automation')} to create${skipped > 0 ? ` · ${plural(skipped, 'repository', 'repositories')} skipped` : ''}${bypassOn ? ' · Copilot added to bypass lists' : ''}`
+                ? `${plural(creates.length, 'automation')} to create${skipped > 0 ? ` · ${plural(skipped, 'repository', 'repositories')} skipped` : ''}${bypassOn ? ' · Copilot added to bypass lists' : ''}${propertyAssignments.length > 0 ? ` · ${plural(propertyAssignments.length, 'custom property', 'custom properties')} to set` : ''}`
                 : check.state.status === 'quick' || check.state.status === 'full'
                   ? 'Checking repositories…'
                   : null
@@ -412,7 +509,7 @@ export function CreateFlow({
             <Button
               variant="primary"
               icon={<RocketIcon size={16} />}
-              disabled={!planReady || deployable === 0}
+              disabled={!planReady || (deployable === 0 && !propertyWork) || (propertyAssignments.length > 0 && !propertiesValid)}
               onClick={deploy}
             >
               Deploy
@@ -422,21 +519,53 @@ export function CreateFlow({
       ) : null}
 
       {step === 3 ? (
-        <RunProgress
-          runner={runner}
-          noun="automation"
-          activeVerb="Creating"
-          doneVerb="created"
-          onExport={exportReport}
-          footer={
-            <>
-              <Button onClick={startOver}>Create another</Button>
-              <Button variant="primary" onClick={exit}>
-                Back to automations
-              </Button>
-            </>
-          }
-        />
+        <div className={styles.stack}>
+          {automationTasks > 0 ? (
+            <RunProgress
+              runner={runner}
+              noun="automation"
+              activeVerb="Creating"
+              doneVerb="created"
+              onExport={exportReport}
+              footer={deployedProperties ? null : finishButtons}
+            />
+          ) : null}
+          {deployedProperties ? (
+            <section className={styles.stack} aria-label="Custom properties">
+              {automationTasks > 0 ? <h2 className={styles.sectionHeading}>Custom properties</h2> : null}
+              {runner.state.phase === 'stopped' ? (
+                <>
+                  <Callout tone="warning" title="No custom properties were set">
+                    The deploy was stopped before they were.
+                  </Callout>
+                  <div className={styles.headerActions}>{finishButtons}</div>
+                </>
+              ) : !automationsDone ? (
+                <p className={styles.infoText}>
+                  <Spinner size="sm" /> Set once the automations are deployed, {PROPERTY_VALUES_BATCH} repositories to a request.
+                </p>
+              ) : deployedTargets && deployedTargets.length === 0 ? (
+                <>
+                  <Callout tone="warning" title="No custom properties were set">
+                    The automation wasn’t deployed to any repository, so no values went out.
+                  </Callout>
+                  <div className={styles.headerActions}>{finishButtons}</div>
+                </>
+              ) : (
+                <RunProgress
+                  runner={propertyRunner}
+                  noun="repository"
+                  nounPlural="repositories"
+                  activeVerb="Setting custom properties on"
+                  doneVerb="updated"
+                  pace={`${PROPERTY_VALUES_BATCH} repositories go in each request, ${PARALLEL_REQUESTS} requests at a time, paced to stay within GitHub’s rate limits.`}
+                  onExport={exportPropertyReport}
+                  footer={finishButtons}
+                />
+              )}
+            </section>
+          ) : null}
+        </div>
       ) : null}
     </>
   );

@@ -1,0 +1,222 @@
+@use '../../styles/mixins' as *;
+
+.loading {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-6 0;
+  color: var(--cp-text-muted);
+}
+
+// Search and filters above a list, like the automations list.
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: $space-2;
+
+  > :first-child {
+    flex: 1 1 18rem;
+    min-width: 0;
+  }
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  padding: $space-2 $space-4;
+  font-size: $text-sm;
+  color: var(--cp-text-muted);
+  border-bottom: 1px solid var(--cp-border);
+}
+
+// The tag icon that leads each property row, in place of a checkbox.
+.rowIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  color: var(--cp-text-muted);
+}
+
+.rowTitleText {
+  font-size: $text-md;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rowDescription {
+  color: var(--cp-text);
+  overflow-wrap: anywhere;
+}
+
+
+
+
+
+
+
+.repoIcon {
+  flex: none;
+  color: var(--cp-text-muted);
+}
+
+
+
+
+
+
+
+
+
+
+
+.dialogIntro {
+  margin: 0;
+  color: var(--cp-text-muted);
+}
+
+.dialogBody {
+  display: grid;
+  gap: $space-4;
+
+  p {
+    margin: 0;
+  }
+}
+
+// Property form.
+.form {
+  display: grid;
+  gap: $space-5;
+  max-width: 44rem;
+}
+
+.savedActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: $space-2;
+  margin-top: $space-4;
+}
+
+// List rows with several lines: the checkbox or icon lines up with the title, as in GitHub's lists, and the row's
+// buttons stay centered.
+li.rowTop {
+  @include from($bp-md) {
+    align-items: start;
+  }
+
+  > :first-child {
+    margin-top: 0.25rem;
+  }
+
+  > :last-child {
+    align-self: center;
+  }
+}
+
+// Set values grid: a repository's name and description, then its property tags in their own column, then Edit.
+.gridWrap {
+  @include scroll-x;
+  // The scroll rail below the grid shows this scrollbar where it can be reached.
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.grid {
+  width: 100%;
+  min-width: 44rem;
+  border-collapse: collapse;
+  font-size: $text-base;
+
+  th {
+    padding: $space-2 $space-3;
+    font-size: $text-sm;
+    font-weight: 600;
+    text-align: left;
+    white-space: nowrap;
+    color: var(--cp-text-muted);
+    border-bottom: 1px solid var(--cp-border);
+  }
+
+  td {
+    padding: $space-3;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--cp-border);
+  }
+
+  tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  tbody tr:hover {
+    background: var(--cp-surface-soft);
+  }
+}
+
+.selectCell {
+  width: 2.75rem;
+  padding-left: $space-4 !important;
+
+  input {
+    display: block;
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--cp-accent);
+    cursor: pointer;
+  }
+}
+
+.rowSelected,
+.rowSelected:hover {
+  background: var(--cp-accent-soft) !important;
+}
+
+.repoColumn {
+  // Never narrower than its 14rem name line: long names end in an ellipsis there, and with many value columns the
+  // table scrolls sideways instead of letting names run into the next column.
+  min-width: 14rem;
+}
+
+// Value columns shrink to their content, so the gaps between them are even and the repository takes the rest.
+.valueColumn {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.repoLine {
+  display: flex;
+  align-items: center;
+  gap: $space-2;
+  min-width: 14rem;
+}
+
+.repoName {
+  max-width: 22rem;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.externalLink {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--cp-text-soft);
+
+  &:hover {
+    color: var(--cp-link);
+  }
+}
+
+.actionColumn {
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}

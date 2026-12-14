@@ -6,10 +6,14 @@ import type { Repository } from '../api/types';
 import { prefetchModelCatalog } from './modelCatalog';
 import { type RepoState, type Session, SessionContext } from './session';
 import { useBranchProtection } from './useBranchProtection';
+import { usePropertyStore } from './usePropertyStore';
 
 const LOADING: RepoState = { status: 'loading', repos: [], page: 0 };
 
-/** Holds the signed-in session and loads every visible organization repository in the background. */
+/**
+ * Holds the signed-in session, loads every visible organization repository in the background, and reads the
+ * organization's custom property definitions.
+ */
 export function SessionProvider({
   session,
   setBusy,
@@ -23,6 +27,7 @@ export function SessionProvider({
   const [reloadKey, setReloadKey] = useState(0);
   const protection = useBranchProtection(session.client, `aac-protection:${session.user.login}@${session.org.login}`);
   const { ensure: ensureProtection } = protection;
+  const properties = usePropertyStore(session, setRepos);
 
   // Which models the organization enables is read as soon as it's connected, so the model picker shows them right away.
   useEffect(() => {
@@ -72,8 +77,8 @@ export function SessionProvider({
   }, []);
 
   const value = useMemo(
-    () => ({ session, repos, reloadRepos, protection, setBusy }),
-    [session, repos, reloadRepos, protection, setBusy],
+    () => ({ session, repos, reloadRepos, protection, properties, setBusy }),
+    [session, repos, reloadRepos, protection, properties, setBusy],
   );
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
