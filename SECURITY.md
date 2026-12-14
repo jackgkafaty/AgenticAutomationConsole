@@ -30,7 +30,7 @@ Problems in GitHub itself, such as its REST API, Copilot, or github.com, are Git
 
 ## Keep your setup safe
 
-- **Login with GitHub** asks for the `repo` and `read:org` scopes, as much access as a classic token with `repo`. For narrower access, use a fine-grained token limited to the repositories you manage, with a short expiry.
+- **Login with GitHub** asks for the `repo`, `read:org`, and `admin:org` scopes. That's as much access as a classic token with `repo`, plus `admin:org`, which GitHub requires to manage custom properties. For narrower access, use a fine-grained token limited to the repositories you manage, with a short expiry.
 - Revoke access you no longer need. Delete old tokens, and remove the console from your GitHub settings under **Applications** > **Authorized OAuth Apps**.
 - Keep the console on your own computer. Publish its port on `127.0.0.1` only, as the [Docker command](README.md#with-docker) does, and don't host it on a shared server.
 - Update to the latest image or commit regularly.

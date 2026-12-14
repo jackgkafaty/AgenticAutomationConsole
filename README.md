@@ -15,6 +15,8 @@ The console runs on your own computer. With it you can:
 - Follow a run as it happens: each step Copilot takes, with its commands, edits, and output.
 - Have GitHub Copilot rewrite a prompt and suggest the permissions it needs. You review both before anything changes.
 - Check which repositories can hold automations and how their branches are protected, and export the list to CSV.
+- Create and edit the organization's custom properties, and set their values on as many repositories as you select, either on their own or as part of deploying an automation.
+- Filter repositories and automations by custom property, and show any property as a column.
 
 Before a bulk change starts, you see what it will do in each repository. When it finishes, you get a result for each one.
 
@@ -63,6 +65,7 @@ Open <http://127.0.0.1:5173> and sign in.
 - A GitHub organization with Copilot cloud agent and automations enabled. Automations work only in private and internal repositories.
 - Write access to the repositories you manage.
 - **Login with GitHub**, or a token. A fine-grained token needs **Agent tasks: Read and write** on those repositories, and a classic token needs the `repo` scope. If your organization uses SAML single sign-on, authorize the token for it.
+- To change custom properties, an organization owner, or a role that can edit them. **Login with GitHub** asks for the `admin:org` scope this takes. A classic token needs `admin:org` too, and a fine-grained token needs **Custom properties: Admin** under organization permissions.
 
 Following a run's live activity, improving prompts, and reading the organization's model policy each need more. The [user guide](https://github.com/jackgkafaty/AgenticAutomationConsole/wiki/User-guide) explains what.
 
